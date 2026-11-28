@@ -1,4 +1,4 @@
-﻿import 'student_biodata_model.dart';
+import 'student_biodata_model.dart';
 
 class AcademicGradesResponse {
   final String ipk;
@@ -20,7 +20,7 @@ class AcademicGradesResponse {
   Map<int, List<CourseGradeItem>> get groupedBySemester {
     final Map<int, List<CourseGradeItem>> groups = {};
     for (final item in rangkuman) {
-      final sem = int.tryParse(item.isemester) ?? 0;
+      final sem = item.semesterNumber;
       groups.putIfAbsent(sem, () => []).add(item);
     }
     final sortedKeys = groups.keys.toList()..sort();
@@ -54,22 +54,32 @@ class AcademicGradesResponse {
     return courses.fold<int>(0, (sum, item) => sum + item.sks);
   }
 
-  factory AcademicGradesResponse.fromJson(Map<String, dynamic> json) {
+  factory AcademicGradesResponse.fromJson(Map<String, dynamic> rawJson) {
+    final json = (rawJson['rangkuman'] == null && rawJson['data'] is Map)
+        ? Map<String, dynamic>.from(rawJson['data'] as Map)
+        : rawJson;
+
+    final rawList = json['rangkuman'] ?? json['nilai'] ?? json['data'];
     return AcademicGradesResponse(
       ipk: json['ipk']?.toString() ?? '0.00',
-      mahasiswa: json['mahasiswa'] != null
-          ? StudentBiodata.fromJson(json['mahasiswa'] as Map<String, dynamic>)
+      mahasiswa: json['mahasiswa'] is Map
+          ? StudentBiodata.fromJson(
+              Map<String, dynamic>.from(json['mahasiswa'] as Map),
+            )
           : null,
-      rangkuman: json['rangkuman'] is List
-          ? (json['rangkuman'] as List<dynamic>)
-              .map((e) => CourseGradeItem.fromJson(e as Map<String, dynamic>))
+      rangkuman: rawList is List
+          ? rawList
+              .whereType<Map>()
+              .map((e) => CourseGradeItem.fromJson(Map<String, dynamic>.from(e)))
               .toList()
           : [],
-      mutu: json['mutu'] != null
-          ? GradeSummary.fromJson(json['mutu'] as Map<String, dynamic>)
+      mutu: json['mutu'] is Map
+          ? GradeSummary.fromJson(Map<String, dynamic>.from(json['mutu'] as Map))
           : null,
-      semester: json['semester'] != null
-          ? AcademicSemesterInfo.fromJson(json['semester'] as Map<String, dynamic>)
+      semester: json['semester'] is Map
+          ? AcademicSemesterInfo.fromJson(
+              Map<String, dynamic>.from(json['semester'] as Map),
+            )
           : null,
     );
   }
@@ -112,10 +122,52 @@ class CourseGradeItem {
     this.kuesioner,
   });
 
-  int get sks => int.tryParse(isks) ?? 0;
-  double get gradePoint => double.tryParse(ambilMutu) ?? 0.0;
-  double get totalGradePoint => double.tryParse(imutu) ?? 0.0;
-  int get semesterNumber => int.tryParse(isemester) ?? 0;
+  static double _letterGradeWeight(String grade) {
+    switch (grade.toUpperCase().trim()) {
+      case 'A':
+        return 4.0;
+      case 'A-':
+        return 3.67;
+      case 'B+':
+        return 3.33;
+      case 'B':
+        return 3.0;
+      case 'B-':
+        return 2.67;
+      case 'C+':
+        return 2.33;
+      case 'C':
+        return 2.0;
+      case 'D':
+        return 1.0;
+      default:
+        return 0.0;
+    }
+  }
+
+  int get sks => int.tryParse(isks.trim()) ?? 0;
+
+  double get gradePoint {
+    final parsed = double.tryParse(ambilMutu.trim().replaceAll(',', '.'));
+    if (parsed != null && parsed > 0) return parsed;
+    return _letterGradeWeight(fgrade);
+  }
+
+  /// Total mutu mata kuliah (`imutu`). Jika server mengosongkan `imutu` (seperti
+  /// pada beberapa semester di `/api/rangkuman-nilai`), hitung otomatis `ambil_mutu × sks`.
+  double get totalGradePoint {
+    final parsed = double.tryParse(imutu.trim().replaceAll(',', '.'));
+    if (parsed != null && parsed > 0) return parsed;
+    if (gradePoint > 0 && sks > 0) return gradePoint * sks;
+    return 0.0;
+  }
+
+  int get semesterNumber {
+    final direct = int.tryParse(isemester.trim());
+    if (direct != null) return direct;
+    final match = RegExp(r'\d+').firstMatch(isemester);
+    return match != null ? (int.tryParse(match.group(0)!) ?? 0) : 0;
+  }
 
   bool get isPassed {
     final g = fgrade.toUpperCase().trim();

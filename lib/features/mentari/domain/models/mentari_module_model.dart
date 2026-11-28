@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import '../../../../core/constants/api_constants.dart';
 import '../../../../theme/app_theme.dart';
 
 enum MentariModuleType {
   resource,
   forum,
   quiz,
+  questionnaire,
   assign,
   attendance,
   url,
@@ -55,18 +57,19 @@ class MentariModuleModel {
       'resource' ||
       'file' ||
       'folder' ||
+      'rps' ||
       'buku_isbn' ||
       'power_point' ||
       'artikel_riset' ||
       'materi_lainnya' =>
         MentariModuleType.resource,
       'forum' || 'discussion' || 'forum_diskusi' => MentariModuleType.forum,
-      'quiz' ||
-      'pre_test' ||
-      'post_test' ||
+      'quiz' || 'pre_test' || 'post_test' => MentariModuleType.quiz,
       'quesioner' ||
-      'kuesioner' =>
-        MentariModuleType.quiz,
+      'kuesioner' ||
+      'questionnaire' ||
+      'survei' =>
+        MentariModuleType.questionnaire,
       'assign' ||
       'assignment' ||
       'penugasan_terstruktur' =>
@@ -82,6 +85,7 @@ class MentariModuleModel {
         MentariModuleType.resource => Icons.description_rounded,
         MentariModuleType.forum => Icons.forum_rounded,
         MentariModuleType.quiz => Icons.quiz_rounded,
+        MentariModuleType.questionnaire => Icons.fact_check_rounded,
         MentariModuleType.assign => Icons.assignment_rounded,
         MentariModuleType.attendance => Icons.how_to_reg_rounded,
         MentariModuleType.url => Icons.link_rounded,
@@ -93,6 +97,7 @@ class MentariModuleModel {
         MentariModuleType.resource => AppTheme.primaryBlue,
         MentariModuleType.forum => Colors.teal,
         MentariModuleType.quiz => AppTheme.accentGold,
+        MentariModuleType.questionnaire => AppTheme.successGreen,
         MentariModuleType.assign => AppTheme.accentGold,
         MentariModuleType.attendance => AppTheme.successGreen,
         MentariModuleType.url => AppTheme.primaryBlue,
@@ -104,6 +109,7 @@ class MentariModuleModel {
         MentariModuleType.resource => 'Materi / Berkas',
         MentariModuleType.forum => 'Forum Diskusi',
         MentariModuleType.quiz => 'Kuis Pertemuan',
+        MentariModuleType.questionnaire => 'Kuesioner Pertemuan',
         MentariModuleType.assign => 'Tugas Kuliah',
         MentariModuleType.attendance => 'Presensi Mandiri',
         MentariModuleType.url => 'Tautan Luar',
@@ -120,12 +126,36 @@ class MentariModuleModel {
       type == MentariModuleType.resource &&
       ((fileUrl != null && fileUrl!.isNotEmpty) || url.isNotEmpty);
 
+  /// Bernilai true jika server Mentari mengirim `warningAlert` yang menandakan
+  /// aktivitas belum dibuka dosen atau masih terkunci prasyarat.
+  bool get isLockedByWarning {
+    final w = warningAlert?.trim().toLowerCase() ?? '';
+    if (w.isEmpty) return false;
+    return w.contains('belum tersedia') ||
+        w.contains('terlebih dahulu') ||
+        w.contains('belum dibuka') ||
+        w.contains('terkunci');
+  }
+
   String get formattedFileSize {
     if (fileSize == null || fileSize! <= 0) return '';
     final kb = fileSize! / 1024;
     if (kb < 1024) return '${kb.toStringAsFixed(1)} KB';
     final mb = kb / 1024;
     return '${mb.toStringAsFixed(1)} MB';
+  }
+
+  static String? resolveSakuraUrl(String? raw) {
+    if (raw == null) return null;
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty || trimmed == 'null') return null;
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+      return trimmed;
+    }
+    if (trimmed.startsWith('/')) {
+      return '${ApiConstants.mentariBaseUrl}$trimmed';
+    }
+    return '${ApiConstants.sakuraFileBaseUrl}/$trimmed';
   }
 
   factory MentariModuleModel.fromJson(Map<String, dynamic> json) {
@@ -159,13 +189,18 @@ class MentariModuleModel {
       due = DateTime.tryParse(json['dueDate'].toString());
     }
 
-    final rawType = (json['kode_template'] ??
-            json['tipe'] ??
-            json['modname'] ??
-            json['type'] ??
-            'other')
+    final rawTemplate = json['kode_template']?.toString().trim() ?? '';
+    final rawType = (rawTemplate.isNotEmpty
+            ? rawTemplate
+            : (json['tipe'] ?? json['modname'] ?? json['type'] ?? 'other'))
         .toString();
-    final url = (json['link'] ?? json['url'] ?? '').toString();
+    final parsedType = parseModuleType(rawType);
+    final rawLink = (json['link'] ?? json['url'] ?? '').toString().trim();
+    final url = (rawLink.isNotEmpty &&
+            !rawLink.startsWith('http') &&
+            !rawLink.startsWith('/'))
+        ? (resolveSakuraUrl(rawLink) ?? rawLink)
+        : rawLink;
     final name = (json['judul'] ?? json['name'] ?? 'Aktivitas Perkuliahan').toString();
     final rawIdStr = (json['rawId'] ?? json['id'] ?? '').toString();
 
@@ -189,23 +224,53 @@ class MentariModuleModel {
       duration = (json['quizDurationMinutes'] as num).toInt();
     }
 
+    final resolvedFileUrl = resolveSakuraUrl(json['file']?.toString()) ??
+        resolveSakuraUrl(json['fileUrl']?.toString()) ??
+        resolveSakuraUrl(fUrl) ??
+        resolveSakuraUrl(json['fileurl']?.toString()) ??
+        (parsedType == MentariModuleType.resource ? resolveSakuraUrl(url) : null);
+
     return MentariModuleModel(
       id: parsedId,
       rawId: rawIdStr,
       name: name,
-      type: parseModuleType(rawType),
-      kodeTemplate: (json['kode_template'] ?? rawType).toString(),
+      type: parsedType,
+      kodeTemplate: (rawTemplate.isNotEmpty ? rawTemplate : rawType),
       url: url,
       description: (json['konten'] ?? json['description'])?.toString(),
-      fileUrl: json['file']?.toString() ?? fUrl ?? json['fileurl']?.toString(),
-      fileName: fName ?? json['filename']?.toString(),
-      fileSize: fSize,
+      fileUrl: resolvedFileUrl,
+      fileName: fName ?? json['filename']?.toString() ?? json['fileName']?.toString(),
+      fileSize: fSize ?? (json['fileSize'] as num?)?.toInt(),
       isCompleted: isCompleted,
       haveAction: json['haveAction'] != false,
       quizDurationMinutes: duration,
       onePagePerQuestion: onePage,
       dueDate: due,
       warningAlert: json['warningAlert']?.toString(),
+    );
+  }
+
+  MentariModuleModel copyWith({
+    bool? isCompleted,
+    String? fileUrl,
+  }) {
+    return MentariModuleModel(
+      id: id,
+      rawId: rawId,
+      name: name,
+      type: type,
+      kodeTemplate: kodeTemplate,
+      url: url,
+      description: description,
+      fileUrl: fileUrl ?? this.fileUrl,
+      fileName: fileName,
+      fileSize: fileSize,
+      isCompleted: isCompleted ?? this.isCompleted,
+      haveAction: haveAction,
+      quizDurationMinutes: quizDurationMinutes,
+      onePagePerQuestion: onePagePerQuestion,
+      dueDate: dueDate,
+      warningAlert: warningAlert,
     );
   }
 

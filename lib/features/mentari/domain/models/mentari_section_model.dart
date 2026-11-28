@@ -2,7 +2,9 @@ import 'mentari_module_model.dart';
 
 class MentariSectionModel {
   final int id;
+  final String kodeSection;
   final String name;
+  final String? topicTitle;
   final int sectionNumber;
   final String summary;
   final List<MentariModuleModel> modules;
@@ -10,17 +12,25 @@ class MentariSectionModel {
 
   const MentariSectionModel({
     required this.id,
+    this.kodeSection = '',
     required this.name,
+    this.topicTitle,
     required this.sectionNumber,
     required this.summary,
     required this.modules,
     this.visible = true,
   });
 
+  bool get isExamSection {
+    final code = kodeSection.toUpperCase();
+    return code == 'UTS' || code == 'UAS';
+  }
+
   bool get isPertemuan =>
       name.toLowerCase().contains('pertemuan') ||
       name.toLowerCase().contains('minggu') ||
       name.toLowerCase().contains('sesi') ||
+      isExamSection ||
       sectionNumber > 0;
 
   int get completedModulesCount =>
@@ -29,6 +39,22 @@ class MentariSectionModel {
   double get completionProgress =>
       modules.isEmpty ? 0.0 : completedModulesCount / modules.length;
 
+  bool get isElearningCompleted {
+    if (sectionNumber <= 0) return false;
+    final hasKuesionerDone = modules.any(
+      (m) => m.kodeTemplate.toUpperCase() == 'KUESIONER' && m.isCompleted,
+    );
+    if (hasKuesionerDone) return true;
+    final interactive = modules
+        .where((m) =>
+            m.rawId.isNotEmpty &&
+            (m.type == MentariModuleType.quiz ||
+                m.type == MentariModuleType.forum ||
+                m.kodeTemplate.toUpperCase() == 'KUESIONER'))
+        .toList();
+    return interactive.length >= 3 && interactive.every((m) => m.isCompleted);
+  }
+
   factory MentariSectionModel.fromJson(Map<String, dynamic> json) {
     final rawModules = (json['modules'] ?? json['sub_section']) as List<dynamic>? ?? [];
     final modules = rawModules
@@ -36,20 +62,32 @@ class MentariSectionModel {
         .map((m) => MentariModuleModel.fromJson(m))
         .toList();
 
-    final rawName = (json['nama_section'] ?? json['nama_pertemuan'] ?? json['name'] ?? '').toString().trim();
-    int sNum = int.tryParse(json['sort']?.toString() ?? json['section']?.toString() ?? '0') ?? 0;
-    if (sNum == 0 && rawName.isNotEmpty) {
-      final match = RegExp(r'(?:pertemuan|sesi|minggu)\s*(\d+)', caseSensitive: false)
-          .firstMatch(rawName);
-      if (match != null) {
-        sNum = int.tryParse(match.group(1) ?? '0') ?? 0;
-      }
-    }
-    if (sNum == 0 && json['kode_section'] != null) {
-      final kMatch = RegExp(r'PERTEMUAN_(\d+)', caseSensitive: false)
-          .firstMatch(json['kode_section'].toString());
+    final rawName = (json['nama_section'] ?? json['name'] ?? '').toString().trim();
+    final rawTopic = (json['nama_pertemuan'] ?? json['topicTitle'] ?? '').toString().trim();
+    final kodeSection = (json['kode_section'] ?? '').toString().trim().toUpperCase();
+
+    var sNum = 0;
+    if (kodeSection == 'GENERAL') {
+      sNum = 0;
+    } else {
+      final kMatch = RegExp(r'PERTEMUAN_(\d+)', caseSensitive: false).firstMatch(kodeSection);
       if (kMatch != null) {
         sNum = int.tryParse(kMatch.group(1) ?? '0') ?? 0;
+      } else if (rawName.isNotEmpty) {
+        final match = RegExp(r'(?:pertemuan|sesi|minggu)\s*(\d+)', caseSensitive: false)
+            .firstMatch(rawName);
+        if (match != null) {
+          sNum = int.tryParse(match.group(1) ?? '0') ?? 0;
+        }
+      }
+      if (sNum == 0) {
+        sNum = int.tryParse(
+              json['sectionNumber']?.toString() ??
+                  json['section']?.toString() ??
+                  json['sort']?.toString() ??
+                  '0',
+            ) ??
+            0;
       }
     }
 
@@ -57,14 +95,20 @@ class MentariSectionModel {
     if (parsedId == 0) {
       if (sNum > 0) {
         parsedId = sNum;
-      } else if (json['kode_section'] != null) {
-        parsedId = json['kode_section'].toString().hashCode.abs();
+      } else if (kodeSection.isNotEmpty) {
+        parsedId = kodeSection.hashCode.abs();
       }
     }
 
+    final displayName = rawName.isNotEmpty
+        ? rawName
+        : (sNum > 0 ? 'Pertemuan $sNum' : 'General');
+
     return MentariSectionModel(
       id: parsedId,
-      name: rawName.isNotEmpty ? rawName : (sNum > 0 ? 'Pertemuan $sNum' : 'Informasi Umum & Silabus'),
+      kodeSection: kodeSection,
+      name: displayName,
+      topicTitle: rawTopic.isNotEmpty && rawTopic != displayName ? rawTopic : null,
       sectionNumber: sNum,
       summary: (json['summary'] ?? json['konten'] ?? '').toString().trim(),
       modules: modules,
@@ -72,9 +116,28 @@ class MentariSectionModel {
     );
   }
 
+  MentariSectionModel copyWith({
+    List<MentariModuleModel>? modules,
+    String? topicTitle,
+    String? kodeSection,
+  }) {
+    return MentariSectionModel(
+      id: id,
+      kodeSection: kodeSection ?? this.kodeSection,
+      name: name,
+      topicTitle: topicTitle ?? this.topicTitle,
+      sectionNumber: sectionNumber,
+      summary: summary,
+      modules: modules ?? this.modules,
+      visible: visible,
+    );
+  }
+
   Map<String, dynamic> toJson() => {
         'id': id,
+        if (kodeSection.isNotEmpty) 'kode_section': kodeSection,
         'name': name,
+        if (topicTitle != null) 'topicTitle': topicTitle,
         'sectionNumber': sectionNumber,
         'summary': summary,
         'visible': visible,

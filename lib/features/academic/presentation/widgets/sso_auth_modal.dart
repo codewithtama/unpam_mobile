@@ -1,31 +1,89 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import 'package:webview_flutter_android/webview_flutter_android.dart';
 import '../../../../../core/constants/api_constants.dart';
+import '../../../../../core/constants/mentari_scripts.dart';
 import '../../../../../core/constants/my_unpam_scripts.dart';
-import '../../../../../core/network/cloudflare_clearance_modal.dart';
-import '../../data/my_unpam_session.dart';
-import '../../../../../providers/biometric_provider.dart';
+import '../../../../../core/services/storage_service.dart';
+import '../../../../../core/utils/portal_token_utils.dart';
+import '../../../auth/presentation/providers/biometric_provider.dart';
 import '../../../../../theme/app_theme.dart';
+import '../../../auth/presentation/widgets/biometric_quick_prompt_sheet.dart';
+import '../../../mentari/presentation/providers/mentari_provider.dart';
+import '../../../schedule/presentation/providers/schedule_provider.dart';
+import '../../data/my_unpam_session.dart';
+import '../providers/academic_portal_provider.dart';
+import '../providers/finance_provider.dart';
 
-/// Modal Autentikasi Satu UNPAM & My UNPAM 100% Native Form + OTP Telegram.
-/// WebView berjalan secara headless (1x1 px) untuk menjaga cookie jar Chromium,
-/// sedangkan user hanya melihat form Native Flutter dan hanya membuka
-/// `CloudflareClearanceModal` bila Cloudflare Turnstile meminta centang verifikasi.
+import 'package:unpam_mobile/core/widgets/the_pams_toast.dart';
+import 'package:unpam_mobile/core/utils/app_logger.dart';
+/// Layar Login Resmi Satu UNPAM SSO (1-Kali Login 3-Tahap Otomatis sesuai `SSO.har.json`):
+/// 1. Satu UNPAM (`/login` -> auto-fill Biometric -> OTP `/api/verify-otp` -> Dashboard)
+/// 2. Handoff otomatis ke My UNPAM (`https://my.unpam.ac.id/api/loginsso` + auto-confirm `/domain-confirm`)
+/// 3. Handoff otomatis ke Mentari LMS (`https://mentari.unpam.ac.id/api/loginsso` + auto-confirm `/domain-confirm`)
+///
+/// Menggunakan User-Agent asli Android System WebView agar cocok 100% dengan Sec-CH-UA/TLS,
+/// serta memastikan kedua portal (My UNPAM & Mentari) benar-benar mendapatkan token segar masing-masing.
 class SsoAuthModal extends StatefulWidget {
   final String? initialNim;
 
   const SsoAuthModal({super.key, this.initialNim});
 
-  static Future<bool?> show(BuildContext context, {String? initialNim}) {
-    return showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => SsoAuthModal(initialNim: initialNim),
+  /// Pastikan dashboard Satu UNPAM hanya dianggap selesai setelah melewati `/login`, `/otp`,
+  /// dan BUKAN halaman perantara `/domain-confirm` atau `/redirect`.
+  static bool isPostOtpSatuDashboard(String url) {
+    final uri = Uri.tryParse(url.trim());
+    if (uri == null) return false;
+    final host = uri.host.toLowerCase();
+    final path = uri.path.toLowerCase();
+    final isSatuHost = host.contains('satu.unpam.ac.id') ||
+        host.contains('satu.sasmitagroup.org');
+    if (!isSatuHost) return false;
+    if (path.contains('login') ||
+        path.contains('otp') ||
+        path.contains('verify') ||
+        path.contains('domain-confirm') ||
+        path.contains('redirect') ||
+        path.contains('sso')) {
+      return false;
+    }
+    return true;
+  }
+
+  static Future<bool?> show(BuildContext context, {String? initialNim}) async {
+    final result = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        fullscreenDialog: true,
+        builder: (ctx) => SsoAuthModal(initialNim: initialNim),
+      ),
     );
+
+    if (result == true && context.mounted) {
+      try {
+        final bioProv = context.read<BiometricProvider>();
+        final session = context.read<MyUnpamSession>();
+        final creds = session.rememberedCredentials;
+        if (creds != null &&
+            bioProv.isAvailable &&
+            !bioProv.hasSavedCredentials &&
+            !bioProv.isPromptDismissed) {
+          await BiometricQuickPromptSheet.show(
+            context,
+            nim: creds.$1,
+            password: creds.$2,
+          );
+        }
+      } catch (e) {
+        debugPrint('[SsoAuthModal] Biometric quick prompt skipped: $e');
+      }
+    }
+
+    return result;
   }
 
   @override
@@ -33,519 +91,777 @@ class SsoAuthModal extends StatefulWidget {
 }
 
 class _SsoAuthModalState extends State<SsoAuthModal> {
-  final TextEditingController _nimController = TextEditingController();
-  final TextEditingController _passwordController = TextEditingController();
-  final TextEditingController _otpController = TextEditingController();
+  static const Duration _handoffFallbackGrace = Duration(seconds: 12);
 
-  late final WebViewController _headlessController;
+  late final WebViewController _controller;
   late final MyUnpamSession _session;
+  late final StorageService _storage;
 
-  bool _obscurePassword = true;
-  bool _isSubmitting = false;
-  bool _isOtpStep = false;
-  bool _needsCloudflare = false;
-  bool _tokenCaptured = false;
-  bool _myUnpamTokenSeen = false;
-  String _currentStepText = 'Masukkan NIM dan Password Satu UNPAM Anda.';
-  Timer? _closeFallback;
+  int _progress = 0;
+  bool _isLoading = true;
+  bool _finished = false;
+  bool _satuDone = false;
+  bool _myUnpamDone = false;
+  bool _mentariDone = false;
+  bool _startedMyUnpamHandoff = false;
+  bool _startedMentariHandoff = false;
+  bool _clearedStaleMyUnpamToken = false;
+  bool _attemptedAutoBiometric = false;
+  bool _prefilledInitialNim = false;
+  DateTime? _handoffStartedAt;
+  String? _loadError;
+  String _currentStepText = 'Masuk akun Satu UNPAM & selesaikan OTP Telegram.';
+  Timer? _tokenPollTimer;
 
   @override
   void initState() {
     super.initState();
     _session = context.read<MyUnpamSession>();
-    _prefillCredentials();
+    _storage = context.read<StorageService>();
 
-    _headlessController = WebViewController()
+    // JANGAN override setUserAgent: biarkan Android System WebView memakai UA asli
+    // agar cocok 100% dengan Sec-CH-UA & navigator.userAgentData dan bebas loop Cloudflare.
+    _controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setUserAgent(ApiConstants.webViewUserAgent)
+      ..setBackgroundColor(Colors.white)
       ..addJavaScriptChannel(
         MyUnpamScripts.tokenChannel,
-        onMessageReceived: (message) => _handleToken(message.message),
+        onMessageReceived: (message) =>
+            _handlePortalTokenMessage(message.message),
+      )
+      ..addJavaScriptChannel(
+        MentariScripts.tokenChannel,
+        onMessageReceived: (message) =>
+            _handleMentariTokenMessage(message.message),
       )
       ..addJavaScriptChannel(
         MyUnpamScripts.statusChannel,
         onMessageReceived: (message) => _handleSsoStatus(message.message),
       )
+      ..addJavaScriptChannel(
+        MyUnpamScripts.credsChannel,
+        onMessageReceived: (message) => _handleCapturedCreds(message.message),
+      )
       ..setNavigationDelegate(
         NavigationDelegate(
-          onPageStarted: _updateStepDescription,
+          onProgress: (p) {
+            if (!mounted) return;
+            setState(() {
+              _progress = p;
+              _isLoading = p < 100;
+            });
+          },
+          onPageStarted: (url) {
+            if (!mounted) return;
+            setState(() => _loadError = null);
+            _updateStepDescription(url);
+          },
           onPageFinished: (url) {
             _updateStepDescription(url);
-            _injectScripts(url);
+            _onPageFinished(url);
+          },
+          onWebResourceError: (err) {
+            if (!mounted || err.isForMainFrame != true) return;
+            setState(() {
+              _isLoading = false;
+              _loadError =
+                  'Halaman portal gagal dimuat (${err.description}). Periksa koneksi lalu tekan Muat Ulang.';
+            });
           },
         ),
-      )
-      ..loadRequest(Uri.parse('${ApiConstants.satuUnpamBaseUrl}/login'));
+      );
+
+    final platformCtrl = _controller.platform;
+    final platformCookies = WebViewCookieManager().platform;
+    if (platformCtrl is AndroidWebViewController &&
+        platformCookies is AndroidWebViewCookieManager) {
+      platformCookies.setAcceptThirdPartyCookies(platformCtrl, true);
+    }
+
+    _controller.loadRequest(Uri.parse('${ApiConstants.satuUnpamBaseUrl}/login'));
+
+    _tokenPollTimer = Timer.periodic(
+      const Duration(milliseconds: 1400),
+      (_) => _pollWebViewForSession(),
+    );
   }
 
   @override
   void dispose() {
-    _closeFallback?.cancel();
-    _nimController.dispose();
-    _passwordController.dispose();
-    _otpController.dispose();
+    _tokenPollTimer?.cancel();
     super.dispose();
   }
 
-  Future<void> _prefillCredentials() async {
-    final remembered = _session.rememberedCredentials;
-    if (remembered != null) {
-      _nimController.text = remembered.$1;
-      _passwordController.text = remembered.$2;
-      return;
+  String _decodeJsString(Object? raw) {
+    if (raw == null) return '';
+    dynamic val = raw;
+    for (var i = 0; i < 2; i++) {
+      if (val is String) {
+        final t = val.trim();
+        if (t.isEmpty || t == 'null') return '';
+        if (t.startsWith('"') && t.endsWith('"')) {
+          try {
+            val = jsonDecode(t);
+            continue;
+          } catch (_) {
+            return t.substring(1, t.length - 1).trim();
+          }
+        }
+        return t;
+      }
+      break;
     }
+    return val.toString().trim();
+  }
 
-    final biometric = context.read<BiometricProvider>();
-    final nim = widget.initialNim ?? biometric.savedNim;
-    if (nim != null && nim.isNotEmpty) {
-      _nimController.text = nim;
+  Future<void> _captureRuntimeUserAgent() async {
+    try {
+      final rawUa = await _controller.runJavaScriptReturningResult(
+        'navigator.userAgent',
+      );
+      final ua = _decodeJsString(rawUa);
+      if (ua.isNotEmpty) {
+        await _storage.saveRuntimeUserAgent(ua);
+      }
+    } catch (err) {
+      AppLogger.warn('SsoAuthModal', err);
     }
   }
 
-  Future<void> _fillWithBiometric() async {
-    final biometric = context.read<BiometricProvider>();
-    if (!biometric.hasSavedCredentials) return;
+  void _handleCapturedCreds(String raw) {
+    try {
+      final map = jsonDecode(raw) as Map<String, dynamic>;
+      final nim = (map['nim'] ?? '').toString().trim();
+      final password = (map['password'] ?? '').toString();
+      if (nim.isNotEmpty && password.isNotEmpty) {
+        _session.rememberCredentials(nim, password);
+      }
+    } catch (err) {
+      AppLogger.warn('SsoAuthModal', err);
+    }
+  }
 
-    final creds = await biometric.getCredentialsForLogin();
-    if (!mounted || creds == null) return;
-    final nim = (creds['nim'] ?? '').trim();
-    final password = creds['password'] ?? '';
-    if (nim.isNotEmpty && password.isNotEmpty) {
-      _session.rememberCredentials(nim, password);
-      setState(() {
-        _nimController.text = nim;
-        _passwordController.text = password;
-      });
-      await _submitNativeCredentials();
+  Future<void> _fillFromBiometricVault({
+    bool autoSubmit = true,
+    bool silentIfEmpty = false,
+  }) async {
+    final biometric = context.read<BiometricProvider>();
+    Map<String, String>? creds;
+    if (biometric.hasSavedCredentials) {
+      creds = await biometric.getCredentialsForLogin();
+    } else if (_session.rememberedCredentials != null) {
+      final rem = _session.rememberedCredentials!;
+      creds = {'nim': rem.$1, 'password': rem.$2};
+    }
+    if (!mounted) return;
+    if (creds == null || (creds['nim'] ?? '').isEmpty) {
+      if (!silentIfEmpty) {
+        ThePamsToast.success(context, 'Verifikasi sidik jari dibatalkan atau belum ada akun tersimpan.');
+      }
+      return;
+    }
+
+    final nim = creds['nim'] ?? '';
+    final pass = creds['password'] ?? '';
+    _session.rememberCredentials(nim, pass);
+
+    try {
+      await _controller.runJavaScript(
+        MyUnpamScripts.fillLogin(
+          nim,
+          pass,
+          autoSubmit: autoSubmit,
+        ),
+      );
+      if (mounted) {
+        ThePamsToast.success(context, autoSubmit
+                  ? 'NIM & Password terisi otomatis! Melanjutkan ke OTP Telegram...'
+                  : 'NIM & Password terisi! Selesaikan verifikasi (jika ada) lalu tekan Masuk.');
+      }
+    } catch (e) {
+      debugPrint('[SsoAuthModal] fillLogin error: $e');
     }
   }
 
   void _updateStepDescription(String url) {
-    if (!mounted || _tokenCaptured) return;
+    if (!mounted || _finished) return;
     final lower = url.toLowerCase();
     setState(() {
-      if (lower.contains('my.unpam.ac.id')) {
-        _currentStepText = 'Berhasil masuk My UNPAM! Menyimpan sesi...';
-      } else if (lower.contains('otp')) {
-        _isOtpStep = true;
-        _isSubmitting = false;
-        _currentStepText = 'Masukkan 6 digit kode OTP dari Bot Telegram UNPAM Anda.';
-      } else if (lower.contains('satu.unpam.ac.id') && !lower.contains('login')) {
-        _currentStepText = 'Mengarahkan otomatis dari Satu UNPAM ke My UNPAM...';
-      }
-    });
-  }
-
-  void _handleSsoStatus(String status) {
-    if (!mounted || _tokenCaptured) return;
-    setState(() {
-      if (status == 'auto_submitted') {
-        _currentStepText = 'Memverifikasi kredensial Satu UNPAM...';
-      } else if (status == 'clicked_myunpam') {
-        _currentStepText = 'Membuka sesi My UNPAM...';
-      } else if (status == 'clicked_proceed') {
-        _currentStepText = 'Mengonfirmasi akses SSO ke My UNPAM...';
-      }
-    });
-  }
-
-  Future<void> _injectScripts(String url) async {
-    final lower = url.toLowerCase();
-    try {
-      await _headlessController.runJavaScript(MyUnpamScripts.tokenSniffer);
-
-      // Cek apakah halaman ditahan oleh Cloudflare Turnstile
-      final cfRes = await _headlessController.runJavaScriptReturningResult(r'''
-(function() {
-  var t = (document.title || '').toLowerCase();
-  var hasOtp = !!document.querySelector('input[name*="otp" i], input[placeholder*="otp" i]');
-  var isCf = t.indexOf('just a moment') !== -1 ||
-      t.indexOf('attention required') !== -1 ||
-      !!document.querySelector('#challenge-form, iframe[src*="challenges.cloudflare.com"]');
-  return JSON.stringify({ isCf: isCf, hasOtp: hasOtp });
-})()
-''');
-      final rawStr = cfRes.toString();
-      final isCf = rawStr.contains('"isCf":true');
-      final hasOtp = rawStr.contains('"hasOtp":true');
-
-      if (mounted) {
-        setState(() {
-          _needsCloudflare = isCf;
-          if (hasOtp) {
-            _isOtpStep = true;
-            _isSubmitting = false;
-            _currentStepText = 'Masukkan kode OTP dari Telegram Anda.';
-          }
-        });
-      }
-
-      if (lower.contains('satu.unpam.ac.id')) {
-        await _headlessController.runJavaScript(MyUnpamScripts.satuUnpamNavigator);
+      if (lower.contains('mentari.unpam.ac.id')) {
+        _currentStepText = 'Tahap 3/3: Menghubungkan sesi Mentari LMS...';
       } else if (lower.contains('my.unpam.ac.id')) {
-        _scheduleCloseFallback();
+        _currentStepText = 'Tahap 2/3: Menghubungkan sesi My UNPAM...';
+      } else if (lower.contains('domain-confirm')) {
+        _currentStepText = _startedMentariHandoff
+            ? 'Tahap 3/3: Mengonfirmasi akses SSO Mentari LMS...'
+            : 'Tahap 2/3: Mengonfirmasi akses SSO My UNPAM...';
+      } else if (lower.contains('otp') || lower.contains('verify')) {
+        _currentStepText =
+            'Tahap 1/3: Masukkan 6 digit kode OTP dari Telegram Anda.';
+      } else if (SsoAuthModal.isPostOtpSatuDashboard(url)) {
+        _currentStepText =
+            'Satu UNPAM berhasil! Menyambungkan My UNPAM & Mentari otomatis...';
+      } else {
+        _currentStepText =
+            'Tahap 1/3: Masuk akun Satu UNPAM & selesaikan OTP Telegram.';
       }
-    } catch (e) {
-      debugPrint('[SsoAuthModal] script injection: $e');
-    }
+    });
   }
 
-  Future<void> _submitNativeCredentials() async {
-    final nim = _nimController.text.trim();
-    final pass = _passwordController.text;
-    if (nim.isEmpty || pass.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('NIM dan Password wajib diisi.'),
-          backgroundColor: AppTheme.accentGold,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+  Future<void> _handleSsoStatus(String status) async {
+    if (!mounted || _finished) return;
+    if (status.startsWith('sso_verified:')) {
+      final ticket = status.substring('sso_verified:'.length).trim();
+      if (ticket.isNotEmpty) {
+        await _storage.saveSatuUnpamSsoTicket(ticket);
+      }
+      if (!mounted || _finished) return;
+      setState(() {
+        _satuDone = true;
+        _currentStepText =
+            'OTP berhasil! Menyambungkan My UNPAM & Mentari otomatis...';
+      });
+      // Beri jeda singkat agar SPA Satu UNPAM selesai menyimpan cookie/token lokal sebelum redirect
+      await Future.delayed(const Duration(milliseconds: 650));
+      if (mounted && !_finished && !_myUnpamDone && !_startedMyUnpamHandoff) {
+        await _triggerMyUnpamHandoff();
+      }
       return;
     }
 
-    _session.rememberCredentials(nim, pass);
     setState(() {
-      _isSubmitting = true;
-      _currentStepText = 'Mengirim kredensial ke Satu UNPAM...';
+      if (status == 'clicked_myunpam') {
+        _currentStepText = 'Tahap 2/3: Membuka My UNPAM...';
+      } else if (status == 'clicked_mentari') {
+        _currentStepText = 'Tahap 3/3: Membuka Mentari LMS...';
+      } else if (status == 'clicked_proceed') {
+        _currentStepText = _startedMentariHandoff
+            ? 'Tahap 3/3: Mengonfirmasi redirect ke Mentari LMS...'
+            : 'Tahap 2/3: Mengonfirmasi redirect ke My UNPAM...';
+      }
     });
+  }
 
+  Future<void> _onPageFinished(String url) async {
+    await _captureRuntimeUserAgent();
+    if (_finished || !mounted) return;
+    final lower = url.toLowerCase();
     try {
-      await _headlessController.runJavaScript(
-        'window.__unpamAutoSubmitted = false;',
-      );
-      await _headlessController.runJavaScript(
-        MyUnpamScripts.fillLogin(nim, pass),
-      );
-    } catch (_) {}
-  }
+      if (lower.contains('mentari.unpam.ac.id')) {
+        await _controller.runJavaScript(MentariScripts.tokenSniffer);
+      } else {
+        await _controller.runJavaScript(MyUnpamScripts.tokenSniffer);
+      }
 
-  Future<void> _submitNativeOtp() async {
-    final otp = _otpController.text.trim();
-    if (otp.isEmpty) return;
+      if (lower.contains('satu.unpam.ac.id') ||
+          lower.contains('satu.sasmitagroup.org')) {
+        // Selalu pasang shim window.open + auto-confirm /domain-confirm di Satu UNPAM
+        await _controller.runJavaScript(
+          MyUnpamScripts.satuUnpamNavigatorForTarget(target: 'confirm_only'),
+        );
 
-    setState(() {
-      _isSubmitting = true;
-      _currentStepText = 'Memverifikasi kode OTP Telegram...';
-    });
+        if (lower.contains('/login')) {
+          await _controller.runJavaScript(
+            MyUnpamScripts.loginCredentialObserver,
+          );
+          if (!mounted) return;
+          final bioProv = context.read<BiometricProvider>();
+          if (!_attemptedAutoBiometric &&
+              bioProv.hasSavedCredentials &&
+              bioProv.isAutoLoginEnabled) {
+            _attemptedAutoBiometric = true;
+            unawaited(
+              _fillFromBiometricVault(autoSubmit: true, silentIfEmpty: true),
+            );
+          } else if (!_prefilledInitialNim &&
+              widget.initialNim != null &&
+              widget.initialNim!.trim().isNotEmpty) {
+            _prefilledInitialNim = true;
+            await _controller.runJavaScript(
+              MyUnpamScripts.fillLogin(
+                widget.initialNim!.trim(),
+                '',
+                autoSubmit: false,
+              ),
+            );
+          }
+        }
+      }
 
-    try {
-      await _headlessController.runJavaScript('''
-(function(otpVal) {
-  var inp = document.querySelector('input[name*="otp" i], input[type="number"], input[type="tel"], input[type="text"]');
-  if (inp) {
-    var desc = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(inp), 'value') ||
-        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
-    if (desc && desc.set) desc.set.call(inp, otpVal); else inp.value = otpVal;
-    ['input', 'change', 'blur'].forEach(function(t) {
-      inp.dispatchEvent(new Event(t, { bubbles: true }));
-    });
-  }
-  var btns = Array.from(document.querySelectorAll('button, input[type="submit"], [role="button"]'));
-  var btn = btns.find(function(b) {
-    var txt = (b.textContent || b.value || '').toLowerCase();
-    return txt.indexOf('verifikasi') !== -1 || txt.indexOf('kirim') !== -1 || txt.indexOf('submit') !== -1 || txt.indexOf('masuk') !== -1;
-  });
-  if (btn) btn.click();
-})(${jsonEncode(otp)});
-''');
-    } catch (_) {}
-  }
-
-  Future<void> _openCloudflareOnlyModal() async {
-    final currentUrl = await _headlessController.currentUrl() ??
-        '${ApiConstants.satuUnpamBaseUrl}/login';
-    if (!mounted) return;
-    final cleared = await CloudflareClearanceModal.show(
-      context,
-      targetUrl: currentUrl,
-      portalTitle: 'Satu UNPAM / MyUnpam',
-    );
-    if (cleared == true && mounted) {
-      setState(() {
-        _needsCloudflare = false;
-        _currentStepText = 'Cloudflare terverifikasi! Melanjutkan koneksi SSO...';
-      });
-      await _headlessController.reload();
+      await _pollWebViewForSession();
+    } catch (e) {
+      debugPrint('[SsoAuthModal] onPageFinished error: $e');
     }
   }
 
-  Future<void> _handleToken(String message) async {
-    if (_tokenCaptured) return;
-    final host = await _session.captureToken(message);
-    if (host == null || !host.contains('my.unpam.ac.id')) return;
-    _myUnpamTokenSeen = true;
-    await _finishIfOnMyUnpam();
-  }
-
-  void _scheduleCloseFallback() {
-    _closeFallback?.cancel();
-    _closeFallback = Timer(const Duration(seconds: 4), () {
-      if (_myUnpamTokenSeen) _finishIfOnMyUnpam();
+  Future<void> _triggerMyUnpamHandoff() async {
+    if (_startedMyUnpamHandoff || _myUnpamDone || _finished || !mounted) return;
+    _startedMyUnpamHandoff = true;
+    _handoffStartedAt = DateTime.now();
+    setState(() {
+      _satuDone = true;
+      _currentStepText = 'Tahap 2/3: Menghubungkan My UNPAM otomatis...';
     });
+    await _controller.loadRequest(
+      Uri.parse('${ApiConstants.myUnpamBaseUrl}/api/loginsso'),
+    );
   }
 
-  Future<void> _finishIfOnMyUnpam() async {
-    if (_tokenCaptured || !mounted || !_myUnpamTokenSeen) return;
-    final currentUrl = (await _headlessController.currentUrl())?.toLowerCase() ?? '';
-    if (!currentUrl.contains('my.unpam.ac.id') || _tokenCaptured || !mounted) return;
+  Future<void> _triggerMentariHandoff() async {
+    if (_startedMentariHandoff || _mentariDone || _finished || !mounted) return;
+    _startedMentariHandoff = true;
+    _handoffStartedAt = DateTime.now();
+    setState(() {
+      _myUnpamDone = true;
+      _currentStepText = 'Tahap 3/3: Menghubungkan Mentari LMS otomatis...';
+    });
+    await _controller.loadRequest(
+      Uri.parse('${ApiConstants.mentariBaseUrl}/api/loginsso'),
+    );
+  }
+
+  Future<void> _handlePortalTokenMessage(String message) async {
+    if (_finished || !mounted) return;
+    final url = (await _controller.currentUrl() ?? '').toLowerCase();
+    if (url.contains('/login') ||
+        url.contains('/otp') ||
+        url.contains('challenges.cloudflare.com')) {
+      return;
+    }
+
+    try {
+      final payload = jsonDecode(message) as Map<String, dynamic>;
+      final token = PortalTokenUtils.cleanToken(payload['token']?.toString());
+      if (PortalTokenUtils.isPlaceholderOrInvalid(token) ||
+          !PortalTokenUtils.isTokenFresh(token)) {
+        return;
+      }
+
+      if (url.contains('my.unpam.ac.id') &&
+          PortalTokenUtils.isValidMyUnpamToken(token)) {
+        await _session.captureToken(
+          jsonEncode({'host': 'my.unpam.ac.id', 'token': token}),
+        );
+        if (!mounted) return;
+        setState(() {
+          _satuDone = true;
+          _myUnpamDone = true;
+        });
+        if (_mentariDone) {
+          await _finishSessionSuccess();
+        } else {
+          await _triggerMentariHandoff();
+        }
+      } else if (SsoAuthModal.isPostOtpSatuDashboard(url) &&
+          PortalTokenUtils.isValidSatuUnpamToken(token)) {
+        await _storage.saveSatuUnpamToken(token);
+        if (!mounted) return;
+        setState(() => _satuDone = true);
+        if (!_myUnpamDone) {
+          await _triggerMyUnpamHandoff();
+        } else if (!_mentariDone) {
+          await _triggerMentariHandoff();
+        }
+      }
+    } catch (err) {
+      AppLogger.warn('SsoAuthModal', err);
+    }
+  }
+
+  Future<void> _handleMentariTokenMessage(String message) async {
+    if (_finished || !mounted) return;
+    final url = (await _controller.currentUrl() ?? '').toLowerCase();
+    if (url.contains('/login') || url.contains('challenges.cloudflare.com')) {
+      return;
+    }
+
+    try {
+      final payload = jsonDecode(message) as Map<String, dynamic>;
+      final token = PortalTokenUtils.cleanToken(payload['token']?.toString());
+      if (!PortalTokenUtils.isValidMentariToken(token) ||
+          !PortalTokenUtils.isTokenFresh(token)) {
+        return;
+      }
+
+      await _storage.saveMentariToken(token);
+      if (!mounted) return;
+      setState(() {
+        _satuDone = true;
+        _mentariDone = true;
+      });
+      if (_myUnpamDone) {
+        await _finishSessionSuccess();
+      } else if (!_startedMyUnpamHandoff) {
+        await _triggerMyUnpamHandoff();
+      }
+    } catch (err) {
+      AppLogger.warn('SsoAuthModal', err);
+    }
+  }
+
+  Future<void> _pollWebViewForSession() async {
+    if (_finished || !mounted) return;
+    try {
+      final url = (await _controller.currentUrl() ?? '').trim();
+      final lower = url.toLowerCase();
+      if (lower.isEmpty ||
+          lower.contains('challenges.cloudflare.com') ||
+          lower.contains('/login') ||
+          lower.contains('/otp')) {
+        return;
+      }
+
+      if (lower.contains('domain-confirm')) {
+        await _controller.runJavaScript(
+          MyUnpamScripts.satuUnpamNavigatorForTarget(target: 'confirm_only'),
+        );
+        if (mounted) setState(() {});
+        return;
+      }
+
+      if (lower.contains('mentari.unpam.ac.id')) {
+        final raw = await _controller.runJavaScriptReturningResult(
+          MentariScripts.extractStoredJwtJs,
+        );
+        final token = PortalTokenUtils.cleanToken(_decodeJsString(raw));
+        if (PortalTokenUtils.isValidMentariToken(token) &&
+            PortalTokenUtils.isTokenFresh(token)) {
+          await _storage.saveMentariToken(token);
+          if (!mounted) return;
+          setState(() {
+            _satuDone = true;
+            _mentariDone = true;
+          });
+          if (_myUnpamDone) {
+            await _finishSessionSuccess();
+          } else {
+            await _triggerMyUnpamHandoff();
+          }
+        } else if (mounted) {
+          setState(() {});
+        }
+        return;
+      }
+
+      if (lower.contains('my.unpam.ac.id')) {
+        final raw = await _controller.runJavaScriptReturningResult(
+          MyUnpamScripts.extractStoredJwtJs,
+        );
+        final token = PortalTokenUtils.cleanToken(_decodeJsString(raw));
+        if (PortalTokenUtils.isValidMyUnpamToken(token) &&
+            PortalTokenUtils.isTokenFresh(token)) {
+          await _session.captureToken(
+            jsonEncode({'host': 'my.unpam.ac.id', 'token': token}),
+          );
+          if (!mounted) return;
+          setState(() {
+            _satuDone = true;
+            _myUnpamDone = true;
+          });
+          if (_mentariDone) {
+            await _finishSessionSuccess();
+          } else {
+            await _triggerMentariHandoff();
+          }
+        } else if (!_clearedStaleMyUnpamToken &&
+            token.isNotEmpty &&
+            !lower.contains('loginsso')) {
+          _clearedStaleMyUnpamToken = true;
+          await _controller.runJavaScript(
+            MyUnpamScripts.clearExpiredMyUnpamStorageJs,
+          );
+          await _controller.loadRequest(
+            Uri.parse('${ApiConstants.myUnpamBaseUrl}/api/loginsso'),
+          );
+        } else if (mounted) {
+          setState(() {});
+        }
+        return;
+      }
+
+      if (SsoAuthModal.isPostOtpSatuDashboard(url)) {
+        final raw = await _controller.runJavaScriptReturningResult(
+          MyUnpamScripts.extractStoredJwtJs,
+        );
+        final token = PortalTokenUtils.cleanToken(_decodeJsString(raw));
+        if (PortalTokenUtils.isValidSatuUnpamToken(token) &&
+            PortalTokenUtils.isTokenFresh(token)) {
+          await _storage.saveSatuUnpamToken(token);
+          if (!mounted) return;
+          setState(() => _satuDone = true);
+          if (!_myUnpamDone) {
+            await _triggerMyUnpamHandoff();
+          } else if (!_mentariDone) {
+            await _triggerMentariHandoff();
+          }
+        }
+      }
+    } catch (err) {
+      AppLogger.warn('SsoAuthModal', err);
+    }
+  }
+
+  Future<void> _finishSessionSuccess() async {
+    if (_finished || !mounted) return;
+    _finished = true;
+    _tokenPollTimer?.cancel();
 
     setState(() {
-      _tokenCaptured = true;
-      _isSubmitting = false;
-      _currentStepText = 'Sesi Satu UNPAM & My UNPAM berhasil terhubung!';
+      _currentStepText = 'Satu UNPAM, My UNPAM & Mentari berhasil terhubung!';
     });
+
+    await _captureRuntimeUserAgent();
     await _session.syncCookies();
-    _session.markConnected();
-    await Future.delayed(const Duration(milliseconds: 500));
+    if (_myUnpamDone || _satuDone) {
+      _session.markConnected();
+    }
+
+    if (mounted) {
+      try {
+        unawaited(context.read<AcademicPortalProvider>().refreshAll());
+        unawaited(context.read<FinanceProvider>().refresh());
+        unawaited(
+          context.read<ScheduleProvider>().syncScheduleWithPortal(
+                forceRefresh: true,
+              ),
+        );
+        unawaited(
+          context.read<MentariProvider>().fetchCourses(forceRefresh: true),
+        );
+      } catch (err) {
+        AppLogger.warn('SsoAuthModal', err);
+      }
+    }
+
+    await Future.delayed(const Duration(milliseconds: 350));
     if (mounted) Navigator.of(context).pop(true);
+  }
+
+  Widget _buildWebView() {
+    final gestureRecognizers = <Factory<OneSequenceGestureRecognizer>>{
+      Factory<OneSequenceGestureRecognizer>(() => EagerGestureRecognizer()),
+    };
+    final platformCtrl = _controller.platform;
+    if (platformCtrl is AndroidWebViewController) {
+      return WebViewWidget.fromPlatformCreationParams(
+        params: AndroidWebViewWidgetCreationParams(
+          controller: platformCtrl,
+          displayWithHybridComposition: true,
+          gestureRecognizers: gestureRecognizers,
+        ),
+      );
+    }
+    return WebViewWidget(
+      controller: _controller,
+      gestureRecognizers: gestureRecognizers,
+    );
+  }
+
+  Widget _stepChip(String label, bool done, AppColorTokens colors) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(
+          done ? Icons.check_circle_rounded : Icons.radio_button_unchecked,
+          size: 14,
+          color: done ? AppTheme.successGreen : colors.textMuted,
+        ),
+        const SizedBox(width: 4),
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: done ? FontWeight.w700 : FontWeight.w500,
+            color: done ? AppTheme.successGreen : colors.textMuted,
+          ),
+        ),
+      ],
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final colors = context.appColors;
     final bioProv = context.watch<BiometricProvider>();
+    final partialConnected = _myUnpamDone || _mentariDone;
+    final handoffTimedOut = _handoffStartedAt != null &&
+        DateTime.now().difference(_handoffStartedAt!) > _handoffFallbackGrace;
+    final showFallbackFinishBar =
+        partialConnected && handoffTimedOut && !_finished;
 
-    return Padding(
-      padding: EdgeInsets.only(bottom: bottomInset),
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    return Scaffold(
+      backgroundColor: colors.surface,
+      appBar: AppBar(
+        leading: IconButton(
+          icon: const Icon(Icons.close_rounded),
+          onPressed: () =>
+              Navigator.of(context).pop(_myUnpamDone && _mentariDone),
+          tooltip: 'Tutup',
         ),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Headless 1x1 bridge
-              SizedBox(
-                width: 1,
-                height: 1,
-                child: Opacity(
-                  opacity: 0.01,
-                  child: WebViewWidget(controller: _headlessController),
-                ),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Masuk Satu UNPAM (SSO)',
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+            ),
+            Text(
+              _currentStepText,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 11, color: Colors.white70),
+            ),
+          ],
+        ),
+        actions: [
+          if (bioProv.hasSavedCredentials)
+            IconButton(
+              tooltip: 'Isi Otomatis NIM & Password (Biometric)',
+              icon: const Icon(Icons.fingerprint_rounded),
+              onPressed: () => _fillFromBiometricVault(autoSubmit: true),
+            ),
+          IconButton(
+            tooltip: 'Muat Ulang',
+            icon: const Icon(Icons.refresh_rounded),
+            onPressed: () {
+              setState(() => _loadError = null);
+              _controller.reload();
+            },
+          ),
+        ],
+      ),
+      body: SafeArea(
+        top: false,
+        child: Column(
+          children: [
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+              decoration: BoxDecoration(
+                color: colors.surfaceAlt,
+                border: Border(bottom: BorderSide(color: colors.border)),
               ),
-              Center(
-                child: Container(
-                  margin: const EdgeInsets.only(bottom: 14),
-                  width: 42,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: Colors.grey.shade300,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              Row(
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: AppTheme.primaryBlue.withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Icon(
-                      Icons.security_rounded,
-                      color: AppTheme.primaryBlue,
-                      size: 22,
-                    ),
+                  _stepChip('1. Satu UNPAM', _satuDone, colors),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    size: 15,
+                    color: colors.textMuted,
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Login Native Satu UNPAM',
-                          style: TextStyle(
-                            fontSize: 16.5,
-                            fontWeight: FontWeight.bold,
-                            color: AppTheme.textDark,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          _currentStepText,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: AppTheme.textMuted,
-                          ),
-                        ),
-                      ],
-                    ),
+                  _stepChip('2. My UNPAM', _myUnpamDone, colors),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    size: 15,
+                    color: colors.textMuted,
                   ),
-                  IconButton(
-                    tooltip: 'Tutup',
-                    icon: const Icon(Icons.close_rounded, color: AppTheme.textDark),
-                    onPressed: () => Navigator.of(context).pop(false),
-                  ),
+                  _stepChip('3. Mentari', _mentariDone, colors),
                 ],
               ),
-              const SizedBox(height: 18),
-
-              if (_needsCloudflare)
-                Container(
-                  margin: const EdgeInsets.only(bottom: 14),
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: AppTheme.accentGold.withOpacity(0.14),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppTheme.accentGold),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.verified_user_rounded, color: AppTheme.accentGold, size: 20),
-                      const SizedBox(width: 10),
-                      const Expanded(
-                        child: Text(
-                          'Verifikasi Cloudflare Turnstile diperlukan untuk melanjutkan.',
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-                        ),
+            ),
+            if (_isLoading)
+              LinearProgressIndicator(
+                value: _progress > 0 ? _progress / 100.0 : null,
+                minHeight: 3,
+                backgroundColor: Colors.transparent,
+                color: AppTheme.accentGold,
+              ),
+            Expanded(
+              child: Stack(
+                children: [
+                  _buildWebView(),
+                  if (_loadError != null)
+                    Container(
+                      color: colors.surface,
+                      padding: const EdgeInsets.all(24),
+                      alignment: Alignment.center,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.wifi_off_rounded,
+                            color: AppTheme.accentGold,
+                            size: 44,
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            _loadError!,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: colors.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          FilledButton.icon(
+                            onPressed: () {
+                              setState(() => _loadError = null);
+                              _controller.reload();
+                            },
+                            icon: const Icon(Icons.refresh_rounded, size: 18),
+                            label: const Text('Muat Ulang'),
+                          ),
+                        ],
                       ),
-                      ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppTheme.accentGold,
-                          foregroundColor: Colors.white,
-                          visualDensity: VisualDensity.compact,
-                        ),
-                        onPressed: _openCloudflareOnlyModal,
-                        child: const Text('Centang CF'),
-                      ),
-                    ],
-                  ),
-                ),
-
-              if (!_isOtpStep) ...[
-                TextField(
-                  controller: _nimController,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: 'NIM Mahasiswa',
-                    hintText: 'Masukkan NIM Anda',
-                    prefixIcon: Icon(Icons.badge_outlined),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _passwordController,
-                  obscureText: _obscurePassword,
-                  decoration: InputDecoration(
-                    labelText: 'Password Satu UNPAM',
-                    hintText: 'Masukkan password Anda',
-                    prefixIcon: const Icon(Icons.lock_outline_rounded),
-                    suffixIcon: IconButton(
-                      icon: Icon(
-                        _obscurePassword
-                            ? Icons.visibility_off_outlined
-                            : Icons.visibility_outlined,
-                      ),
-                      onPressed: () =>
-                          setState(() => _obscurePassword = !_obscurePassword),
                     ),
-                  ),
+                  if (_finished)
+                    Container(
+                      color: colors.surface.withValues(alpha: 0.94),
+                      alignment: Alignment.center,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.check_circle_rounded,
+                            color: AppTheme.successGreen,
+                            size: 54,
+                          ),
+                          const SizedBox(height: 10),
+                          Text(
+                            'Semua Portal Terhubung!',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.bold,
+                              color: colors.textPrimary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            if (showFallbackFinishBar)
+              Container(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+                decoration: BoxDecoration(
+                  color: colors.surface,
+                  border: Border(top: BorderSide(color: colors.border)),
                 ),
-                const SizedBox(height: 16),
-                Row(
+                child: Row(
                   children: [
                     Expanded(
-                      child: ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppTheme.primaryBlue,
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 14),
+                      child: Text(
+                        _myUnpamDone && !_mentariDone
+                            ? 'My UNPAM sudah aktif, koneksi Mentari sedang lambat. Anda bisa lanjutkan.'
+                            : 'Mentari sudah aktif, koneksi My UNPAM sedang lambat. Anda bisa lanjutkan.',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: colors.textMuted,
                         ),
-                        onPressed: _isSubmitting ? null : _submitNativeCredentials,
-                        icon: _isSubmitting
-                            ? const SizedBox(
-                                width: 16,
-                                height: 16,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Colors.white,
-                                ),
-                              )
-                            : const Icon(Icons.login_rounded, size: 18),
-                        label: Text(_isSubmitting ? 'Memproses...' : 'Masuk Satu UNPAM'),
                       ),
                     ),
-                    if (bioProv.hasSavedCredentials) ...[
-                      const SizedBox(width: 10),
-                      IconButton.filledTonal(
-                        tooltip: 'Auto-Fill Biometrik',
-                        onPressed: _isSubmitting ? null : _fillWithBiometric,
-                        icon: const Icon(
-                          Icons.fingerprint_rounded,
-                          color: AppTheme.primaryBlue,
-                        ),
-                      ),
-                    ],
+                    const SizedBox(width: 10),
+                    FilledButton.icon(
+                      onPressed: _finishSessionSuccess,
+                      icon: const Icon(Icons.check_rounded, size: 16),
+                      label: const Text('Lanjutkan'),
+                    ),
                   ],
                 ),
-              ] else ...[
-                TextField(
-                  controller: _otpController,
-                  keyboardType: TextInputType.number,
-                  maxLength: 6,
-                  decoration: const InputDecoration(
-                    labelText: 'Kode OTP Telegram (6 Digit)',
-                    hintText: 'Contoh: 123456',
-                    prefixIcon: Icon(Icons.telegram_rounded),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTheme.successGreen,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                    ),
-                    onPressed: _isSubmitting ? null : _submitNativeOtp,
-                    icon: const Icon(Icons.check_circle_outline_rounded, size: 18),
-                    label: Text(_isSubmitting ? 'Memverifikasi OTP...' : 'Verifikasi Kode OTP'),
-                  ),
-                ),
-                TextButton(
-                  onPressed: () => setState(() {
-                    _isOtpStep = false;
-                    _isSubmitting = false;
-                  }),
-                  child: const Text('Kembali ke Input NIM & Password'),
-                ),
-              ],
-
-              const SizedBox(height: 10),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  TextButton.icon(
-                    onPressed: () => setState(() => _isOtpStep = !_isOtpStep),
-                    icon: const Icon(Icons.pin_outlined, size: 16),
-                    label: Text(
-                      _isOtpStep ? 'Input NIM' : 'Sudah Punya Kode OTP?',
-                      style: const TextStyle(fontSize: 12),
-                    ),
-                  ),
-                  TextButton.icon(
-                    onPressed: _openCloudflareOnlyModal,
-                    icon: const Icon(
-                      Icons.verified_user_outlined,
-                      size: 16,
-                      color: AppTheme.accentGold,
-                    ),
-                    label: const Text(
-                      'Verifikasi Cloudflare',
-                      style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
-                    ),
-                  ),
-                ],
               ),
-            ],
-          ),
+          ],
         ),
       ),
     );

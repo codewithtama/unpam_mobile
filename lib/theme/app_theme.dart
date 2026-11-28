@@ -1,83 +1,410 @@
 import 'package:flutter/material.dart';
 
+/// Role-based Clean Soft-Elevated Academic color tokens supporting Light and Dark themes.
+@immutable
+class AppColorTokens extends ThemeExtension<AppColorTokens> {
+  final Color canvas;
+  final Color surface;
+  final Color surfaceAlt;
+  final Color border;
+  final Color textPrimary;
+  final Color textMuted;
+  final Color accent;
+  final Color accentMuted;
+
+  const AppColorTokens({
+    required this.canvas,
+    required this.surface,
+    required this.surfaceAlt,
+    required this.border,
+    required this.textPrimary,
+    required this.textMuted,
+    required this.accent,
+    required this.accentMuted,
+  });
+
+  static const AppColorTokens light = AppColorTokens(
+    canvas: Color(0xFFF4F6FA),
+    surface: Color(0xFFFFFFFF),
+    surfaceAlt: Color(0xFFEEF2F8),
+    border: Color(0xFFE6ECF5),
+    textPrimary: Color(0xFF0F172A),
+    textMuted: Color(0xFF64748B),
+    accent: Color(0xFF355CEB),
+    accentMuted: Color(0xFFEBF0FF),
+  );
+
+  static const AppColorTokens dark = AppColorTokens(
+    canvas: Color(0xFF0B1120),
+    surface: Color(0xFF131D31),
+    surfaceAlt: Color(0xFF1A2740),
+    border: Color(0xFF22314E),
+    textPrimary: Color(0xFFF8FAFC),
+    textMuted: Color(0xFF94A3B8),
+    accent: Color(0xFF4E7BFF),
+    accentMuted: Color(0xFF1E2E5C),
+  );
+
+  @override
+  AppColorTokens copyWith({
+    Color? canvas,
+    Color? surface,
+    Color? surfaceAlt,
+    Color? border,
+    Color? textPrimary,
+    Color? textMuted,
+    Color? accent,
+    Color? accentMuted,
+  }) {
+    return AppColorTokens(
+      canvas: canvas ?? this.canvas,
+      surface: surface ?? this.surface,
+      surfaceAlt: surfaceAlt ?? this.surfaceAlt,
+      border: border ?? this.border,
+      textPrimary: textPrimary ?? this.textPrimary,
+      textMuted: textMuted ?? this.textMuted,
+      accent: accent ?? this.accent,
+      accentMuted: accentMuted ?? this.accentMuted,
+    );
+  }
+
+  @override
+  AppColorTokens lerp(ThemeExtension<AppColorTokens>? other, double t) {
+    if (other is! AppColorTokens) return this;
+    return AppColorTokens(
+      canvas: Color.lerp(canvas, other.canvas, t) ?? canvas,
+      surface: Color.lerp(surface, other.surface, t) ?? surface,
+      surfaceAlt: Color.lerp(surfaceAlt, other.surfaceAlt, t) ?? surfaceAlt,
+      border: Color.lerp(border, other.border, t) ?? border,
+      textPrimary: Color.lerp(textPrimary, other.textPrimary, t) ?? textPrimary,
+      textMuted: Color.lerp(textMuted, other.textMuted, t) ?? textMuted,
+      accent: Color.lerp(accent, other.accent, t) ?? accent,
+      accentMuted: Color.lerp(accentMuted, other.accentMuted, t) ?? accentMuted,
+    );
+  }
+}
+
+extension AppThemeContextX on BuildContext {
+  AppColorTokens get appColors =>
+      Theme.of(this).extension<AppColorTokens>() ?? AppColorTokens.light;
+
+  bool get isDarkMode => Theme.of(this).brightness == Brightness.dark;
+}
+
 class AppTheme {
-  // Brand Colors The PAMs
-  static const Color primaryDark = Color(0xFF0F172A); // Dark Slate Blue
-  static const Color primaryBlue = Color(0xFF1E3A8A); // Deep Navy Blue
-  static const Color primaryLight = Color(0xFF2563EB); // Royal Blue
-  static const Color accentGold = Color(0xFFD97706); // Amber Gold
-  static const Color accentGoldLight = Color(0xFFFEF3C7); // Soft Amber
-  static const Color bgGrey = Color(0xFFF8FAFC); // Clean Canvas
+  static const String fontFamily = 'PlusJakartaSans';
+
+  // Brand Colors The PAMs (Royal Cobalt academic identity, backward-compatible constants)
+  static const Color primaryDark = Color(0xFF0F172A);
+  static const Color primaryBlue = Color(0xFF2845C7);
+  static const Color primaryLight = Color(0xFF355CEB);
+  static const Color accentGold = Color(0xFFD97706);
+  static const Color accentGoldLight = Color(0xFFFEF3C7);
+  static const Color bgGrey = Color(0xFFF4F6FA);
   static const Color surfaceWhite = Color(0xFFFFFFFF);
-  static const Color textDark = Color(0xFF0F172A); // Dark Slate
-  static const Color textMuted = Color(0xFF64748B); // Slate Muted
-  static const Color successGreen = Color(0xFF10B981); // Emerald Green
-  static const Color dangerRed = Color(0xFFEF4444); // Crimson Red
-  static const Color cardBorder = Color(0xFFE2E8F0);
+  static const Color textDark = Color(0xFF0F172A);
+  static const Color textMuted = Color(0xFF64748B);
+  static const Color successGreen = Color(0xFF10B981);
+  static const Color dangerRed = Color(0xFFEF4444);
+  static const Color cardBorder = Color(0xFFE6ECF5);
+
+  static const PageTransitionsTheme _iosTransitions = PageTransitionsTheme(
+    builders: {
+      TargetPlatform.android: CupertinoPageTransitionsBuilder(),
+      TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+    },
+  );
 
   static ThemeData get lightTheme {
+    const tokens = AppColorTokens.light;
     return ThemeData(
       useMaterial3: true,
+      brightness: Brightness.light,
+      fontFamily: fontFamily,
+      extensions: const [tokens],
+      pageTransitionsTheme: _iosTransitions,
       colorScheme: ColorScheme.fromSeed(
-        seedColor: primaryBlue,
-        primary: primaryBlue,
+        seedColor: tokens.accent,
+        brightness: Brightness.light,
+        primary: tokens.accent,
         secondary: accentGold,
-        surface: surfaceWhite,
+        surface: tokens.surface,
       ),
-      scaffoldBackgroundColor: bgGrey,
+      scaffoldBackgroundColor: tokens.canvas,
       appBarTheme: const AppBarTheme(
-        backgroundColor: primaryBlue,
+        backgroundColor: Color(0xFF355CEB),
         foregroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
         elevation: 0,
+        scrolledUnderElevation: 0,
         centerTitle: false,
         titleTextStyle: TextStyle(
+          fontFamily: fontFamily,
           color: Colors.white,
           fontSize: 18,
-          fontWeight: FontWeight.bold,
-          letterSpacing: 0.2,
+          fontWeight: FontWeight.w800,
+          letterSpacing: -0.25,
         ),
       ),
       cardTheme: CardThemeData(
-        color: surfaceWhite,
-        elevation: 0.8,
+        color: tokens.surface,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: cardBorder, width: 1),
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(color: tokens.border, width: 1.0),
         ),
-        margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: tokens.surface,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(22),
+          side: BorderSide(color: tokens.border, width: 1.0),
+        ),
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: tokens.surface,
+        surfaceTintColor: Colors.transparent,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+        ),
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: tokens.surface,
+        surfaceTintColor: Colors.transparent,
+        indicatorColor: tokens.accentMuted,
+        labelTextStyle: WidgetStateProperty.resolveWith((states) {
+          final selected = states.contains(WidgetState.selected);
+          return TextStyle(
+            fontFamily: fontFamily,
+            fontSize: 11,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+            color: selected ? tokens.accent : tokens.textMuted,
+          );
+        }),
+      ),
+      navigationRailTheme: NavigationRailThemeData(
+        backgroundColor: tokens.surface,
+        indicatorColor: tokens.accentMuted,
+        selectedIconTheme: IconThemeData(color: tokens.accent, size: 22),
+        unselectedIconTheme: IconThemeData(color: tokens.textMuted, size: 22),
+        selectedLabelTextStyle: TextStyle(
+          fontFamily: fontFamily,
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+          color: tokens.accent,
+        ),
+        unselectedLabelTextStyle: TextStyle(
+          fontFamily: fontFamily,
+          fontSize: 12,
+          fontWeight: FontWeight.w500,
+          color: tokens.textMuted,
+        ),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: primaryBlue,
+          backgroundColor: tokens.accent,
           foregroundColor: Colors.white,
           elevation: 0,
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(14),
           ),
           textStyle: const TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.bold,
+            fontFamily: fontFamily,
+            fontSize: 14,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.1,
+          ),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: tokens.textPrimary,
+          side: BorderSide(color: tokens.border),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+          textStyle: const TextStyle(
+            fontFamily: fontFamily,
+            fontSize: 13.5,
+            fontWeight: FontWeight.w600,
           ),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: Colors.white,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        fillColor: tokens.surfaceAlt,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: cardBorder),
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: tokens.border),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: cardBorder),
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: tokens.border),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: primaryLight, width: 2),
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: tokens.accent, width: 1.6),
         ),
-        labelStyle: const TextStyle(color: textMuted, fontSize: 14),
+        labelStyle: TextStyle(color: tokens.textMuted, fontSize: 13.5),
+      ),
+    );
+  }
+
+  static ThemeData get darkTheme {
+    const tokens = AppColorTokens.dark;
+    return ThemeData(
+      useMaterial3: true,
+      brightness: Brightness.dark,
+      fontFamily: fontFamily,
+      extensions: const [tokens],
+      pageTransitionsTheme: _iosTransitions,
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: tokens.accent,
+        brightness: Brightness.dark,
+        primary: tokens.accent,
+        secondary: accentGold,
+        surface: tokens.surface,
+      ),
+      scaffoldBackgroundColor: tokens.canvas,
+      appBarTheme: AppBarTheme(
+        backgroundColor: const Color(0xFF162454),
+        foregroundColor: tokens.textPrimary,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        centerTitle: false,
+        titleTextStyle: TextStyle(
+          fontFamily: fontFamily,
+          color: tokens.textPrimary,
+          fontSize: 18,
+          fontWeight: FontWeight.w800,
+          letterSpacing: -0.25,
+        ),
+      ),
+      cardTheme: CardThemeData(
+        color: tokens.surface,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(color: tokens.border, width: 1.0),
+        ),
+        margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: tokens.surface,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(22),
+          side: BorderSide(color: tokens.border, width: 1.0),
+        ),
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: tokens.surface,
+        surfaceTintColor: Colors.transparent,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+        ),
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: tokens.surface,
+        surfaceTintColor: Colors.transparent,
+        indicatorColor: tokens.accentMuted,
+        labelTextStyle: WidgetStateProperty.resolveWith((states) {
+          final selected = states.contains(WidgetState.selected);
+          return TextStyle(
+            fontFamily: fontFamily,
+            fontSize: 11,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+            color: selected ? tokens.accent : tokens.textMuted,
+          );
+        }),
+      ),
+      navigationRailTheme: NavigationRailThemeData(
+        backgroundColor: tokens.surface,
+        indicatorColor: tokens.accentMuted,
+        selectedIconTheme: IconThemeData(color: tokens.accent, size: 22),
+        unselectedIconTheme: IconThemeData(color: tokens.textMuted, size: 22),
+        selectedLabelTextStyle: TextStyle(
+          fontFamily: fontFamily,
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+          color: tokens.accent,
+        ),
+        unselectedLabelTextStyle: TextStyle(
+          fontFamily: fontFamily,
+          fontSize: 12,
+          fontWeight: FontWeight.w500,
+          color: tokens.textMuted,
+        ),
+      ),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ElevatedButton.styleFrom(
+          backgroundColor: tokens.accent,
+          foregroundColor: Colors.white,
+          elevation: 0,
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+          textStyle: const TextStyle(
+            fontFamily: fontFamily,
+            fontSize: 14,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.1,
+          ),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: tokens.textPrimary,
+          side: BorderSide(color: tokens.border),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+          textStyle: const TextStyle(
+            fontFamily: fontFamily,
+            fontSize: 13.5,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: tokens.surfaceAlt,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: tokens.border),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: tokens.border),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: tokens.accent, width: 1.6),
+        ),
+        labelStyle: TextStyle(color: tokens.textMuted, fontSize: 13.5),
       ),
     );
   }

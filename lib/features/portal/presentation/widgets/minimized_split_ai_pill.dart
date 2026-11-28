@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../../../theme/app_theme.dart';
 import '../../../ai_assistant/presentation/providers/ai_provider.dart';
 
+import 'package:unpam_mobile/core/widgets/the_pams_loading.dart';
 /// Pill mengambang di pojok bawah saat panel Split-Screen AI diperkecil (minimized).
 class MinimizedSplitAiPill extends StatelessWidget {
   final VoidCallback onTapRestore;
@@ -51,10 +52,7 @@ class MinimizedSplitAiPill extends StatelessWidget {
                       const SizedBox(
                         width: 16,
                         height: 16,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: AppTheme.accentGold,
-                        ),
+                        child: ThePamsMiniLoader(size: 16, assetPath: ThePamsLottieAssets.aiThinking),
                       )
                     else
                       const Icon(

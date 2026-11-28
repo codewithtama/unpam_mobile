@@ -1,10 +1,10 @@
-﻿import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:unpam_mobile/core/services/storage_service.dart';
 import 'package:unpam_mobile/core/services/finance_service.dart';
 import 'package:unpam_mobile/core/services/my_unpam_session.dart';
-import 'package:unpam_mobile/models/finance_model.dart';
-import 'package:unpam_mobile/providers/finance_provider.dart';
+import 'package:unpam_mobile/features/academic/domain/models/finance_model.dart';
+import 'package:unpam_mobile/features/academic/presentation/providers/finance_provider.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

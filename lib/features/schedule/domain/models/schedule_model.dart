@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:unpam_mobile/core/utils/app_logger.dart';
 /// Model jadwal kuliah satu sesi pertemuan.
 class CourseSchedule {
   final String kode;
@@ -268,7 +269,9 @@ class CourseSchedule {
       if (raw.startsWith('"') && raw.endsWith('"')) {
         try {
           raw = jsonDecode(raw) as String;
-        } catch (_) {}
+        } catch (err) {
+          AppLogger.warn('ScheduleModel', err);
+        }
       }
 
       final decoded = jsonDecode(raw);
@@ -461,7 +464,9 @@ class CourseDeadline {
       if (raw.startsWith('"') && raw.endsWith('"')) {
         try {
           raw = jsonDecode(raw) as String;
-        } catch (_) {}
+        } catch (err) {
+          AppLogger.warn('ScheduleModel', err);
+        }
       }
 
       final decoded = jsonDecode(raw);

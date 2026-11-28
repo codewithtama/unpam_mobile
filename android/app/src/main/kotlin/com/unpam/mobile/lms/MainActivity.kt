@@ -26,22 +26,25 @@ class MainActivity : FlutterFragmentActivity() {
                 window.windowManager?.defaultDisplay
             } ?: return
 
+            val currentMode = display.mode
             val modes = display.supportedModes
-            var bestMode: Display.Mode? = null
-            var maxRate = 60f
+            var bestMode: Display.Mode = currentMode
+            var maxRate = currentMode.refreshRate
 
             for (mode in modes) {
-                if (mode.refreshRate > maxRate) {
+                val sameResolution =
+                    mode.physicalWidth == currentMode.physicalWidth &&
+                        mode.physicalHeight == currentMode.physicalHeight
+                if (sameResolution && mode.refreshRate > maxRate) {
                     maxRate = mode.refreshRate
                     bestMode = mode
                 }
             }
 
-            if (bestMode != null) {
-                val params = window.attributes
-                params.preferredDisplayModeId = bestMode.modeId
-                window.attributes = params
-            }
+            val params = window.attributes
+            params.preferredDisplayModeId = bestMode.modeId
+            params.preferredRefreshRate = maxRate
+            window.attributes = params
         }
     }
 }

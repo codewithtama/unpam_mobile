@@ -1,15 +1,17 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:provider/provider.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
+import 'core/providers/theme_provider.dart';
 import 'core/services/storage_service.dart';
 import 'core/services/ai_service.dart';
 import 'core/services/biometric_auth_service.dart';
 import 'core/services/notification_service.dart';
-import 'providers/ai_provider.dart';
-import 'providers/biometric_provider.dart';
+import 'features/ai_assistant/presentation/providers/ai_provider.dart';
+import 'features/auth/presentation/providers/biometric_provider.dart';
 import 'features/academic/data/academic_portal_service.dart';
 import 'features/academic/data/finance_service.dart';
 import 'features/academic/data/my_unpam_refresher.dart';
@@ -24,22 +26,28 @@ import 'features/schedule/data/schedule_service.dart';
 import 'features/schedule/data/deadline_reminder_service.dart';
 import 'features/schedule/presentation/providers/schedule_provider.dart';
 import 'theme/app_theme.dart';
-import 'widgets/app_gate.dart';
+import 'features/onboarding/presentation/widgets/app_gate.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Inisialisasi locale formatting untuk format tanggal Indonesia
-  await initializeDateFormatting('id_ID', null);
+  // Aktifkan penyelarasan input sentuhan untuk layar 90Hz/120Hz agar scroll bebas patah-patah
+  GestureBinding.instance.resamplingEnabled = true;
 
-  // Inisialisasi notifikasi lokal sistem Android
-  await NotificationService().initialize();
+  // Optimasi cache gambar agar ringan di RAM dan tetap mulus 60-120 FPS
+  PaintingBinding.instance.imageCache
+    ..maximumSize = 100
+    ..maximumSizeBytes = 50 << 20;
 
-  // Inisialisasi reminder deadline
-  await DeadlineReminderService().initialize();
+  // Jalankan inisialisasi awal secara paralel (tanpa shader pre-warm berat)
+  final results = await Future.wait<dynamic>([
+    initializeDateFormatting('id_ID', null),
+    NotificationService().initialize(),
+    DeadlineReminderService().initialize(),
+    StorageService.getInstance(),
+  ]);
 
-  // Inisialisasi Local Storage, Biometric & AI Service
-  final storage = await StorageService.getInstance();
+  final storage = results[3] as StorageService;
   final aiService = AiService(storage);
   final biometricService = BiometricAuthService(prefs: storage.rawPreferences);
   final scheduleService = ScheduleService(storage.rawPreferences);
@@ -50,16 +58,22 @@ void main() async {
   final portalFetcher = MyUnpamWebFetcher(portalSession);
   portalSession
     ..refresher = portalRefresher.run
-    ..fetcher = portalFetcher.get;
+    ..fetcher = portalFetcher.get
+    ..bytesFetcher = portalFetcher.getBytes;
 
   final academicService = AcademicPortalService(portalSession, storage);
   final mentariFetcher = MentariWebFetcher(storage);
-  final mentariService = MentariService(storage, webFetcher: mentariFetcher);
+  final mentariService = MentariService(
+    storage,
+    webFetcher: mentariFetcher,
+    silentSsoRefresher: portalRefresher.syncMentariViaSso,
+  );
 
   runApp(
     MultiProvider(
       providers: [
         Provider<StorageService>.value(value: storage),
+        ChangeNotifierProvider(create: (_) => ThemeProvider(storage)),
         ChangeNotifierProvider(create: (_) => AiProvider(aiService, storage)),
         ChangeNotifierProvider(create: (_) => BiometricProvider(biometricService)),
         ChangeNotifierProvider(
@@ -105,15 +119,30 @@ class ThePamsApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final themeMode = context.watch<ThemeProvider>().themeMode;
     return MaterialApp(
       title: 'The PAMs',
       debugShowCheckedModeBanner: false,
+      scrollBehavior: const _Smooth120HzScrollBehavior(),
       theme: AppTheme.lightTheme,
+      darkTheme: AppTheme.darkTheme,
+      themeMode: themeMode,
       builder: (context, child) => MyUnpamRefreshHost(
         controllers: portalWebViews,
         child: child ?? const SizedBox.shrink(),
       ),
       home: AppGate(storageService: storageService),
+    );
+  }
+}
+
+class _Smooth120HzScrollBehavior extends MaterialScrollBehavior {
+  const _Smooth120HzScrollBehavior();
+
+  @override
+  ScrollPhysics getScrollPhysics(BuildContext context) {
+    return const BouncingScrollPhysics(
+      parent: AlwaysScrollableScrollPhysics(),
     );
   }
 }

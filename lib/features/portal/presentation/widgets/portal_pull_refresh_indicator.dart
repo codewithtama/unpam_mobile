@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../core/widgets/the_pams_loading.dart';
 import '../../../../theme/app_theme.dart';
 
 /// Indikator visual swipe pull-to-refresh kustom dengan animasi rotasi dan progress melingkar.
@@ -60,24 +61,17 @@ class PortalPullRefreshIndicator extends StatelessWidget {
                     width: 1.0,
                   ),
                 ),
-                padding: const EdgeInsets.all(9),
+                padding: EdgeInsets.all(isRefreshing ? 4 : 9),
                 child: isRefreshing
-                    ? const CircularProgressIndicator(
-                        strokeWidth: 2.8,
-                        valueColor: AlwaysStoppedAnimation<Color>(AppTheme.primaryBlue),
+                    ? const ThePamsLottie(
+                        assetPath: ThePamsLottieAssets.refresh,
+                        size: 34,
+                        repeat: true,
+                        fallbackIcon: Icons.refresh_rounded,
                       )
                     : Transform.rotate(
                         angle: (distance / triggerDistance) * 3.14159 * 1.5,
-                        child: CircularProgressIndicator(
-                          value: (distance / triggerDistance).clamp(0.08, 0.88),
-                          strokeWidth: 2.8,
-                          backgroundColor: AppTheme.primaryLight.withOpacity(0.12),
-                          valueColor: AlwaysStoppedAnimation<Color>(
-                            distance >= triggerDistance
-                                ? AppTheme.accentGold
-                                : AppTheme.primaryBlue,
-                          ),
-                        ),
+                        child: const ThePamsMiniLoader(size: 36, assetPath: ThePamsLottieAssets.refresh),
                       ),
               ),
             ),

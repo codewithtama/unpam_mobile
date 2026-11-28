@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import '../../domain/models/seminar_certificate_model.dart';
-import '../providers/academic_portal_provider.dart';
+import '../../../../core/widgets/feature_unavailable_dialog.dart';
+import '../../../../core/widgets/liquid_glass.dart';
 import '../../../../theme/app_theme.dart';
 import '../../data/portal_ai_text.dart';
-import '../widgets/portal_state_views.dart';
+import '../../domain/models/seminar_certificate_model.dart';
+import '../providers/academic_portal_provider.dart';
 import '../widgets/portal_ai_assist.dart';
+import '../widgets/portal_state_views.dart';
 
+import 'package:unpam_mobile/core/widgets/the_pams_toast.dart';
 class SeminarCertificateScreen extends StatefulWidget {
   const SeminarCertificateScreen({super.key});
 
@@ -30,20 +33,19 @@ class _SeminarCertificateScreenState extends State<SeminarCertificateScreen> {
 
   void _copyToClipboard(String text, String label) {
     Clipboard.setData(ClipboardData(text: text));
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('$label berhasil disalin'),
-        duration: const Duration(seconds: 2),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+    ThePamsToast.success(context, '$label berhasil disalin');
   }
 
   void _showCertificateDialog(SeminarCertificateItem item) {
-    showDialog(
+    final colors = context.appColors;
+    showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        backgroundColor: colors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: BorderSide(color: colors.border),
+        ),
         titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 10),
         contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
         title: Row(
@@ -51,17 +53,24 @@ class _SeminarCertificateScreenState extends State<SeminarCertificateScreen> {
             Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: AppTheme.accentGold.withOpacity(0.15),
-                borderRadius: BorderRadius.circular(8),
+                color: colors.accentMuted,
+                borderRadius: BorderRadius.circular(10),
               ),
-              child: const Icon(Icons.workspace_premium_rounded,
-                  color: AppTheme.accentGold, size: 24),
+              child: Icon(
+                Icons.workspace_premium_rounded,
+                color: colors.accent,
+                size: 22,
+              ),
             ),
             const SizedBox(width: 12),
-            const Expanded(
+            Expanded(
               child: Text(
                 'Detail Sertifikat',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  color: colors.textPrimary,
+                ),
               ),
             ),
           ],
@@ -72,49 +81,66 @@ class _SeminarCertificateScreenState extends State<SeminarCertificateScreen> {
           children: [
             Text(
               item.namaEvent,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 14,
-                fontWeight: FontWeight.bold,
-                color: AppTheme.textDark,
+                fontWeight: FontWeight.w800,
+                color: colors.textPrimary,
               ),
             ),
             const SizedBox(height: 12),
-            _buildDialogRow('Jenis Kegiatan', item.jenisEvent ?? 'Seminar'),
-            _buildDialogRow('Tanggal Pelaksanaan', item.formattedDate),
             _buildDialogRow(
+              colors,
+              'Jenis Kegiatan',
+              item.jenisEvent ?? 'Seminar',
+            ),
+            _buildDialogRow(
+              colors,
+              'Tanggal Pelaksanaan',
+              item.formattedDate,
+            ),
+            _buildDialogRow(
+              colors,
               'Status Sertifikat',
               item.isVerified ? 'Terverifikasi (Approved)' : 'Pending',
               isSuccess: item.isVerified,
             ),
             const SizedBox(height: 10),
-            const Text(
+            Text(
               'Nomor Barcode / ID Sertifikat:',
-              style: TextStyle(fontSize: 11.5, color: AppTheme.textMuted),
+              style: TextStyle(fontSize: 11.5, color: colors.textMuted),
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: 5),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
               decoration: BoxDecoration(
-                color: AppTheme.bgGrey,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: AppTheme.cardBorder),
+                color: colors.surfaceAlt,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: colors.border),
               ),
               child: Row(
                 children: [
                   Expanded(
                     child: Text(
                       item.nomorBarcode,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: 'monospace',
-                        fontSize: 11,
-                        color: AppTheme.textDark,
+                        fontSize: 11.5,
+                        color: colors.textPrimary,
                       ),
                     ),
                   ),
                   InkWell(
-                    onTap: () => _copyToClipboard(item.nomorBarcode, 'Nomor Barcode'),
-                    child: const Icon(Icons.copy_rounded,
-                        size: 16, color: AppTheme.primaryBlue),
+                    borderRadius: BorderRadius.circular(6),
+                    onTap: () =>
+                        _copyToClipboard(item.nomorBarcode, 'Nomor Barcode'),
+                    child: Padding(
+                      padding: const EdgeInsets.all(4),
+                      child: Icon(
+                        Icons.copy_rounded,
+                        size: 16,
+                        color: colors.accent,
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -131,7 +157,12 @@ class _SeminarCertificateScreenState extends State<SeminarCertificateScreen> {
     );
   }
 
-  Widget _buildDialogRow(String label, String value, {bool isSuccess = false}) {
+  Widget _buildDialogRow(
+    AppColorTokens colors,
+    String label,
+    String value, {
+    bool isSuccess = false,
+  }) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
@@ -139,14 +170,18 @@ class _SeminarCertificateScreenState extends State<SeminarCertificateScreen> {
         children: [
           Text(
             label,
-            style: const TextStyle(fontSize: 12, color: AppTheme.textMuted),
+            style: TextStyle(fontSize: 12, color: colors.textMuted),
           ),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.bold,
-              color: isSuccess ? AppTheme.successGreen : AppTheme.textDark,
+          const SizedBox(width: 12),
+          Flexible(
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: isSuccess ? AppTheme.successGreen : colors.textPrimary,
+              ),
             ),
           ),
         ],
@@ -158,12 +193,16 @@ class _SeminarCertificateScreenState extends State<SeminarCertificateScreen> {
   Widget build(BuildContext context) {
     final provider = context.watch<AcademicPortalProvider>();
     final resource = provider.certificates;
+    final count = resource.data?.length ?? 0;
 
     return PortalPageScaffold(
-      title: 'Seminar & Sertifikat',
+      title: 'Sertifikat & Seminar',
+      subtitle: count > 0
+          ? '$count kegiatan tercatat di portofolio'
+          : 'Portofolio Seminar & Kegiatan',
       isLoading: resource.isLoading,
       onRefresh: () => provider.fetchCertificates(forceRefresh: true),
-      body: _buildBody(provider, resource),
+      body: _buildBody(context, provider, resource),
       aiContext: PortalAiContext(
         pageTitle: 'Seminar & Sertifikat',
         label: 'Sertifikat',
@@ -172,7 +211,12 @@ class _SeminarCertificateScreenState extends State<SeminarCertificateScreen> {
     );
   }
 
-  Widget _buildBody(AcademicPortalProvider provider, PortalResource<List<SeminarCertificateItem>> resource) {
+  Widget _buildBody(
+    BuildContext context,
+    AcademicPortalProvider provider,
+    PortalResource<List<SeminarCertificateItem>> resource,
+  ) {
+    final colors = context.appColors;
     final certificates = resource.data;
     Future<void> retry() => provider.fetchCertificates(forceRefresh: true);
 
@@ -188,72 +232,94 @@ class _SeminarCertificateScreenState extends State<SeminarCertificateScreen> {
       );
     }
 
-
     return ListView(
-      padding: const EdgeInsets.all(16),
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 32),
       children: [
         if (resource.error != null)
           PortalSyncBanner(message: resource.error!, onRetry: retry),
-        _buildHeroSummaryCard(certificates),
-        const SizedBox(height: 16),
+        _buildHeroSummaryCard(context, certificates),
+        const SizedBox(height: 18),
         Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(
-              'Daftar Kegiatan (${certificates.length})',
-              style: const TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.bold,
-                color: AppTheme.textDark,
+            Expanded(
+              child: Text(
+                'Daftar Kegiatan',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                  color: colors.textPrimary,
+                ),
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: colors.accentMuted,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                '${certificates.length} Sertifikat',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: colors.accent,
+                ),
               ),
             ),
           ],
         ),
         const SizedBox(height: 10),
         if (certificates.isEmpty)
-          _buildEmptyCertificates()
+          _buildEmptyCertificates(context)
         else
-          ...certificates.map((item) => _buildCertificateCard(item)),
-        const SizedBox(height: 24),
+          ...certificates.map((item) => _buildCertificateCard(context, item)),
       ],
     );
   }
 
-  Widget _buildHeroSummaryCard(List<SeminarCertificateItem> certificates) {
+  Widget _buildHeroSummaryCard(
+    BuildContext context,
+    List<SeminarCertificateItem> certificates,
+  ) {
+    final isDark = context.isDarkMode;
     final verifiedCount = certificates.where((c) => c.isVerified).length;
 
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [AppTheme.primaryDark, AppTheme.primaryBlue],
+        gradient: LinearGradient(
+          colors: isDark
+              ? const [Color(0xFF1A2D6B), Color(0xFF2845C7)]
+              : const [Color(0xFF355CEB), Color(0xFF2845C7)],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(18),
         boxShadow: [
           BoxShadow(
-            color: AppTheme.primaryBlue.withOpacity(0.25),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
+            color: const Color(0xFF355CEB).withValues(alpha: 0.22),
+            blurRadius: 14,
+            offset: const Offset(0, 6),
           ),
         ],
       ),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(11),
             decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.15),
+              color: Colors.white.withValues(alpha: 0.16),
               borderRadius: BorderRadius.circular(12),
             ),
             child: const Icon(
-              Icons.card_membership_rounded,
-              size: 32,
-              color: AppTheme.accentGold,
+              Icons.workspace_premium_rounded,
+              size: 28,
+              color: Colors.white,
             ),
           ),
-          const SizedBox(width: 16),
+          const SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -262,16 +328,53 @@ class _SeminarCertificateScreenState extends State<SeminarCertificateScreen> {
                   'Portofolio Sertifikat',
                   style: TextStyle(
                     color: Colors.white,
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 3),
                 Text(
                   '$verifiedCount dari ${certificates.length} sertifikat kegiatan telah terverifikasi.',
                   style: TextStyle(
-                    color: Colors.white.withOpacity(0.85),
-                    fontSize: 12.5,
+                    color: Colors.white.withValues(alpha: 0.84),
+                    fontSize: 12,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: () => FeatureUnavailableDialog.show(
+                    context,
+                    featureName: 'Event Management UNPAM',
+                  ),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.event_available_rounded,
+                          size: 15,
+                          color: Color(0xFF2845C7),
+                        ),
+                        SizedBox(width: 6),
+                        Text(
+                          'Buka Portal Event (EMS)',
+                          style: TextStyle(
+                            color: Color(0xFF2845C7),
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ],
@@ -282,27 +385,20 @@ class _SeminarCertificateScreenState extends State<SeminarCertificateScreen> {
     );
   }
 
-  Widget _buildCertificateCard(SeminarCertificateItem item) {
+  Widget _buildCertificateCard(
+    BuildContext context,
+    SeminarCertificateItem item,
+  ) {
+    final colors = context.appColors;
     final isVerified = item.isVerified;
 
     return InkWell(
       onTap: () => _showCertificateDialog(item),
-      borderRadius: BorderRadius.circular(14),
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: AppTheme.cardBorder),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.02),
-              blurRadius: 6,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
+      borderRadius: BorderRadius.circular(18),
+      child: LiquidGlassSurface(
+        borderRadius: 18,
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.all(15),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -312,32 +408,28 @@ class _SeminarCertificateScreenState extends State<SeminarCertificateScreen> {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
-                    color: AppTheme.primaryBlue.withOpacity(0.1),
-                    borderRadius: BorderRadius.circular(6),
+                    color: colors.accentMuted,
+                    borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
                     item.jenisEvent ?? 'Seminar',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 11,
-                      fontWeight: FontWeight.bold,
-                      color: AppTheme.primaryBlue,
+                      fontWeight: FontWeight.w700,
+                      color: colors.accent,
                     ),
                   ),
                 ),
                 const Spacer(),
                 Container(
                   padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
                   decoration: BoxDecoration(
-                    color: isVerified
-                        ? AppTheme.successGreen.withOpacity(0.1)
-                        : AppTheme.accentGoldLight,
-                    borderRadius: BorderRadius.circular(6),
-                    border: Border.all(
-                      color: isVerified
-                          ? AppTheme.successGreen.withOpacity(0.35)
-                          : AppTheme.accentGold.withOpacity(0.35),
-                    ),
+                    color: (isVerified
+                            ? AppTheme.successGreen
+                            : AppTheme.accentGold)
+                        .withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(99),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -356,7 +448,7 @@ class _SeminarCertificateScreenState extends State<SeminarCertificateScreen> {
                         isVerified ? 'Terverifikasi' : 'Pending',
                         style: TextStyle(
                           fontSize: 10.5,
-                          fontWeight: FontWeight.bold,
+                          fontWeight: FontWeight.w700,
                           color: isVerified
                               ? AppTheme.successGreen
                               : AppTheme.accentGold,
@@ -370,45 +462,53 @@ class _SeminarCertificateScreenState extends State<SeminarCertificateScreen> {
             const SizedBox(height: 10),
             Text(
               item.namaEvent,
-              style: const TextStyle(
-                fontSize: 13.5,
-                fontWeight: FontWeight.bold,
-                color: AppTheme.textDark,
-                height: 1.35,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w800,
+                color: colors.textPrimary,
+                height: 1.3,
               ),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
             ),
-            const SizedBox(height: 10),
-            const Divider(height: 1),
-            const SizedBox(height: 8),
+            const SizedBox(height: 11),
+            Divider(height: 1, color: colors.border),
+            const SizedBox(height: 9),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Row(
                   children: [
-                    const Icon(Icons.calendar_today_rounded,
-                        size: 13, color: AppTheme.textMuted),
+                    Icon(
+                      Icons.calendar_today_outlined,
+                      size: 13,
+                      color: colors.textMuted,
+                    ),
                     const SizedBox(width: 6),
                     Text(
                       item.formattedDate,
-                      style: const TextStyle(
-                          fontSize: 11.5, color: AppTheme.textMuted),
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: colors.textMuted,
+                      ),
                     ),
                   ],
                 ),
                 Row(
                   children: [
-                    const Icon(Icons.qr_code_2_rounded,
-                        size: 14, color: AppTheme.primaryBlue),
+                    Icon(
+                      Icons.qr_code_2_rounded,
+                      size: 14,
+                      color: colors.accent,
+                    ),
                     const SizedBox(width: 4),
                     Text(
                       item.shortBarcode,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: 'monospace',
                         fontSize: 11,
-                        color: AppTheme.primaryBlue,
-                        fontWeight: FontWeight.w600,
+                        color: colors.accent,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ],
@@ -421,27 +521,31 @@ class _SeminarCertificateScreenState extends State<SeminarCertificateScreen> {
     );
   }
 
-  Widget _buildEmptyCertificates() {
-    return const Center(
+  Widget _buildEmptyCertificates(BuildContext context) {
+    final colors = context.appColors;
+    return Center(
       child: Padding(
-        padding: EdgeInsets.symmetric(vertical: 40),
+        padding: const EdgeInsets.symmetric(vertical: 40),
         child: Column(
           children: [
-            Icon(Icons.workspace_premium_outlined,
-                size: 52, color: AppTheme.textMuted),
-            SizedBox(height: 12),
+            Icon(
+              Icons.workspace_premium_outlined,
+              size: 50,
+              color: colors.textMuted,
+            ),
+            const SizedBox(height: 12),
             Text(
               'Belum ada sertifikat seminar',
               style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.bold,
-                color: AppTheme.textDark,
+                fontSize: 14.5,
+                fontWeight: FontWeight.w800,
+                color: colors.textPrimary,
               ),
             ),
-            SizedBox(height: 4),
+            const SizedBox(height: 4),
             Text(
               'Sertifikat kegiatan atau seminar akan muncul di sini',
-              style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
+              style: TextStyle(fontSize: 12, color: colors.textMuted),
             ),
           ],
         ),

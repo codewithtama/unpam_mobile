@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:unpam_mobile/core/widgets/the_pams_toast.dart';
 import '../../../../theme/app_theme.dart';
 
+import 'package:unpam_mobile/core/widgets/the_pams_loading.dart';
 /// Modal bottom sheet untuk menampilkan analisis soal kuis pilihan ganda bersama opsi jawaban rujukan AI.
 class QuizSolverDialog extends StatefulWidget {
   final String pageTitle;
@@ -131,13 +133,18 @@ class _QuizSolverDialogState extends State<QuizSolverDialog> {
                   final qText = (q['questionText'] ?? '').toString();
                   final opts = q['options'] as List<dynamic>? ?? [];
 
+                  final origIdx = q['originalIndex'];
                   final sol = widget.solutions.firstWhere(
-                    (s) => s['index'] == idx || s['index'] == q['originalIndex'],
-                    orElse: () => {
-                      'correctOptionIndex': 0,
-                      'correctOptionText': '',
-                      'reason': 'Analisis rekomendasi AI.',
-                    },
+                    (s) =>
+                        (origIdx != null && s['index'] == origIdx) ||
+                        s['index'] == idx + 1,
+                    orElse: () => idx < widget.solutions.length
+                        ? widget.solutions[idx]
+                        : const {
+                            'correctOptionIndex': 0,
+                            'correctOptionText': '',
+                            'reason': 'Analisis rekomendasi AI.',
+                          },
                   );
 
                   final correctOptIdx = (sol['correctOptionIndex'] as num?)?.toInt() ?? 0;
@@ -248,22 +255,19 @@ class _QuizSolverDialogState extends State<QuizSolverDialog> {
                           : () async {
                               setState(() => _isApplying = true);
                               final navigator = Navigator.of(context);
-                              final messenger = ScaffoldMessenger.of(context);
+                              final rootCtx = navigator.context;
                               final count = await widget.onApplyHighlight(
                                 solutions: widget.solutions,
                                 autoSelect: _autoSelectRadio,
                               );
                               navigator.pop();
 
-                              messenger.showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    'Berhasil menandai $count opsi rujukan pada lembar kuis.',
-                                  ),
-                                  backgroundColor: Colors.green.shade800,
-                                  duration: const Duration(seconds: 4),
-                                ),
-                              );
+                              if (rootCtx.mounted) {
+                                ThePamsToast.success(
+                                  rootCtx,
+                                  'Berhasil menandai $count opsi rujukan pada lembar kuis.',
+                                );
+                              }
                             },
                       style: ElevatedButton.styleFrom(
                         backgroundColor: Colors.green.shade700,
@@ -274,7 +278,7 @@ class _QuizSolverDialogState extends State<QuizSolverDialog> {
                           ? const SizedBox(
                               width: 16,
                               height: 16,
-                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                              child: ThePamsMiniLoader(size: 36, assetPath: ThePamsLottieAssets.aiThinking),
                             )
                           : const Icon(Icons.highlight_rounded, size: 18),
                       label: const Text(

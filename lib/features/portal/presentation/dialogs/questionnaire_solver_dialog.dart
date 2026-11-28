@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:unpam_mobile/core/widgets/the_pams_toast.dart';
 import '../../../../theme/app_theme.dart';
 
+import 'package:unpam_mobile/core/widgets/the_pams_loading.dart';
 /// Modal bottom sheet untuk menganalisis dan mengisi butir kuesioner evaluasi dosen.
 class QuestionnaireSolverDialog extends StatefulWidget {
   final String pageTitle;
@@ -238,7 +240,7 @@ class _QuestionnaireSolverDialogState extends State<QuestionnaireSolverDialog> {
                           ? const SizedBox(
                               width: 14,
                               height: 14,
-                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                              child: ThePamsMiniLoader(size: 36, assetPath: ThePamsLottieAssets.aiThinking),
                             )
                           : const Icon(Icons.auto_awesome, size: 16),
                       label: Text(
@@ -462,7 +464,7 @@ class _QuestionnaireSolverDialogState extends State<QuestionnaireSolverDialog> {
                               });
 
                               final navigator = Navigator.of(context);
-                              final messenger = ScaffoldMessenger.of(context);
+                              final rootCtx = navigator.context;
                               final count = await widget.onApplyQuestionnaire(
                                 answers: answersPayload,
                                 feedback: widget.hasFeedbackField
@@ -472,15 +474,12 @@ class _QuestionnaireSolverDialogState extends State<QuestionnaireSolverDialog> {
                               );
                               navigator.pop();
 
-                              messenger.showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    'Berhasil mengisi $count butir kuesioner! Periksa kembali halaman sebelum menekan tombol Simpan di Mentari.',
-                                  ),
-                                  backgroundColor: Colors.teal.shade800,
-                                  duration: const Duration(seconds: 4),
-                                ),
-                              );
+                              if (rootCtx.mounted) {
+                                ThePamsToast.success(
+                                  rootCtx,
+                                  'Berhasil mengisi $count butir kuesioner! Periksa kembali halaman sebelum menekan Simpan.',
+                                );
+                              }
                             },
                       style: ElevatedButton.styleFrom(
                         backgroundColor: Colors.teal.shade700,
@@ -491,7 +490,7 @@ class _QuestionnaireSolverDialogState extends State<QuestionnaireSolverDialog> {
                           ? const SizedBox(
                               width: 16,
                               height: 16,
-                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                              child: ThePamsMiniLoader(size: 36, assetPath: ThePamsLottieAssets.aiThinking),
                             )
                           : const Icon(Icons.done_all_rounded, size: 18),
                       label: const Text(

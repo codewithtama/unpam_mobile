@@ -3,8 +3,9 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-import '../../models/app_update_info.dart';
+import '../../features/updater/domain/models/app_update_info.dart';
 
+import 'package:unpam_mobile/core/utils/app_logger.dart';
 class NotificationService {
   static final NotificationService _instance = NotificationService._internal();
   factory NotificationService() => _instance;
@@ -88,7 +89,9 @@ class NotificationService {
             _pendingUpdateInfo = target;
             onUpdateNotificationTap?.call(target);
             return;
-          } catch (_) {}
+          } catch (err) {
+            AppLogger.warn('NotificationService', err);
+          }
         }
       },
     );
@@ -156,9 +159,13 @@ class NotificationService {
               });
             }
           }
-        } catch (_) {}
+        } catch (err) {
+          AppLogger.warn('NotificationService', err);
+        }
       }
-    } catch (_) {}
+    } catch (err) {
+      AppLogger.warn('NotificationService', err);
+    }
 
     _isInitialized = true;
   }
@@ -289,7 +296,9 @@ class NotificationService {
         body: '$receivedMb MB / $totalMb',
         notificationDetails: notificationDetails,
       );
-    } catch (_) {}
+    } catch (err) {
+      AppLogger.warn('NotificationService', err);
+    }
   }
 
   /// Menghapus notifikasi progress pengunduhan setelah selesai / dibatalkan
@@ -297,6 +306,8 @@ class NotificationService {
     try {
       _lastReportedProgress = -1;
       await _plugin.cancel(id: _downloadNotificationId);
-    } catch (_) {}
+    } catch (err) {
+      AppLogger.warn('NotificationService', err);
+    }
   }
 }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../core/widgets/liquid_glass.dart';
 import '../../../../theme/app_theme.dart';
 import '../../domain/models/schedule_model.dart';
 
@@ -15,27 +16,9 @@ class TodayScheduleCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return LiquidGlassSurface(
+      borderRadius: 18,
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-      decoration: BoxDecoration(
-        color: isOngoing
-            ? AppTheme.primaryBlue.withOpacity(0.06)
-            : Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: isOngoing
-              ? AppTheme.primaryBlue.withOpacity(0.4)
-              : AppTheme.cardBorder,
-          width: isOngoing ? 1.5 : 1,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.04),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Row(

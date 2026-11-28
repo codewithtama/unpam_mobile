@@ -13,6 +13,14 @@ class MentariCourseModel {
   final bool isFavorite;
   final List<MentariSectionModel> sections;
   final String? courseCode;
+  final String? rawUuid;
+  final String? kodeMataKuliah;
+  final String? namaMataKuliah;
+  final String? idKelas;
+  final String? namaHari;
+  final String? namaDosen;
+  final int? sks;
+  final String? idSemesterRegistrasi;
 
   const MentariCourseModel({
     required this.id,
@@ -25,9 +33,20 @@ class MentariCourseModel {
     this.isFavorite = false,
     this.sections = const [],
     this.courseCode,
+    this.rawUuid,
+    this.kodeMataKuliah,
+    this.namaMataKuliah,
+    this.idKelas,
+    this.namaHari,
+    this.namaDosen,
+    this.sks,
+    this.idSemesterRegistrasi,
   });
 
   String get cleanTitle {
+    if (namaMataKuliah != null && namaMataKuliah!.trim().isNotEmpty) {
+      return namaMataKuliah!.trim();
+    }
     var title = fullName.trim();
     // Bersihkan prefix kode/nomor kelas seperti "[3] " atau "[04TPLP001] " atau "04TPLP001 - "
     title = title.replaceAll(RegExp(r'^\[[^\]]+\]\s*'), '');
@@ -44,6 +63,9 @@ class MentariCourseModel {
   }
 
   String get cleanCode {
+    if (idKelas != null && idKelas!.trim().isNotEmpty) {
+      return idKelas!.trim();
+    }
     if (idNumber.isNotEmpty) {
       final unpamClassMatch = RegExp(r'\b([0-9]{2}[A-Za-z]{3,5}[0-9]{3})\b').firstMatch(idNumber);
       if (unpamClassMatch != null) return unpamClassMatch.group(1)!;
@@ -55,6 +77,54 @@ class MentariCourseModel {
     final match = RegExp(r'\[?([A-Z0-9]{5,12})\]?', caseSensitive: false).firstMatch(fullName);
     if (match != null) return match.group(1) ?? (idNumber.isNotEmpty ? idNumber : shortName);
     return idNumber.isNotEmpty ? idNumber : (courseCode ?? shortName);
+  }
+
+  /// Apakah mata kuliah ini adalah kursus non-perkuliahan seperti PKKMB (disaring di taskSnapshot.js)
+  bool get isPkkmbCourse {
+    final code = (courseCode ?? idNumber).toUpperCase();
+    final title = fullName.toUpperCase();
+    return code.contains('PKKMB') || title.contains('PKKMB');
+  }
+
+  /// Ekstrak nama hari dari `namaHari` atau tanda kurung pada `coursename` seperti `(Sabtu)` (persis token.js)
+  String get detectedDayName {
+    const validDays = [
+      'Senin',
+      'Selasa',
+      'Rabu',
+      'Kamis',
+      'Jumat',
+      'Sabtu',
+      'Minggu',
+    ];
+    if (namaHari != null && namaHari!.trim().isNotEmpty) {
+      for (final d in validDays) {
+        if (namaHari!.toLowerCase().contains(d.toLowerCase())) return d;
+      }
+      return namaHari!.trim();
+    }
+    final matches = RegExp(r'\(([^)]+)\)').allMatches(fullName);
+    for (final m in matches) {
+      final inside = (m.group(1) ?? '').trim();
+      for (final d in validDays) {
+        if (inside.toLowerCase() == d.toLowerCase() ||
+            inside.toLowerCase().contains(d.toLowerCase())) {
+          return d;
+        }
+      }
+    }
+    return 'Sabtu';
+  }
+
+  int get calculatedProgress {
+    if (progress != null) return progress!;
+    if (sections.isEmpty) return 0;
+    final allModules = sections.expand((s) => s.modules).toList();
+    if (allModules.isEmpty) return 0;
+    final published = allModules.where((m) => m.rawId.isNotEmpty).toList();
+    final target = published.isNotEmpty ? published : allModules;
+    final doneCount = target.where((m) => m.isCompleted).length;
+    return ((doneCount / target.length) * 100).round().clamp(0, 100);
   }
 
   String get initials {
@@ -85,6 +155,14 @@ class MentariCourseModel {
     List<MentariSectionModel>? sections,
     int? progress,
     String? courseCode,
+    String? rawUuid,
+    String? kodeMataKuliah,
+    String? namaMataKuliah,
+    String? idKelas,
+    String? namaHari,
+    String? namaDosen,
+    int? sks,
+    String? idSemesterRegistrasi,
   }) {
     return MentariCourseModel(
       id: id,
@@ -97,6 +175,14 @@ class MentariCourseModel {
       isFavorite: isFavorite,
       sections: sections ?? this.sections,
       courseCode: courseCode ?? this.courseCode,
+      rawUuid: rawUuid ?? this.rawUuid,
+      kodeMataKuliah: kodeMataKuliah ?? this.kodeMataKuliah,
+      namaMataKuliah: namaMataKuliah ?? this.namaMataKuliah,
+      idKelas: idKelas ?? this.idKelas,
+      namaHari: namaHari ?? this.namaHari,
+      namaDosen: namaDosen ?? this.namaDosen,
+      sks: sks ?? this.sks,
+      idSemesterRegistrasi: idSemesterRegistrasi ?? this.idSemesterRegistrasi,
     );
   }
 
@@ -116,13 +202,28 @@ class MentariCourseModel {
         .toList();
 
     final code = (json['kode_course'] ?? json['course_code'] ?? json['idnumber'] ?? '').toString();
-    int parsedId = int.tryParse(json['id']?.toString() ?? '0') ?? 0;
+    final rawIdStr = json['id']?.toString() ?? '';
+    int parsedId = int.tryParse(rawIdStr) ?? 0;
     if (parsedId == 0 && code.isNotEmpty) {
       parsedId = code.hashCode.abs();
+    } else if (parsedId == 0 && rawIdStr.isNotEmpty) {
+      parsedId = rawIdStr.hashCode.abs();
     }
+
+    final rawUuid = (json['rawUuid'] ??
+            ((rawIdStr.isNotEmpty && int.tryParse(rawIdStr) == null) ? rawIdStr : null))
+        ?.toString();
 
     final fullName = (json['coursename'] ?? json['course_name'] ?? json['fullname'] ?? json['name'] ?? 'Mata Kuliah').toString();
     final shortName = (json['shortname'] ?? (code.isNotEmpty ? code : '')).toString();
+
+    final rawSks = json['sks'];
+    final parsedSks = rawSks is num ? rawSks.toInt() : int.tryParse(rawSks?.toString() ?? '');
+
+    String? optStr(dynamic v) {
+      final s = v?.toString().trim();
+      return (s != null && s.isNotEmpty && s != 'null') ? s : null;
+    }
 
     return MentariCourseModel(
       id: parsedId,
@@ -135,6 +236,14 @@ class MentariCourseModel {
       isFavorite: json['isfavourite'] == true,
       sections: sections,
       courseCode: code.isNotEmpty ? code : null,
+      rawUuid: rawUuid,
+      kodeMataKuliah: optStr(json['id_mata_kuliah']),
+      namaMataKuliah: optStr(json['nama_mata_kuliah']),
+      idKelas: optStr(json['id_kelas']),
+      namaHari: optStr(json['nama_hari']),
+      namaDosen: optStr(json['nama_dosen']),
+      sks: parsedSks,
+      idSemesterRegistrasi: optStr(json['id_semester_registrasi']),
     );
   }
 
@@ -148,6 +257,14 @@ class MentariCourseModel {
         'coursecategory': courseCategory,
         'isfavourite': isFavorite,
         if (courseCode != null) 'kode_course': courseCode,
+        if (rawUuid != null) 'rawUuid': rawUuid,
+        if (kodeMataKuliah != null) 'id_mata_kuliah': kodeMataKuliah,
+        if (namaMataKuliah != null) 'nama_mata_kuliah': namaMataKuliah,
+        if (idKelas != null) 'id_kelas': idKelas,
+        if (namaHari != null) 'nama_hari': namaHari,
+        if (namaDosen != null) 'nama_dosen': namaDosen,
+        if (sks != null) 'sks': sks,
+        if (idSemesterRegistrasi != null) 'id_semester_registrasi': idSemesterRegistrasi,
         'sections': sections.map((s) => s.toJson()).toList(),
       };
 }

@@ -8,6 +8,7 @@ import '../domain/models/schedule_model.dart';
 import '../../../../core/constants/api_constants.dart';
 import '../../../../core/services/notification_service.dart';
 
+import 'package:unpam_mobile/core/utils/app_logger.dart';
 /// Layanan penjadwalan notifikasi reminder deadline akademik.
 ///
 /// Terintegrasi dengan [NotificationService] menggunakan kanal notifikasi
@@ -31,7 +32,9 @@ class DeadlineReminderService {
     } catch (_) {
       try {
         tz.setLocalLocation(tz.getLocation('UTC'));
-      } catch (_) {}
+      } catch (err) {
+        AppLogger.warn('DeadlineReminderService', err);
+      }
     }
 
     _isTimezoneInitialized = true;
@@ -118,6 +121,109 @@ class DeadlineReminderService {
     } catch (_) {
       // Lewati dengan aman di lingkungan test atau saat platform plugin belum terpasang
     }
+  }
+
+  /// Menjadwalkan pengingat otomatis 15 menit sebelum setiap mata kuliah hari ini dimulai.
+  static DateTime? computeClassReminderTime(
+    CourseSchedule item, {
+    DateTime? now,
+    int minutesBefore = 15,
+  }) {
+    final current = now ?? DateTime.now();
+    final parts = item.jamMulai.trim().replaceAll('.', ':').split(':');
+    if (parts.length < 2) return null;
+    final hour = int.tryParse(parts[0]);
+    final minute = int.tryParse(parts[1]);
+    if (hour == null || minute == null) return null;
+    final classStart = DateTime(current.year, current.month, current.day, hour, minute);
+    final reminderAt = classStart.subtract(Duration(minutes: minutesBefore));
+    if (!reminderAt.isAfter(current)) return null;
+    return reminderAt;
+  }
+
+  Future<void> scheduleClassRemindersForToday(
+    List<CourseSchedule> todaySchedules,
+    SharedPreferences prefs, {
+    int minutesBefore = 15,
+  }) async {
+    await initialize();
+    if (kIsWeb) return;
+    final enabled = prefs.getBool('unpam_class_reminder_enabled') ?? true;
+    const baseId = 70000;
+    for (var i = 0; i < 12; i++) {
+      try {
+        await _plugin.cancel(id: baseId + i);
+      } catch (err) {
+        AppLogger.warn('DeadlineReminderService', err);
+      }
+    }
+    if (!enabled || todaySchedules.isEmpty) return;
+
+    final now = DateTime.now();
+    for (var i = 0; i < todaySchedules.length && i < 12; i++) {
+      final item = todaySchedules[i];
+      final reminderAt = computeClassReminderTime(
+        item,
+        now: now,
+        minutesBefore: minutesBefore,
+      );
+      if (reminderAt == null) continue;
+      final lokasi = item.ruang.isNotEmpty ? item.ruang : item.jenisPerkuliahan;
+      await _scheduleNotification(
+        id: baseId + i,
+        title: 'Kuliah $minutesBefore Menit Lagi: ${item.namaMataKuliah}',
+        body: 'Mulai pukul ${item.jamMulai} • $lokasi',
+        scheduledDate: reminderAt,
+        payload: 'schedule_today',
+      );
+    }
+  }
+
+  /// Menampilkan notifikasi ringkasan tanggungan Mentari bergaya `evaluateTaskReminders` di `background.js`
+  /// Contoh: Judul: `The Pams • 3 Tanggungan Mentari`, Isi: `1 Quiz, 1 Forum, 1 Tugas .docx belum selesai. Klik untuk membuka portal Mentari.`
+  Future<void> showThePamsPendingSummaryNotification({
+    required ({int total, int quiz, int forum, int tugas, int kuesioner})
+        counts,
+    required SharedPreferences prefs,
+    bool force = false,
+  }) async {
+    await initialize();
+    if (kIsWeb || counts.total <= 0) return;
+
+    final signature =
+        '${counts.total}:${counts.quiz}:${counts.forum}:${counts.tugas}:${counts.kuesioner}';
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final lastNotifiedAt = prefs.getInt('thepams_reminder_last_at') ?? 0;
+    final lastSig = prefs.getString('thepams_reminder_last_sig') ?? '';
+
+    const cooldownMs = 6 * 60 * 60 * 1000; // 6 jam persis background.js
+    const minBurstMs = 15 * 60 * 1000; // 15 menit persis background.js
+    final elapsed = nowMs - lastNotifiedAt;
+
+    if (!force) {
+      if (lastSig == signature && elapsed < cooldownMs) return;
+      if (lastSig != signature && elapsed < minBurstMs) return;
+    }
+
+    final parts = <String>[];
+    if (counts.quiz > 0) parts.add('${counts.quiz} Quiz');
+    if (counts.forum > 0) parts.add('${counts.forum} Forum');
+    if (counts.tugas > 0) parts.add('${counts.tugas} Tugas .docx');
+    if (counts.kuesioner > 0) parts.add('${counts.kuesioner} Kuesioner');
+
+    await showImmediateReminder(
+      notifId: 2999,
+      title: 'The Pams • ${counts.total} Tanggungan Mentari',
+      body:
+          '${parts.join(", ")} belum selesai. Ketuk untuk membuka ruang kelas Mentari.',
+      payload: jsonEncode({
+        'type': 'deadline',
+        'id': 'thepams_pending_tasks_notif',
+      }),
+    );
+
+    await prefs.setInt('thepams_reminder_last_at', nowMs);
+    await prefs.setString('thepams_reminder_last_sig', signature);
   }
 
   /// Jadwalkan semua notifikasi reminder untuk daftar deadline yang diberikan.
@@ -249,7 +355,9 @@ class DeadlineReminderService {
         await _plugin.cancel(id: id);
       }
       await prefs.remove(ApiConstants.scheduledReminderIdsKey);
-    } catch (_) {}
+    } catch (err) {
+      AppLogger.warn('DeadlineReminderService', err);
+    }
   }
 
   String _formatDate(DateTime dt) {

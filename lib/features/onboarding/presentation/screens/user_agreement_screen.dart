@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:unpam_mobile/core/widgets/the_pams_toast.dart';
 import 'package:flutter/services.dart';
 import 'package:unpam_mobile/core/services/storage_service.dart';
 import 'package:unpam_mobile/theme/app_theme.dart';
@@ -115,28 +116,12 @@ class _UserAgreementScreenState extends State<UserAgreementScreen> {
   }
 
   void _notifyBackBlocked() {
-    ScaffoldMessenger.of(context).removeCurrentSnackBar();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Row(
-          children: [
-            const Icon(Icons.info_outline, color: Colors.white, size: 20),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                _remainingSeconds > 0
-                    ? 'Mohon membaca ketentuan penggunaan ($_remainingSeconds detik tersisa).'
-                    : 'Pilih "Saya Setuju" atau "Tolak" untuk melanjutkan.',
-                style: const TextStyle(fontSize: 13),
-              ),
-            ),
-          ],
-        ),
-        duration: const Duration(seconds: 2),
-        backgroundColor: AppTheme.textDark,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      ),
+    ThePamsToast.info(
+      context,
+      _remainingSeconds > 0
+          ? 'Mohon membaca ketentuan penggunaan ($_remainingSeconds detik tersisa).'
+          : 'Pilih "Saya Setuju" atau "Tolak" untuk melanjutkan.',
+      duration: const Duration(seconds: 2),
     );
   }
 

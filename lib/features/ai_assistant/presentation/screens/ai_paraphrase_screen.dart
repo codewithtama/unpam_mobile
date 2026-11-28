@@ -1,11 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:unpam_mobile/core/widgets/campus_curved_header.dart';
+import 'package:unpam_mobile/core/widgets/liquid_glass.dart';
+import 'package:unpam_mobile/core/widgets/responsive_layout.dart';
+import 'package:unpam_mobile/core/widgets/the_pams_loading.dart';
 import 'package:unpam_mobile/features/ai_assistant/domain/models/paraphrase_model.dart';
 import 'package:unpam_mobile/features/ai_assistant/presentation/providers/ai_provider.dart';
 import 'package:unpam_mobile/theme/app_theme.dart';
 import 'ai_assistant_screen.dart';
 
+import 'package:unpam_mobile/core/widgets/the_pams_toast.dart';
 class AiParaphraseScreen extends StatefulWidget {
   final String? initialText;
   final String? courseName;
@@ -48,21 +53,11 @@ class _AiParaphraseScreenState extends State<AiParaphraseScreen> {
         _inputController.text = data.text!.trim();
       });
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Teks berhasil ditempel dari clipboard.'),
-            duration: Duration(seconds: 1),
-          ),
-        );
+        ThePamsToast.success(context, 'Teks berhasil ditempel dari clipboard.');
       }
     } else {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Clipboard kosong.'),
-            duration: Duration(seconds: 1),
-          ),
-        );
+        ThePamsToast.error(context, 'Clipboard kosong.');
       }
     }
   }
@@ -77,21 +72,13 @@ class _AiParaphraseScreenState extends State<AiParaphraseScreen> {
   Future<void> _runParaphrase() async {
     final text = _inputController.text.trim();
     if (text.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Masukkan teks atau paragraf yang ingin diparafrase.'),
-        ),
-      );
+      ThePamsToast.info(context, 'Masukkan teks atau paragraf yang ingin diparafrase.');
       return;
     }
 
     final words = ParaphraseResult.countWords(text);
     if (words < 4) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Teks terlalu pendek. Minimal 4 kata untuk hasil optimal.'),
-        ),
-      );
+      ThePamsToast.info(context, 'Teks terlalu pendek. Minimal 4 kata untuk hasil optimal.');
       return;
     }
 
@@ -127,13 +114,7 @@ class _AiParaphraseScreenState extends State<AiParaphraseScreen> {
 
   void _copyResultToClipboard(String content) {
     Clipboard.setData(ClipboardData(text: content));
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Hasil parafrase berhasil disalin ke papan klip!'),
-        backgroundColor: AppTheme.primaryBlue,
-        duration: Duration(seconds: 2),
-      ),
-    );
+    ThePamsToast.success(context, 'Hasil parafrase berhasil disalin ke papan klip!');
   }
 
   void _sendToAiChat(String content) {
@@ -150,78 +131,91 @@ class _AiParaphraseScreenState extends State<AiParaphraseScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
     final inputWords = ParaphraseResult.countWords(_inputController.text);
     final inputChars = _inputController.text.length;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('AI Parafrase Akademik'),
-        actions: [
-          IconButton(
-            tooltip: 'Panduan Parafrase',
-            icon: const Icon(Icons.help_outline_rounded),
-            onPressed: () => _showGuideDialog(context),
-          ),
-        ],
-      ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Header Card
-              _buildHeaderBanner(),
-              const SizedBox(height: 16),
-
-              // Mode Selector
-              _buildModeSelector(),
-              const SizedBox(height: 16),
-
-              // Input Card
-              _buildInputCard(inputWords, inputChars),
-              const SizedBox(height: 12),
-
-              // Options
-              _buildOptionsRow(),
-              const SizedBox(height: 16),
-
-              // Action Button
-              _buildSubmitButton(inputWords),
-              const SizedBox(height: 20),
-
-              // Error or Result Display
-              if (_errorMessage != null) _buildErrorCard(),
-              if (_result != null) _buildResultCard(),
-              const SizedBox(height: 32),
+    return LiquidGlassScaffold(
+      body: Column(
+        children: [
+          CampusCurvedHeader(
+            title: 'Parafrase Akademik',
+            subtitle: 'Rapikan & ubah kalimat tugas secara ilmiah',
+            showBackButton: true,
+            actions: [
+              IconButton(
+                tooltip: 'Panduan Penggunaan',
+                icon: const Icon(
+                  Icons.help_outline_rounded,
+                  color: Colors.white,
+                ),
+                onPressed: () => _showGuideDialog(context),
+              ),
             ],
           ),
-        ),
+          Expanded(
+            child: AdaptiveContentFrame(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _buildHeaderBanner(colors),
+                    const SizedBox(height: 16),
+                    _buildModeSelector(colors),
+                    const SizedBox(height: 16),
+                    _buildInputCard(inputWords, inputChars, colors),
+                    const SizedBox(height: 12),
+                    _buildOptionsRow(colors),
+                    const SizedBox(height: 16),
+                    _buildSubmitButton(colors),
+                    const SizedBox(height: 16),
+                    if (_isLoading)
+                      const Padding(
+                        padding: EdgeInsets.only(bottom: 12),
+                        child: ThePamsLottieLoader(
+                          assetPath: ThePamsLottieAssets.aiThinking,
+                          message: 'AI sedang menyusun parafrase akademis...',
+                          size: 112,
+                        ),
+                      ),
+                    if (_errorMessage != null) _buildErrorCard(colors),
+                    if (_result != null) _buildResultCard(colors),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
 
-  Widget _buildHeaderBanner() {
+  Widget _buildHeaderBanner(AppColorTokens colors) {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppTheme.primaryBlue.withOpacity(0.06),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppTheme.primaryBlue.withOpacity(0.15)),
+        color: colors.accentMuted,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: colors.accent.withValues(alpha: 0.22)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            padding: const EdgeInsets.all(8),
+            padding: const EdgeInsets.all(9),
             decoration: BoxDecoration(
-              color: AppTheme.primaryBlue,
-              borderRadius: BorderRadius.circular(10),
+              color: colors.accent,
+              borderRadius: BorderRadius.circular(11),
             ),
-            child: const Icon(Icons.auto_fix_high_rounded, color: Colors.white, size: 20),
+            child: const Icon(
+              Icons.auto_fix_high_rounded,
+              color: Colors.white,
+              size: 20,
+            ),
           ),
           const SizedBox(width: 12),
-          const Expanded(
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -229,14 +223,18 @@ class _AiParaphraseScreenState extends State<AiParaphraseScreen> {
                   'Parafrase & Anti-Plagiarisme',
                   style: TextStyle(
                     fontSize: 14,
-                    fontWeight: FontWeight.bold,
-                    color: AppTheme.textDark,
+                    fontWeight: FontWeight.w800,
+                    color: colors.textPrimary,
                   ),
                 ),
-                SizedBox(height: 2),
+                const SizedBox(height: 3),
                 Text(
                   'Ubah susunan kalimat tugas & esai agar bernalar ilmiah, mengalir alami, dan lolos uji orisinalitas Turnitin.',
-                  style: TextStyle(fontSize: 12, color: AppTheme.textMuted, height: 1.35),
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: colors.textMuted,
+                    height: 1.35,
+                  ),
                 ),
               ],
             ),
@@ -246,16 +244,16 @@ class _AiParaphraseScreenState extends State<AiParaphraseScreen> {
     );
   }
 
-  Widget _buildModeSelector() {
+  Widget _buildModeSelector(AppColorTokens colors) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          'Pilih Gaya Parafrase:',
+        Text(
+          'Pilih Gaya Parafrase',
           style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.bold,
-            color: AppTheme.textDark,
+            fontSize: 13.5,
+            fontWeight: FontWeight.w800,
+            color: colors.textPrimary,
           ),
         ),
         const SizedBox(height: 8),
@@ -269,19 +267,19 @@ class _AiParaphraseScreenState extends State<AiParaphraseScreen> {
               avatar: Icon(
                 _getModeIcon(mode),
                 size: 16,
-                color: isSelected ? Colors.white : AppTheme.primaryBlue,
+                color: isSelected ? Colors.white : colors.accent,
               ),
               label: Text(mode.title),
               selected: isSelected,
-              selectedColor: AppTheme.primaryBlue,
-              backgroundColor: Colors.white,
+              selectedColor: colors.accent,
+              backgroundColor: colors.surface,
               labelStyle: TextStyle(
-                color: isSelected ? Colors.white : AppTheme.textDark,
-                fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                color: isSelected ? Colors.white : colors.textPrimary,
+                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
                 fontSize: 12.5,
               ),
               side: BorderSide(
-                color: isSelected ? AppTheme.primaryBlue : AppTheme.cardBorder,
+                color: isSelected ? colors.accent : colors.border,
               ),
               onSelected: (selected) {
                 if (selected) {
@@ -292,21 +290,17 @@ class _AiParaphraseScreenState extends State<AiParaphraseScreen> {
           }).toList(),
         ),
         const SizedBox(height: 8),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: AppTheme.cardBorder),
-          ),
+        LiquidGlassSurface(
+          borderRadius: 12,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
           child: Row(
             children: [
-              const Icon(Icons.info_outline_rounded, size: 16, color: AppTheme.accentGold),
+              Icon(Icons.info_outline_rounded, size: 16, color: colors.accent),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   _selectedMode.description,
-                  style: const TextStyle(fontSize: 11.5, color: AppTheme.textMuted),
+                  style: TextStyle(fontSize: 11.5, color: colors.textMuted),
                 ),
               ),
             ],
@@ -329,177 +323,206 @@ class _AiParaphraseScreenState extends State<AiParaphraseScreen> {
     }
   }
 
-  Widget _buildInputCard(int inputWords, int inputChars) {
-    return Card(
-      margin: EdgeInsets.zero,
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(color: AppTheme.cardBorder),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text(
-                  'Teks / Paragraf Asli',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.bold,
-                    color: AppTheme.textDark,
-                  ),
+  Widget _buildInputCard(
+    int inputWords,
+    int inputChars,
+    AppColorTokens colors,
+  ) {
+    return LiquidGlassSurface(
+      borderRadius: 16,
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Teks / Paragraf Asli',
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w800,
+                  color: colors.textPrimary,
                 ),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    TextButton.icon(
-                      style: TextButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                        minimumSize: const Size(48, 36),
-                      ),
-                      onPressed: _pasteFromClipboard,
-                      icon: const Icon(Icons.content_paste_rounded, size: 14),
-                      label: const Text('Tempel', style: TextStyle(fontSize: 11.5)),
-                    ),
-                    TextButton.icon(
-                      style: TextButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                        minimumSize: const Size(48, 36),
-                      ),
-                      onPressed: () {
-                        setState(() {
-                          _inputController.clear();
-                          _result = null;
-                          _errorMessage = null;
-                        });
-                      },
-                      icon: const Icon(Icons.clear_rounded, size: 14, color: AppTheme.dangerRed),
-                      label: const Text(
-                        'Hapus',
-                        style: TextStyle(fontSize: 11.5, color: AppTheme.dangerRed),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            TextField(
-              controller: _inputController,
-              minLines: 4,
-              maxLines: 10,
-              onChanged: (_) => setState(() {}),
-              style: const TextStyle(fontSize: 14, height: 1.45),
-              decoration: const InputDecoration(
-                hintText:
-                    'Ketik atau tempel draf tugas, rangkuman materi, atau isi forum diskusi di sini...',
-                hintStyle: TextStyle(fontSize: 13, color: AppTheme.textMuted),
-                contentPadding: EdgeInsets.all(12),
-                border: InputBorder.none,
-                enabledBorder: InputBorder.none,
-                focusedBorder: InputBorder.none,
-                filled: false,
               ),
-            ),
-            const Divider(height: 14),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  '$inputWords kata  •  $inputChars karakter',
-                  style: const TextStyle(fontSize: 11, color: AppTheme.textMuted),
-                ),
-                InkWell(
-                  onTap: _insertSampleText,
-                  borderRadius: BorderRadius.circular(4),
-                  child: const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                    child: Text(
-                      'Gunakan Contoh',
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextButton.icon(
+                    style: TextButton.styleFrom(
+                      foregroundColor: colors.accent,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      minimumSize: const Size(48, 36),
+                    ),
+                    onPressed: _pasteFromClipboard,
+                    icon: const Icon(Icons.content_paste_rounded, size: 14),
+                    label: const Text(
+                      'Tempel',
+                      style: TextStyle(fontSize: 11.5),
+                    ),
+                  ),
+                  TextButton.icon(
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      minimumSize: const Size(48, 36),
+                    ),
+                    onPressed: () {
+                      setState(() {
+                        _inputController.clear();
+                        _result = null;
+                        _errorMessage = null;
+                      });
+                    },
+                    icon: const Icon(
+                      Icons.clear_rounded,
+                      size: 14,
+                      color: AppTheme.dangerRed,
+                    ),
+                    label: const Text(
+                      'Hapus',
                       style: TextStyle(
-                        fontSize: 11,
-                        color: AppTheme.primaryLight,
-                        fontWeight: FontWeight.bold,
+                        fontSize: 11.5,
+                        color: AppTheme.dangerRed,
                       ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          TextField(
+            controller: _inputController,
+            minLines: 4,
+            maxLines: 10,
+            onChanged: (_) => setState(() {}),
+            style: TextStyle(
+              fontSize: 14,
+              height: 1.45,
+              color: colors.textPrimary,
             ),
-          ],
-        ),
+            decoration: InputDecoration(
+              hintText:
+                  'Ketik atau tempel draf tugas, rangkuman materi, atau isi forum diskusi di sini...',
+              hintStyle: TextStyle(fontSize: 13, color: colors.textMuted),
+              contentPadding: const EdgeInsets.all(10),
+              border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+              filled: false,
+            ),
+          ),
+          Divider(height: 14, color: colors.border),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                '$inputWords kata  •  $inputChars karakter',
+                style: TextStyle(fontSize: 11, color: colors.textMuted),
+              ),
+              InkWell(
+                onTap: _insertSampleText,
+                borderRadius: BorderRadius.circular(6),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  child: Text(
+                    'Gunakan Contoh',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: colors.accent,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
 
-  Widget _buildOptionsRow() {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppTheme.cardBorder),
-      ),
+  Widget _buildOptionsRow(AppColorTokens colors) {
+    return LiquidGlassSurface(
+      borderRadius: 14,
       child: SwitchListTile(
         dense: true,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14),
-        title: const Text(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+        title: Text(
           'Sertakan Rekomendasi Format Sitasi APA',
-          style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+          style: TextStyle(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w700,
+            color: colors.textPrimary,
+          ),
         ),
-        subtitle: const Text(
+        subtitle: Text(
           'Tambahkan contoh referensi rujukan standar penulisan ilmiah.',
-          style: TextStyle(fontSize: 11, color: AppTheme.textMuted),
+          style: TextStyle(fontSize: 11, color: colors.textMuted),
         ),
         value: _includeCitation,
-        activeColor: AppTheme.primaryBlue,
-        onChanged: (val) {
-          setState(() => _includeCitation = val);
-        },
+        activeThumbColor: colors.accent,
+        onChanged: (val) => setState(() => _includeCitation = val),
       ),
     );
   }
 
-  Widget _buildSubmitButton(int inputWords) {
+  Widget _buildSubmitButton(AppColorTokens colors) {
     return SizedBox(
-      height: 48,
+      height: 50,
       child: ElevatedButton.icon(
         style: ElevatedButton.styleFrom(
-          backgroundColor: AppTheme.primaryBlue,
+          backgroundColor: colors.accent,
           foregroundColor: Colors.white,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
         ),
         onPressed: _isLoading ? null : _runParaphrase,
         icon: _isLoading
             ? const SizedBox(
                 width: 18,
                 height: 18,
-                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                child: ThePamsMiniLoader(size: 18, assetPath: ThePamsLottieAssets.aiThinking),
               )
-            : const Icon(Icons.auto_awesome_rounded, size: 18, color: AppTheme.accentGold),
+            : const Icon(
+                Icons.auto_awesome_rounded,
+                size: 18,
+                color: Colors.white,
+              ),
         label: Text(
           _isLoading ? 'Sedang Memproses Parafrase...' : 'Mulai Parafrase Cerdas',
-          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
         ),
       ),
     );
   }
 
-  Widget _buildErrorCard() {
+  Widget _buildErrorCard(AppColorTokens colors) {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppTheme.dangerRed.withOpacity(0.08),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppTheme.dangerRed.withOpacity(0.3)),
+        color: AppTheme.dangerRed.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppTheme.dangerRed.withValues(alpha: 0.35)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(Icons.error_outline_rounded, color: AppTheme.dangerRed, size: 20),
+          const Icon(
+            Icons.error_outline_rounded,
+            color: AppTheme.dangerRed,
+            size: 20,
+          ),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -509,20 +532,26 @@ class _AiParaphraseScreenState extends State<AiParaphraseScreen> {
                   'Gagal Melakukan Parafrase',
                   style: TextStyle(
                     fontSize: 13,
-                    fontWeight: FontWeight.bold,
+                    fontWeight: FontWeight.w800,
                     color: AppTheme.dangerRed,
                   ),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   _errorMessage ?? 'Terjadi kesalahan sistem.',
-                  style: const TextStyle(fontSize: 12, color: AppTheme.textDark),
+                  style: TextStyle(fontSize: 12, color: colors.textPrimary),
                 ),
                 const SizedBox(height: 8),
                 TextButton(
-                  style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                  style: TextButton.styleFrom(
+                    padding: EdgeInsets.zero,
+                    foregroundColor: colors.accent,
+                  ),
                   onPressed: _runParaphrase,
-                  child: const Text('Coba Lagi', style: TextStyle(fontWeight: FontWeight.bold)),
+                  child: const Text(
+                    'Coba Lagi',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
                 ),
               ],
             ),
@@ -532,7 +561,7 @@ class _AiParaphraseScreenState extends State<AiParaphraseScreen> {
     );
   }
 
-  Widget _buildResultCard() {
+  Widget _buildResultCard(AppColorTokens colors) {
     final res = _result!;
     final diff = res.resultWordCount - res.originalWordCount;
     final diffLabel = diff == 0
@@ -541,49 +570,49 @@ class _AiParaphraseScreenState extends State<AiParaphraseScreen> {
             ? '+$diff kata'
             : '$diff kata';
 
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppTheme.accentGold.withOpacity(0.6), width: 1.5),
-        boxShadow: [
-          BoxShadow(
-            color: AppTheme.primaryBlue.withOpacity(0.04),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
+    return LiquidGlassSurface(
+      borderRadius: 18,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Header Bar Result
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             decoration: BoxDecoration(
-              color: AppTheme.accentGold.withOpacity(0.1),
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(14)),
+              color: colors.accentMuted,
+              borderRadius:
+                  const BorderRadius.vertical(top: Radius.circular(17)),
             ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.check_circle_rounded, color: AppTheme.accentGold, size: 18),
+                    Icon(
+                      Icons.check_circle_rounded,
+                      color: colors.accent,
+                      size: 18,
+                    ),
                     const SizedBox(width: 8),
-                    const Text(
+                    Text(
                       'Hasil Parafrase',
                       style: TextStyle(
                         fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                        color: AppTheme.textDark,
+                        fontWeight: FontWeight.w800,
+                        color: colors.textPrimary,
                       ),
                     ),
                     const SizedBox(width: 8),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2,
+                      ),
                       decoration: BoxDecoration(
-                        color: AppTheme.primaryBlue,
+                        color: colors.accent,
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: Text(
@@ -591,65 +620,68 @@ class _AiParaphraseScreenState extends State<AiParaphraseScreen> {
                         style: const TextStyle(
                           fontSize: 10,
                           color: Colors.white,
-                          fontWeight: FontWeight.bold,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                     ),
                   ],
                 ),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: colors.surface,
                     borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: AppTheme.cardBorder),
+                    border: Border.all(color: colors.border),
                   ),
                   child: Text(
                     '${res.originalWordCount} ➔ ${res.resultWordCount} kata ($diffLabel)',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 11,
-                      fontWeight: FontWeight.bold,
-                      color: AppTheme.textMuted,
+                      fontWeight: FontWeight.w700,
+                      color: colors.textMuted,
                     ),
                   ),
                 ),
               ],
             ),
           ),
-
-          // Main Result Content
           Padding(
             padding: const EdgeInsets.all(16),
             child: SelectableText(
               res.paraphrasedText,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 14.5,
                 height: 1.6,
-                color: AppTheme.textDark,
-                letterSpacing: 0.2,
+                color: colors.textPrimary,
+                letterSpacing: 0.15,
               ),
             ),
           ),
-
-          // Citation Advice if requested
           if (res.citationAdvice != null && res.citationAdvice!.isNotEmpty) ...[
-            const Divider(height: 1),
+            Divider(height: 1, color: colors.border),
             Container(
               padding: const EdgeInsets.all(14),
-              color: AppTheme.bgGrey,
+              color: colors.surfaceAlt,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Row(
+                  Row(
                     children: [
-                      Icon(Icons.bookmark_added_rounded, size: 16, color: AppTheme.primaryLight),
-                      SizedBox(width: 6),
+                      Icon(
+                        Icons.bookmark_added_rounded,
+                        size: 16,
+                        color: colors.accent,
+                      ),
+                      const SizedBox(width: 6),
                       Text(
                         'Rekomendasi Format Sitasi (APA 7th Edition):',
                         style: TextStyle(
                           fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: AppTheme.textDark,
+                          fontWeight: FontWeight.w700,
+                          color: colors.textPrimary,
                         ),
                       ),
                     ],
@@ -657,33 +689,31 @@ class _AiParaphraseScreenState extends State<AiParaphraseScreen> {
                   const SizedBox(height: 6),
                   SelectableText(
                     res.citationAdvice!,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
                       height: 1.4,
                       fontStyle: FontStyle.italic,
-                      color: AppTheme.textDark,
+                      color: colors.textPrimary,
                     ),
                   ),
                 ],
               ),
             ),
           ],
-
-          // Toggle Comparison
           if (_showComparison) ...[
-            const Divider(height: 1),
+            Divider(height: 1, color: colors.border),
             Container(
               padding: const EdgeInsets.all(14),
-              color: Colors.grey.shade50,
+              color: colors.surfaceAlt,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
+                  Text(
                     'Perbandingan Teks Asli:',
                     style: TextStyle(
                       fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                      color: AppTheme.textMuted,
+                      fontWeight: FontWeight.w700,
+                      color: colors.textMuted,
                     ),
                   ),
                   const SizedBox(height: 6),
@@ -692,19 +722,16 @@ class _AiParaphraseScreenState extends State<AiParaphraseScreen> {
                     style: TextStyle(
                       fontSize: 13,
                       height: 1.45,
-                      color: Colors.grey.shade700,
+                      color: colors.textMuted,
                     ),
                   ),
                 ],
               ),
             ),
           ],
-
-          const Divider(height: 1),
-
-          // Action Toolbar
+          Divider(height: 1, color: colors.border),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             child: Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -712,14 +739,20 @@ class _AiParaphraseScreenState extends State<AiParaphraseScreen> {
               children: [
                 OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                    side: const BorderSide(color: AppTheme.cardBorder),
+                    foregroundColor: colors.textPrimary,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
+                    side: BorderSide(color: colors.border),
                   ),
                   onPressed: () {
                     setState(() => _showComparison = !_showComparison);
                   },
                   icon: Icon(
-                    _showComparison ? Icons.visibility_off_rounded : Icons.compare_arrows_rounded,
+                    _showComparison
+                        ? Icons.visibility_off_rounded
+                        : Icons.compare_arrows_rounded,
                     size: 16,
                   ),
                   label: Text(
@@ -729,22 +762,35 @@ class _AiParaphraseScreenState extends State<AiParaphraseScreen> {
                 ),
                 OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                    side: const BorderSide(color: AppTheme.cardBorder),
+                    foregroundColor: colors.textPrimary,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
+                    side: BorderSide(color: colors.border),
                   ),
                   onPressed: () => _sendToAiChat(res.paraphrasedText),
                   icon: const Icon(Icons.chat_bubble_outline_rounded, size: 16),
-                  label: const Text('Bahas di Chat', style: TextStyle(fontSize: 12)),
+                  label: const Text(
+                    'Bahas di Chat',
+                    style: TextStyle(fontSize: 12),
+                  ),
                 ),
                 ElevatedButton.icon(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppTheme.primaryBlue,
+                    backgroundColor: colors.accent,
                     foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
                   ),
                   onPressed: () => _copyResultToClipboard(res.paraphrasedText),
                   icon: const Icon(Icons.copy_rounded, size: 16),
-                  label: const Text('Salin Hasil', style: TextStyle(fontSize: 12)),
+                  label: const Text(
+                    'Salin Hasil',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                  ),
                 ),
               ],
             ),
@@ -755,34 +801,41 @@ class _AiParaphraseScreenState extends State<AiParaphraseScreen> {
   }
 
   void _showGuideDialog(BuildContext context) {
+    final colors = context.appColors;
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Row(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: Row(
           children: [
-            Icon(Icons.menu_book_rounded, color: AppTheme.primaryBlue),
-            SizedBox(width: 8),
-            Expanded(
-              child: Text('Panduan Parafrase'),
-            ),
+            Icon(Icons.menu_book_rounded, color: colors.accent),
+            const SizedBox(width: 8),
+            const Expanded(child: Text('Panduan Parafrase')),
           ],
         ),
-        content: const SingleChildScrollView(
+        content: SingleChildScrollView(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
                 'Etika & Manfaat Parafrase Akademik:',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 13,
+                  color: colors.textPrimary,
+                ),
               ),
-              SizedBox(height: 6),
+              const SizedBox(height: 6),
               Text(
                 '1. Parafrase bertujuan menyampaikan kembali gagasan penulis lain menggunakan kalimat Anda sendiri tanpa mengubah makna aslinya.\n'
                 '2. Hindari hanya mengganti satu atau dua kata (synonym replacement). AI ini merombak struktur kalimat secara konseptual.\n'
                 '3. Tetap cantumkan sumber rujukan atau nama penulis asli pada daftar pustaka tugas Anda agar sesuai kaidah integritas akademik.',
-                style: TextStyle(fontSize: 12, height: 1.45, color: AppTheme.textMuted),
+                style: TextStyle(
+                  fontSize: 12,
+                  height: 1.45,
+                  color: colors.textMuted,
+                ),
               ),
             ],
           ),

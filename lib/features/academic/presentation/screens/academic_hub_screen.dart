@@ -1,26 +1,30 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
-import '../../../schedule/presentation/screens/schedule_screen.dart';
+import '../../../../core/network/cloudflare_clearance_modal.dart';
+import '../../../../core/providers/theme_provider.dart';
+import '../../../../core/services/storage_service.dart';
+import '../../../../theme/app_theme.dart';
+import '../../../mentari/presentation/providers/mentari_provider.dart';
 import '../../../schedule/presentation/providers/schedule_provider.dart';
 import '../../data/my_unpam_session.dart';
-import '../../data/portal_ai_text.dart';
+import '../../domain/models/student_biodata_model.dart';
 import '../providers/academic_portal_provider.dart';
 import '../providers/finance_provider.dart';
-import '../../../../theme/app_theme.dart';
-import '../widgets/portal_ai_assist.dart';
+import '../widgets/gpa_chart_card.dart';
+import '../../../../core/widgets/liquid_glass.dart';
+import '../../../../core/widgets/responsive_layout.dart';
+import '../../../../core/widgets/the_pams_loading.dart';
+import '../../../../core/widgets/the_pams_toast.dart';
+import '../../../ai_assistant/presentation/screens/ai_assistant_screen.dart';
+import '../../../dev_tools/presentation/screens/code_playground_screen.dart';
+import '../widgets/my_unpam_menu_sheet.dart';
+import '../widgets/native_change_password_sheet.dart';
 import '../widgets/portal_state_views.dart';
-import 'academic_documents_screen.dart';
+import '../widgets/student_id_card_sheet.dart';
 import 'academic_grades_screen.dart';
-import 'absence_permit_screen.dart';
-import 'attendance_screen.dart';
-import 'course_projects_screen.dart';
-import 'finance_screen.dart';
 import 'khs_screen.dart';
-import 'krs_screen.dart';
-import 'seminar_certificate_screen.dart';
 import 'student_profile_screen.dart';
-import 'thesis_screen.dart';
 
 class AcademicHubScreen extends StatefulWidget {
   final void Function(String url)? onOpenDeadlineUrl;
@@ -36,121 +40,7 @@ class AcademicHubScreen extends StatefulWidget {
   State<AcademicHubScreen> createState() => _AcademicHubScreenState();
 }
 
-class _HubMenu {
-  final String title;
-  final String subtitle;
-  final IconData icon;
-  final Color color;
-  final WidgetBuilder builder;
-
-  const _HubMenu(this.title, this.subtitle, this.icon, this.color, this.builder);
-}
-
 class _AcademicHubScreenState extends State<AcademicHubScreen> {
-  List<_HubMenu> get _coreAcademicMenus => [
-        _HubMenu(
-          'Biodata',
-          'Data diri & profil',
-          Icons.badge_rounded,
-          AppTheme.primaryBlue,
-          (_) => const StudentProfileScreen(),
-        ),
-        _HubMenu(
-          'KRS',
-          'Rencana studi aktif',
-          Icons.receipt_long_rounded,
-          AppTheme.accentGold,
-          (_) => const KrsScreen(),
-        ),
-        _HubMenu(
-          'KHS',
-          'Hasil studi & nilai',
-          Icons.grade_rounded,
-          AppTheme.primaryLight,
-          (_) => const KhsScreen(),
-        ),
-        _HubMenu(
-          'Transkrip',
-          'Rangkuman & IPK',
-          Icons.assessment_rounded,
-          AppTheme.primaryBlue,
-          (_) => const AcademicGradesScreen(),
-        ),
-        _HubMenu(
-          'Jadwal & Tugas',
-          'Jadwal kuliah & deadline',
-          Icons.calendar_today_rounded,
-          AppTheme.accentGold,
-          (ctx) => ScheduleScreen(
-            onOpenDeadlineUrl: (url) {
-              Navigator.pop(ctx);
-              if (widget.onOpenDeadlineUrl != null) {
-                widget.onOpenDeadlineUrl!(url);
-              }
-            },
-            onSyncSchedule: () =>
-                ctx.read<ScheduleProvider>().syncScheduleWithPortal(forceRefresh: true),
-            onSyncDeadline: () =>
-                ctx.read<ScheduleProvider>().syncDeadlinesWithMentari(),
-          ),
-        ),
-        _HubMenu(
-          'Presensi',
-          'Kehadiran per matkul',
-          Icons.how_to_reg_rounded,
-          AppTheme.primaryLight,
-          (_) => const AttendanceScreen(),
-        ),
-      ];
-
-  List<_HubMenu> get _administrationMenus => [
-        _HubMenu(
-          'Keuangan',
-          'Tagihan & pembayaran',
-          Icons.account_balance_wallet_rounded,
-          AppTheme.accentGold,
-          (_) => const FinanceScreen(),
-        ),
-        _HubMenu(
-          'Dokumen',
-          'Panduan & berkas resmi',
-          Icons.folder_shared_rounded,
-          AppTheme.primaryBlue,
-          (_) => const AcademicDocumentsScreen(),
-        ),
-        _HubMenu(
-          'Sertifikat',
-          'Seminar & event',
-          Icons.card_membership_rounded,
-          AppTheme.primaryLight,
-          (_) => const SeminarCertificateScreen(),
-        ),
-      ];
-
-  List<_HubMenu> get _specialProgramMenus => [
-        _HubMenu(
-          'Tugas Akhir',
-          'Skripsi & bimbingan',
-          Icons.menu_book_rounded,
-          AppTheme.primaryBlue,
-          (_) => const ThesisScreen(),
-        ),
-        _HubMenu(
-          'Proyek Kuliah',
-          'Tugas besar & MBKM',
-          Icons.assignment_turned_in_rounded,
-          AppTheme.accentGold,
-          (_) => const CourseProjectsScreen(),
-        ),
-        _HubMenu(
-          'Pengajuan Izin',
-          'Izin & absen jalan',
-          Icons.event_busy_rounded,
-          AppTheme.primaryLight,
-          (_) => const AbsencePermitScreen(),
-        ),
-      ];
-
   @override
   void initState() {
     super.initState();
@@ -160,15 +50,15 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
       if (!portal.biodata.hasData && !portal.biodata.isLoading) {
         portal.fetchBiodata();
       }
-
+      if (portal.studentPhotoBytes == null && !portal.isLoadingStudentPhoto) {
+        portal.fetchStudentPhoto();
+      }
+      if (!portal.grades.hasData && !portal.grades.isLoading) {
+        portal.fetchGrades();
+      }
       final finance = context.read<FinanceProvider>();
       if (finance.financeData == null && !finance.isLoading) {
         finance.fetchFinanceData();
-      }
-
-      final schedule = context.read<ScheduleProvider>();
-      if (!schedule.hasSchedules && !schedule.isScheduleLoading) {
-        schedule.syncScheduleWithPortal();
       }
     });
   }
@@ -177,614 +67,983 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
     final portal = context.read<AcademicPortalProvider>();
     final finance = context.read<FinanceProvider>();
     final schedule = context.read<ScheduleProvider>();
+    final mentari = context.read<MentariProvider>();
     await Future.wait([
       portal.refreshAll(),
       finance.refresh(),
       schedule.syncScheduleWithPortal(forceRefresh: true),
+      mentari.fetchCourses(forceRefresh: true),
     ]);
   }
 
-  String _buildAiSummary() {
-    final portal = context.read<AcademicPortalProvider>();
-    final finance = context.read<FinanceProvider>();
-    return [
-      PortalAiText.biodata(portal.biodata.data),
-      PortalAiText.krs(portal.krs.data),
-      PortalAiText.khs(portal.khs.data),
-      PortalAiText.grades(portal.grades.data),
-      PortalAiText.schedule(portal.schedule.data),
-      PortalAiText.finance(finance.financeData),
-      PortalAiText.thesis(portal.thesis.data),
-      PortalAiText.courseProjects(portal.courseProjects.data),
-      PortalAiText.absencePermits(portal.absencePermits.data),
-      PortalAiText.documents(portal.documents.data),
-    ].where((part) => part.isNotEmpty).join('\n\n');
+  Future<void> _reloadStudentPhoto(AcademicPortalProvider portal) async {
+    if (portal.isLoadingStudentPhoto) return;
+    await portal.fetchStudentPhoto(forceRefresh: true);
+    if (!mounted) return;
+    if (portal.studentPhotoBytes != null) {
+      ThePamsToast.success(context, 'Foto profil berhasil diperbarui');
+      return;
+    }
+    if (portal.photoNeedsCloudflareVerify) {
+      final cleared = await CloudflareClearanceModal.show(
+        context,
+        targetUrl: 'https://my.unpam.ac.id/',
+        portalTitle: 'My UNPAM',
+      );
+      if (cleared == true && mounted) {
+        await portal.retryStudentPhotoAfterClearance();
+        if (!mounted) return;
+        if (portal.studentPhotoBytes != null) {
+          ThePamsToast.success(context, 'Foto profil berhasil dimuat');
+        }
+      }
+      return;
+    }
+    ThePamsToast.info(
+      context,
+      'Foto profil belum tersedia. Pastikan akun My UNPAM terhubung.',
+    );
   }
 
-  Widget _buildContent() {
-    return ListView(
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
-      children: [
-        _buildStudentCard(),
-        const SizedBox(height: 14),
-        _buildSessionCard(),
-        _buildFinancialSummaryCard(),
-        _buildTodayClassesCard(),
-        const SizedBox(height: 22),
-        _buildSectionHeader('Akademik Perkuliahan', Icons.school_rounded),
-        const SizedBox(height: 10),
-        _buildMenuGrid(_coreAcademicMenus),
-        const SizedBox(height: 22),
-        _buildSectionHeader('Administrasi & Dokumen', Icons.business_center_rounded),
-        const SizedBox(height: 10),
-        _buildMenuGrid(_administrationMenus),
-        const SizedBox(height: 22),
-        _buildSectionHeader('Program & Bimbingan', Icons.auto_stories_rounded),
-        const SizedBox(height: 10),
-        _buildMenuGrid(_specialProgramMenus),
-      ],
+  String _computeSsoRemainingText(StorageService storage) {
+    final token = storage.getSatuUnpamToken() ??
+        storage.getMyUnpamToken() ??
+        storage.getMentariToken();
+    if (token == null || token.isEmpty) {
+      return 'Belum terhubung';
+    }
+    final parts = token.split('.');
+    if (parts.length != 3) return 'Sesi aktif';
+    try {
+      final payload = jsonDecode(
+        utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))),
+      );
+      final exp = payload is Map ? payload['exp'] : null;
+      if (exp is! num) return 'Sesi aktif';
+      final expiry = DateTime.fromMillisecondsSinceEpoch(exp.toInt() * 1000);
+      final diff = expiry.difference(DateTime.now());
+      if (diff.isNegative) return 'Sesi kedaluwarsa';
+      final days = diff.inDays;
+      final hours = diff.inHours % 24;
+      if (days > 0) return 'Sisa $days hari $hours jam lagi';
+      if (hours > 0) return 'Sisa $hours jam lagi';
+      final mins = diff.inMinutes % 60;
+      return 'Sisa $mins menit lagi';
+    } catch (_) {
+      return 'Sesi aktif';
+    }
+  }
+
+  void _showAllAcademicMenusSheet() {
+    MyUnpamMenuSheet.show(context);
+  }
+
+  void _showAboutDialog() {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: const Text(
+          'Tentang The PAMs Mobile',
+          style: TextStyle(fontWeight: FontWeight.w800),
+        ),
+        content: const Text(
+          'Aplikasi perkuliahan dan akademik terpadu untuk mahasiswa Universitas Pamulang. Terhubung langsung dengan Satu UNPAM, My UNPAM, dan Mentari.',
+          style: TextStyle(fontSize: 13, height: 1.45),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Tutup'),
+          ),
+        ],
+      ),
     );
+  }
+
+  Future<void> _confirmLogout() async {
+    final confirmed = await ThePamsConfirmDialog.show(
+      context,
+      assetPath: ThePamsLottieAssets.delete,
+      title: 'Keluar dari Akun?',
+      message:
+          'Akun Satu UNPAM, My UNPAM, dan Mentari Anda akan dikeluarkan dari aplikasi di HP ini.',
+      confirmLabel: 'Keluar',
+      cancelLabel: 'Batal',
+      confirmColor: AppTheme.dangerRed,
+      fallbackIcon: Icons.logout_rounded,
+    );
+
+    if (confirmed != true || !mounted) return;
+    final session = context.read<MyUnpamSession>();
+    final mentari = context.read<MentariProvider>();
+    final portal = context.read<AcademicPortalProvider>();
+
+    await session.signOut();
+    await mentari.disconnectSession();
+    portal.clear();
+
+    if (!mounted) return;
+    ThePamsToast.success(context, 'Berhasil keluar dari akun UNPAM.');
   }
 
   @override
   Widget build(BuildContext context) {
-    if (widget.isEmbedded) {
-      final isLoading = context.watch<AcademicPortalProvider>().biodata.isLoading;
-      return Container(
-        color: AppTheme.bgGrey,
-        child: Stack(
-          children: [
-            RefreshIndicator(
-              color: AppTheme.primaryBlue,
-              backgroundColor: Colors.white,
-              onRefresh: _refresh,
-              child: _buildContent(),
-            ),
-            if (isLoading)
-              const Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                child: LinearProgressIndicator(
-                  minHeight: 2.5,
-                  backgroundColor: Colors.transparent,
-                  color: AppTheme.accentGold,
-                ),
-              ),
-          ],
-        ),
-      );
-    }
+    final colors = context.appColors;
+    final themeProv = context.watch<ThemeProvider>();
+    final portal = context.watch<AcademicPortalProvider>();
+    final mentari = context.watch<MentariProvider>();
+    final storage = context.read<StorageService>();
+    final session = context.watch<MyUnpamSession>();
 
-    return PortalPageScaffold(
-      title: 'MyUnpam',
-      isLoading: context.watch<AcademicPortalProvider>().biodata.isLoading,
-      onRefresh: _refresh,
-      aiContext: PortalAiContext(
-        pageTitle: 'MyUnpam',
-        label: 'Data Akademik MyUnpam',
-        buildPageText: _buildAiSummary,
-      ),
-      body: _buildContent(),
-    );
-  }
+    final biodata =
+        mentari.enrichBiodataFromCourses(portal.biodata.data) ??
+        portal.biodata.data ??
+        session.buildFallbackBiodataFromJwt();
+    final grades = portal.grades.data;
 
-  Widget _buildSectionHeader(String title, IconData icon) {
-    return Row(
-      children: [
-        Icon(icon, size: 18, color: AppTheme.primaryBlue),
-        const SizedBox(width: 8),
-        Text(
-          title,
-          style: const TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.bold,
-            color: AppTheme.textDark,
-          ),
-        ),
-      ],
-    );
-  }
+    final name = biodata?.namaMahasiswa.trim().isNotEmpty == true
+        ? biodata!.namaMahasiswa.trim().toUpperCase()
+        : 'MAHASISWA UNPAM';
+    final nim = biodata?.nim ?? '-';
+    final idKelas = biodata?.idKelas ?? '-';
+    final prodiName = biodata?.programStudi?.namaProdi ?? 'Program Studi';
+    final jenjang =
+        biodata?.programStudi?.jenjangPendidikan?.singkatanJenjangPendidikan ??
+            'S1';
+    final prodiBadge = prodiName.toLowerCase().contains(jenjang.toLowerCase())
+        ? prodiName.toUpperCase()
+        : '$prodiName $jenjang'.toUpperCase();
 
-  Widget _buildMenuGrid(List<_HubMenu> menus) {
-    return GridView.count(
-      crossAxisCount: 2,
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      mainAxisSpacing: 12,
-      crossAxisSpacing: 12,
-      childAspectRatio: 1.35,
-      children: menus.map(_buildMenuTile).toList(),
-    );
-  }
+    final ipkText = biodata?.ipkSemesterBerjalan?.isNotEmpty == true
+        ? biodata!.ipkSemesterBerjalan!
+        : (grades?.ipk ?? '0.00');
+    final sksText = biodata?.sksSemesterBerjalan?.isNotEmpty == true
+        ? biodata!.sksSemesterBerjalan!
+        : '${grades?.mutu?.totalSksPassed ?? 0}';
+    final semesterRaw = biodata?.semester?.trim() ?? '1';
+    final semesterPadded = semesterRaw.padLeft(2, '0');
+    final statusText =
+        (biodata?.statusMahasiswa?.namaStatusMahasiswa ?? 'AKTIF').toUpperCase();
 
-  Widget _buildStudentCard() {
-    final biodata = context.watch<AcademicPortalProvider>().biodata.data;
-    final name = biodata?.namaMahasiswa ?? 'Mahasiswa UNPAM';
     final initials = name
-        .trim()
         .split(RegExp(r'\s+'))
         .where((w) => w.isNotEmpty)
         .take(2)
         .map((w) => w[0])
         .join()
         .toUpperCase();
-    final prodi = biodata?.programStudi?.namaProdi;
+
+    final effectiveBiodata = biodata ??
+        StudentBiodata(
+          nim: nim,
+          namaMahasiswa: name,
+          idKelas: idKelas,
+          semester: semesterRaw,
+          ipkSemesterBerjalan: ipkText,
+          sksSemesterBerjalan: sksText,
+        );
+
+    final ssoRemaining = _computeSsoRemainingText(storage);
 
     return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [AppTheme.primaryBlue, AppTheme.primaryLight],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: AppTheme.primaryBlue.withOpacity(0.25),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              CircleAvatar(
-                radius: 28,
-                backgroundColor: Colors.white,
-                child: Text(
-                  initials.isEmpty ? 'UN' : initials,
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: AppTheme.primaryBlue,
+      color: Colors.transparent,
+      child: ThePamsRefreshIndicator(
+        color: colors.accent,
+        onRefresh: _refresh,
+        child: AdaptiveContentFrame(
+          maxWidth: AppBreakpoints.mediumContentMaxWidth,
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.only(bottom: 32),
+          children: [
+            // Header Banner Kampus + Avatar Overlapping
+            Stack(
+              clipBehavior: Clip.none,
+              alignment: Alignment.bottomCenter,
+              children: [
+                SizedBox(
+                  height: 170,
+                  width: double.infinity,
+                  child: Stack(
+                    children: [
+                      Positioned.fill(
+                        child: CustomPaint(
+                          painter: _CampusBannerPainter(
+                            isDark: context.isDarkMode,
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        top: MediaQuery.of(context).padding.top + 6,
+                        right: 10,
+                        child: Material(
+                          color: Colors.black.withValues(alpha: 0.25),
+                          shape: const CircleBorder(),
+                          child: IconButton(
+                            tooltip: themeProv.isDarkMode
+                                ? 'Mode Terang'
+                                : 'Mode Gelap',
+                            onPressed: () => themeProv.toggleTheme(),
+                            icon: Icon(
+                              themeProv.isDarkMode
+                                  ? Icons.light_mode_rounded
+                                  : Icons.dark_mode_outlined,
+                              color: Colors.white,
+                              size: 20,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Positioned(
+                  bottom: -46,
+                  child: GestureDetector(
+                    onTap: () => _reloadStudentPhoto(portal),
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        Container(
+                          width: 94,
+                          height: 94,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: colors.surface,
+                            border: Border.all(color: colors.surface, width: 4),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.12),
+                                blurRadius: 12,
+                                offset: const Offset(0, 4),
+                              ),
+                            ],
+                          ),
+                          child: CircleAvatar(
+                            backgroundColor: colors.accentMuted,
+                            backgroundImage: portal.studentPhotoBytes != null
+                                ? MemoryImage(portal.studentPhotoBytes!)
+                                : null,
+                            child: portal.studentPhotoBytes != null
+                                ? null
+                                : portal.isLoadingStudentPhoto
+                                    ? const ThePamsMiniLoader(size: 32)
+                                    : Text(
+                                        initials.isEmpty ? 'UN' : initials,
+                                        style: TextStyle(
+                                          fontSize: 28,
+                                          fontWeight: FontWeight.w800,
+                                          color: colors.accent,
+                                        ),
+                                      ),
+                          ),
+                        ),
+                        Positioned(
+                          right: 2,
+                          bottom: 4,
+                          child: Container(
+                            padding: const EdgeInsets.all(4),
+                            decoration: BoxDecoration(
+                              color: AppTheme.primaryLight,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: colors.surface, width: 2),
+                            ),
+                            child: Icon(
+                              portal.studentPhotoBytes != null
+                                  ? Icons.check_rounded
+                                  : Icons.refresh_rounded,
+                              color: Colors.white,
+                              size: 13,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 54),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Column(
+                children: [
+                  Text(
+                    name,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      color: colors.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    '$nim • $idKelas',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: colors.textMuted,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: colors.accentMuted,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      prodiBadge,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w800,
+                        color: colors.accent,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 18),
+
+            // Kartu ID Card Mahasiswa
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: LiquidGlassSurface(
+                borderRadius: 20,
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  children: [
+                    Row(
+                      children: [
+                        SizedBox(
+                          width: 68,
+                          child: StudentKtmCard(
+                            biodata: effectiveBiodata,
+                            photoBytes: portal.studentPhotoBytes,
+                            compact: true,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'ID Card Mahasiswa',
+                                style: TextStyle(
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: colors.textPrimary,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                'Ketuk untuk melihat dan mengunduh',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  color: colors.textMuted,
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: OutlinedButton.icon(
+                                      style: OutlinedButton.styleFrom(
+                                        foregroundColor: colors.textPrimary,
+                                        side: BorderSide(color: colors.border),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 6,
+                                        ),
+                                        minimumSize: const Size(0, 34),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(10),
+                                        ),
+                                      ),
+                                      onPressed: () => StudentIdCardSheet.show(
+                                        context,
+                                        biodata: effectiveBiodata,
+                                        photoBytes: portal.studentPhotoBytes,
+                                      ),
+                                      icon: const Icon(
+                                        Icons.visibility_outlined,
+                                        size: 15,
+                                      ),
+                                      label: const Text(
+                                        'Lihat',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: ElevatedButton.icon(
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: colors.accentMuted,
+                                        foregroundColor: colors.accent,
+                                        elevation: 0,
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 6,
+                                        ),
+                                        minimumSize: const Size(0, 34),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(10),
+                                        ),
+                                      ),
+                                      onPressed: () => StudentIdCardSheet.show(
+                                        context,
+                                        biodata: effectiveBiodata,
+                                        photoBytes: portal.studentPhotoBytes,
+                                        autoDownload: true,
+                                      ),
+                                      icon: const Icon(
+                                        Icons.download_rounded,
+                                        size: 15,
+                                      ),
+                                      label: const Text(
+                                        'Download',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+
+            // 3 Kartu Metrik IPK, SKS, Semester
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _ProfileMetricCard(
+                      icon: Icons.workspace_premium_outlined,
+                      iconColor: const Color(0xFFD97706),
+                      value: ipkText,
+                      label: 'IPK',
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const AcademicGradesScreen(),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _ProfileMetricCard(
+                      icon: Icons.credit_card_rounded,
+                      iconColor: AppTheme.primaryLight,
+                      value: sksText,
+                      label: 'SKS',
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => const KhsScreen()),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _ProfileMetricCard(
+                      icon: Icons.calendar_month_outlined,
+                      iconColor: AppTheme.successGreen,
+                      value: semesterPadded,
+                      label: 'Semester',
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const StudentProfileScreen(),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+
+            // Grafik IPK & IPS
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: GpaChartCard(
+                grades: grades,
+                isLoading: portal.grades.isLoading,
+                errorMessage: portal.grades.error,
+                onRefresh: () => portal.fetchGrades(forceRefresh: true),
+              ),
+            ),
+            const SizedBox(height: 14),
+
+            // Kartu Data Akademik
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: LiquidGlassSurface(
+                borderRadius: 20,
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.info_outline_rounded,
+                          size: 18,
+                          color: colors.accent,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          'Data Akademik',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            color: colors.textPrimary,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    _AcademicDataRow(
+                      icon: Icons.school_outlined,
+                      label: 'Program Studi',
+                      value: prodiName.toUpperCase(),
+                    ),
+                    _AcademicDataRow(
+                      icon: Icons.badge_outlined,
+                      label: 'ID Kelas',
+                      value: idKelas,
+                    ),
+                    _AcademicDataRow(
+                      icon: Icons.calendar_today_outlined,
+                      label: 'Semester Terakhir',
+                      value: semesterPadded,
+                    ),
+                    _AcademicDataRow(
+                      icon: Icons.verified_user_outlined,
+                      label: 'Status',
+                      value: statusText,
+                      valueColor: AppTheme.successGreen,
+                      showDivider: false,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+
+            // Kartu Status Akun Kampus
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(20),
+                onTap: session.isRefreshing
+                    ? null
+                    : () => reconnectPortal(context, _refresh),
+                child: LiquidGlassSurface(
+                  borderRadius: 20,
+                  padding: const EdgeInsets.all(14),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 42,
+                        height: 42,
+                        decoration: BoxDecoration(
+                          color: AppTheme.successGreen.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Icon(
+                          Icons.vpn_key_outlined,
+                          color: AppTheme.successGreen,
+                          size: 20,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Status Akun Kampus',
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w800,
+                                color: colors.textPrimary,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'Akun Satu UNPAM & Mentari',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: colors.textMuted,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              ssoRemaining,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: ssoRemaining.contains('kedaluwarsa') ||
+                                        ssoRemaining.contains('Belum')
+                                    ? AppTheme.accentGold
+                                    : AppTheme.successGreen,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Icon(
+                        Icons.refresh_rounded,
+                        size: 19,
+                        color: colors.textMuted,
+                      ),
+                    ],
                   ),
                 ),
               ),
-              const SizedBox(width: 14),
+            ),
+            const SizedBox(height: 14),
+
+            // Menu Aksi Bawah
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: LiquidGlassSurface(
+                borderRadius: 20,
+                child: Column(
+                  children: [
+                    _ProfileActionTile(
+                      icon: Icons.apps_rounded,
+                      title: 'Layanan Akademik Lengkap',
+                      onTap: _showAllAcademicMenusSheet,
+                    ),
+                    Divider(height: 1, color: colors.border),
+                    _ProfileActionTile(
+                      icon: Icons.terminal_rounded,
+                      title: 'Code Playground & Carbon PNG',
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => const CodePlaygroundScreen(),
+                        ),
+                      ),
+                    ),
+                    Divider(height: 1, color: colors.border),
+                    _ProfileActionTile(
+                      icon: Icons.auto_awesome_rounded,
+                      title: 'Pengaturan AI (Gemini, Groq, OpenRouter)',
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => const AiAssistantScreen(
+                            openModelSelectorOnStart: true,
+                          ),
+                        ),
+                      ),
+                    ),
+                    Divider(height: 1, color: colors.border),
+                    _ProfileActionTile(
+                      icon: Icons.lock_outline_rounded,
+                      title: 'Ganti Password',
+                      onTap: () => NativeChangePasswordSheet.show(context),
+                    ),
+                    Divider(height: 1, color: colors.border),
+                    _ProfileActionTile(
+                      icon: Icons.info_outline_rounded,
+                      title: 'Tentang Pengembang',
+                      onTap: _showAboutDialog,
+                    ),
+                    Divider(height: 1, color: colors.border),
+                    _ProfileActionTile(
+                      icon: Icons.logout_rounded,
+                      title: 'Keluar Akun',
+                      isDanger: true,
+                      showChevron: false,
+                      onTap: _confirmLogout,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ProfileMetricCard extends StatelessWidget {
+  final IconData icon;
+  final Color iconColor;
+  final String value;
+  final String label;
+  final VoidCallback onTap;
+
+  const _ProfileMetricCard({
+    required this.icon,
+    required this.iconColor,
+    required this.value,
+    required this.label,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(18),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 10),
+        decoration: BoxDecoration(
+          color: colors.surface,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: colors.border),
+        ),
+        child: Column(
+          children: [
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: iconColor.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(icon, color: iconColor, size: 18),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+                color: colors.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              label,
+              style: TextStyle(fontSize: 11.5, color: colors.textMuted),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AcademicDataRow extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final String value;
+  final Color? valueColor;
+  final bool showDivider;
+
+  const _AcademicDataRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+    this.valueColor,
+    this.showDivider = true,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Row(
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: colors.surfaceAlt,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(icon, size: 17, color: colors.textMuted),
+              ),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      name,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                      ),
+                      label,
+                      style: TextStyle(fontSize: 11, color: colors.textMuted),
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 1),
                     Text(
-                      biodata == null
-                          ? 'Hubungkan akun untuk memuat profil'
-                          : 'NIM ${biodata.nim}',
+                      value,
                       style: TextStyle(
-                        color: Colors.white.withOpacity(0.9),
-                        fontSize: 12.5,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w800,
+                        color: valueColor ?? colors.textPrimary,
                       ),
                     ),
-                    if (prodi != null) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        prodi,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: Colors.white.withOpacity(0.8),
-                          fontSize: 12,
-                        ),
-                      ),
-                    ],
                   ],
                 ),
               ),
-              if (biodata?.ipkSemesterBerjalan != null)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.18),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: Colors.white.withOpacity(0.3)),
-                  ),
-                  child: Column(
-                    children: [
-                      Text(
-                        biodata!.ipkSemesterBerjalan!,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 19,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      Text(
-                        'IPK',
-                        style: TextStyle(
-                          color: Colors.white.withOpacity(0.85),
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
             ],
           ),
-          if (biodata != null) ...[
-            const SizedBox(height: 14),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: Colors.black.withOpacity(0.12),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
-                children: [
-                  _buildStudentStatItem(
-                    label: 'Semester',
-                    value: biodata.semester != null ? 'Sem. ${biodata.semester}' : '-',
-                    icon: Icons.calendar_today_rounded,
-                  ),
-                  Container(width: 1, height: 20, color: Colors.white24),
-                  _buildStudentStatItem(
-                    label: 'SKS Lulus',
-                    value: biodata.sksSemesterBerjalan != null
-                        ? '${biodata.sksSemesterBerjalan} SKS'
-                        : '-',
-                    icon: Icons.credit_score_rounded,
-                  ),
-                  Container(width: 1, height: 20, color: Colors.white24),
-                  _buildStudentStatItem(
-                    label: 'Status',
-                    value: biodata.statusMahasiswa?.namaStatusMahasiswa ?? 'Aktif',
-                    icon: Icons.check_circle_outline_rounded,
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _buildStudentStatItem({
-    required String label,
-    required String value,
-    required IconData icon,
-  }) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 14, color: AppTheme.accentGold),
-        const SizedBox(width: 6),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              label,
-              style: TextStyle(
-                color: Colors.white.withOpacity(0.7),
-                fontSize: 10,
-              ),
-            ),
-            Text(
-              value,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ],
         ),
+        if (showDivider) Divider(height: 1, color: colors.border),
       ],
     );
   }
+}
 
-  Widget _buildSessionCard() {
-    final session = context.watch<MyUnpamSession>();
-    final (Color color, IconData icon, String title, String subtitle) = switch (session.status) {
-      PortalSessionStatus.active => (
-          AppTheme.successGreen,
-          Icons.verified_user_rounded,
-          'Sesi Terhubung',
-          'Satu UNPAM & My UNPAM aktif',
-        ),
-      PortalSessionStatus.refreshing => (
-          AppTheme.primaryLight,
-          Icons.sync_rounded,
-          'Menyegarkan Sesi',
-          'Mengecek Satu UNPAM lalu My UNPAM...',
-        ),
-      PortalSessionStatus.expired => (
-          AppTheme.dangerRed,
-          Icons.lock_person_rounded,
-          'Perlu Login Ulang',
-          'Sesi Satu UNPAM & My UNPAM berakhir',
-        ),
-      PortalSessionStatus.unknown => (
-          AppTheme.accentGold,
-          Icons.cloud_sync_rounded,
-          'Sesi Tersimpan',
-          'Akan diperiksa otomatis saat memuat data',
-        ),
-    };
+class _ProfileActionTile extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final bool isDanger;
+  final bool showChevron;
+  final VoidCallback onTap;
 
-    return Container(
-      padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: color.withOpacity(0.35)),
+  const _ProfileActionTile({
+    required this.icon,
+    required this.title,
+    this.isDanger = false,
+    this.showChevron = true,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final fg = isDanger ? AppTheme.dangerRed : colors.textPrimary;
+    return ListTile(
+      leading: Icon(icon, color: isDanger ? AppTheme.dangerRed : colors.textMuted, size: 20),
+      title: Text(
+        title,
+        style: TextStyle(
+          fontSize: 14,
+          fontWeight: FontWeight.w700,
+          color: fg,
+        ),
       ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: color.withOpacity(0.12),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(icon, size: 20, color: color),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.bold, color: color),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  style: const TextStyle(fontSize: 11.5, color: AppTheme.textMuted),
-                ),
-              ],
-            ),
-          ),
-          TextButton(
-            onPressed: session.isRefreshing ? null : () => reconnectPortal(context, _refresh),
-            child: Text(session.needsLogin ? 'Hubungkan' : 'Hubungkan Ulang'),
-          ),
-        ],
-      ),
+      trailing: showChevron
+          ? Icon(Icons.chevron_right_rounded, color: colors.textMuted, size: 20)
+          : null,
+      onTap: onTap,
     );
   }
+}
 
-  Widget _buildFinancialSummaryCard() {
-    final finance = context.watch<FinanceProvider>();
-    final data = finance.financeData;
-    if (data == null && !finance.isLoading) return const SizedBox.shrink();
+class _CampusBannerPainter extends CustomPainter {
+  final bool isDark;
 
-    final isPaidOff = data != null && data.totalUnpaidAmount == 0;
-    final remainingBill = data?.totalUnpaidAmount ?? 0;
-    final color = isPaidOff ? AppTheme.successGreen : AppTheme.accentGold;
+  _CampusBannerPainter({required this.isDark});
 
-    return Container(
-      margin: const EdgeInsets.only(top: 14),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: color.withOpacity(0.35)),
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: color.withOpacity(0.12),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              isPaidOff ? Icons.check_circle_rounded : Icons.receipt_long_rounded,
-              size: 20,
-              color: color,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  isPaidOff ? 'Keuangan SPP Lunas' : 'Tagihan Semester Aktif',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.bold,
-                    color: isPaidOff ? AppTheme.successGreen : AppTheme.textDark,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  isPaidOff
-                      ? 'Tidak ada kewajiban pembayaran tertunda'
-                      : 'Sisa: ${NumberFormat.currency(locale: 'id_ID', symbol: 'Rp ', decimalDigits: 0).format(remainingBill)}',
-                  style: const TextStyle(fontSize: 11.5, color: AppTheme.textMuted),
-                ),
-              ],
-            ),
-          ),
-          TextButton(
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const FinanceScreen()),
-            ),
-            child: const Text('Rincian'),
-          ),
-        ],
-      ),
+  @override
+  void paint(Canvas canvas, Size size) {
+    final skyPaint = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: isDark
+            ? const [Color(0xFF0F172A), Color(0xFF1E3A8A)]
+            : const [Color(0xFF60A5FA), Color(0xFFDBEAFE)],
+      ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
+    canvas.drawRect(Rect.fromLTWH(0, 0, size.width, size.height), skyPaint);
+
+    // Subtle clouds
+    final cloudPaint = Paint()
+      ..color = Colors.white.withValues(alpha: isDark ? 0.1 : 0.65);
+    canvas.drawCircle(Offset(size.width * 0.16, size.height * 0.28), 18, cloudPaint);
+    canvas.drawCircle(Offset(size.width * 0.22, size.height * 0.26), 22, cloudPaint);
+    canvas.drawCircle(Offset(size.width * 0.78, size.height * 0.24), 20, cloudPaint);
+    canvas.drawCircle(Offset(size.width * 0.84, size.height * 0.27), 16, cloudPaint);
+
+    // Campus buildings silhouette
+    final bldgMain = Paint()
+      ..color = isDark ? const Color(0xFF1E293B) : const Color(0xFFE2E8F0);
+    final bldgAccent = Paint()
+      ..color = isDark ? const Color(0xFF2563EB) : const Color(0xFF1E3A8A);
+    final windowPaint = Paint()
+      ..color = isDark ? const Color(0xFF38BDF8).withValues(alpha: 0.4) : const Color(0xFF93C5FD);
+
+    // Left wing
+    canvas.drawRect(
+      Rect.fromLTWH(size.width * 0.08, size.height * 0.42, size.width * 0.26, size.height * 0.58),
+      bldgMain,
     );
+    // Center tower
+    canvas.drawRect(
+      Rect.fromLTWH(size.width * 0.34, size.height * 0.28, size.width * 0.32, size.height * 0.72),
+      bldgMain,
+    );
+    canvas.drawRect(
+      Rect.fromLTWH(size.width * 0.32, size.height * 0.25, size.width * 0.36, 8),
+      bldgAccent,
+    );
+    // Right wing
+    canvas.drawRect(
+      Rect.fromLTWH(size.width * 0.66, size.height * 0.44, size.width * 0.26, size.height * 0.56),
+      bldgMain,
+    );
+
+    // Windows grid on center tower
+    for (var row = 0; row < 4; row++) {
+      for (var col = 0; col < 4; col++) {
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(
+              size.width * 0.38 + col * (size.width * 0.065),
+              size.height * 0.36 + row * 18,
+              size.width * 0.04,
+              10,
+            ),
+            const Radius.circular(2),
+          ),
+          windowPaint,
+        );
+      }
+    }
+
+    // Green campus lawn & trees
+    final lawnPaint = Paint()
+      ..color = isDark ? const Color(0xFF065F46) : const Color(0xFF22C55E);
+    canvas.drawRect(
+      Rect.fromLTWH(0, size.height * 0.85, size.width, size.height * 0.15),
+      lawnPaint,
+    );
+    final treePaint = Paint()
+      ..color = isDark ? const Color(0xFF047857) : const Color(0xFF16A34A);
+    canvas.drawCircle(Offset(size.width * 0.07, size.height * 0.82), 18, treePaint);
+    canvas.drawCircle(Offset(size.width * 0.28, size.height * 0.84), 14, treePaint);
+    canvas.drawCircle(Offset(size.width * 0.72, size.height * 0.84), 14, treePaint);
+    canvas.drawCircle(Offset(size.width * 0.93, size.height * 0.82), 18, treePaint);
   }
 
-  Widget _buildTodayClassesCard() {
-    final schedule = context.watch<ScheduleProvider>();
-    final today = schedule.todaySchedule;
-    if (today.isEmpty) return const SizedBox.shrink();
-
-    return Container(
-      margin: const EdgeInsets.only(top: 14),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppTheme.cardBorder),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(Icons.access_time_filled_rounded,
-                  size: 16, color: AppTheme.primaryBlue),
-              const SizedBox(width: 8),
-              Text(
-                'Kuliah Hari Ini (${today.length} Matkul)',
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.bold,
-                  color: AppTheme.textDark,
-                ),
-              ),
-              const Spacer(),
-              InkWell(
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (ctx) => ScheduleScreen(
-                      onOpenDeadlineUrl: widget.onOpenDeadlineUrl,
-                    ),
-                  ),
-                ),
-                child: const Text(
-                  'Lihat Semua',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: AppTheme.primaryBlue,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          ...today.take(2).map((item) => Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: item.isOnline
-                            ? AppTheme.accentGold.withOpacity(0.15)
-                            : AppTheme.primaryLight.withOpacity(0.15),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        item.jamMulai.isNotEmpty
-                            ? item.jamMulai
-                            : (item.isOnline ? 'Online' : 'TM'),
-                        style: TextStyle(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.bold,
-                          color: item.isOnline
-                              ? AppTheme.accentGold
-                              : AppTheme.primaryBlue,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        item.namaMataKuliah,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                          color: AppTheme.textDark,
-                        ),
-                      ),
-                    ),
-                    if (item.ruang.isNotEmpty) ...[
-                      const SizedBox(width: 6),
-                      Text(
-                        item.ruang,
-                        style: const TextStyle(
-                          fontSize: 11,
-                          color: AppTheme.textMuted,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              )),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildMenuTile(_HubMenu menu) {
-    return Material(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: () => Navigator.push(context, MaterialPageRoute(builder: menu.builder)),
-        child: Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: AppTheme.cardBorder),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: menu.color.withOpacity(0.12),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(menu.icon, color: menu.color, size: 22),
-              ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    menu.title,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.bold,
-                      color: AppTheme.textDark,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    menu.subtitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 11.5, color: AppTheme.textMuted),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  @override
+  bool shouldRepaint(covariant _CampusBannerPainter oldDelegate) =>
+      oldDelegate.isDark != isDark;
 }

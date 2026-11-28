@@ -1,5 +1,6 @@
 class ApiConstants {
   static const String mentariBaseUrl = 'https://mentari.unpam.ac.id';
+  static const String sakuraFileBaseUrl = 'https://sakura.unpam.ac.id/api/file';
 
   static const String tokenKey = 'unpam_bearer_token';
   static const String cookiesKey = 'unpam_cookies';
@@ -10,6 +11,7 @@ class ApiConstants {
   static const String satuUnpamBaseUrl = 'https://satu.unpam.ac.id';
   static const String myUnpamBaseUrl = 'https://my.unpam.ac.id';
   static const String satuUnpamTokenKey = 'satuunpam_bearer_token';
+  static const String satuUnpamSsoTicketKey = 'satuunpam_sso_ticket';
   static const String satuUnpamCookiesKey = 'satuunpam_cookies';
   static const String myUnpamTokenKey = 'myunpam_bearer_token';
   static const String myUnpamCookiesKey = 'myunpam_cookies';
@@ -57,6 +59,7 @@ class ApiConstants {
   // AI Configuration Keys
   static const String activeAiModelKey = 'unpam_active_ai_model';
   static const String geminiApiKey = 'unpam_gemini_api_key';
+  static const String groqApiKey = 'unpam_groq_api_key';
   static const String deepseekApiKey = 'unpam_deepseek_api_key';
   static const String claudeApiKey = 'unpam_claude_api_key';
   static const String qwenApiKey = 'unpam_qwen_api_key';
@@ -76,4 +79,8 @@ class ApiConstants {
   static const String mentariCachedCoursesKey = 'unpam_mentari_cached_courses_v1';
   static const String mentariCachedCourseDetailPrefix = 'unpam_mentari_cached_detail_';
   static const String mentariLastSyncKey = 'unpam_mentari_last_sync';
+
+  // Theme & Weather Cache Keys
+  static const String appThemeModeKey = 'unpam_app_theme_mode_v1';
+  static const String pamulangWeatherCacheKey = 'unpam_pamulang_weather_v1';
 }

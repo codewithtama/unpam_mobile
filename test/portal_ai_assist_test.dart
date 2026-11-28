@@ -5,16 +5,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:unpam_mobile/core/services/ai_service.dart';
 import 'package:unpam_mobile/core/services/portal_ai_text.dart';
 import 'package:unpam_mobile/core/services/storage_service.dart';
-import 'package:unpam_mobile/models/seminar_certificate_model.dart';
-import 'package:unpam_mobile/providers/ai_provider.dart';
-import 'package:unpam_mobile/widgets/in_page_quick_action_pill.dart';
-import 'package:unpam_mobile/widgets/mini_ai_overlay_panel.dart';
-import 'package:unpam_mobile/widgets/portal_ai_assist.dart';
+import 'package:unpam_mobile/features/academic/domain/models/seminar_certificate_model.dart';
+import 'package:unpam_mobile/features/ai_assistant/presentation/providers/ai_provider.dart';
+import 'package:unpam_mobile/features/ai_assistant/presentation/widgets/mini_ai_overlay_panel.dart';
+import 'package:unpam_mobile/features/academic/presentation/widgets/portal_ai_assist.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('shows the PAMs AI pill and docks the split-screen AI panel', (tester) async {
+  testWidgets('keeps academic pages clean without inline AI bar or floating pill by default', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final storage = await StorageService.getInstance();
     await storage.resetAll();
@@ -39,16 +38,8 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.byType(InPageQuickActionPill), findsOneWidget);
-    expect(find.text('PAMs AI'), findsOneWidget);
+    expect(find.text('Analisa AI'), findsNothing);
     expect(find.byType(MiniAiOverlayPanel), findsNothing);
-
-    await tester.tap(find.byTooltip('Menu The PAMs AI'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Split-Screen / Mini AI Overlay'));
-    await tester.pumpAndSettle();
-
-    expect(find.byType(MiniAiOverlayPanel), findsOneWidget);
     expect(find.text('konten'), findsOneWidget);
     await tester.binding.setSurfaceSize(null);
   });

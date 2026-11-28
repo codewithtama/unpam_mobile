@@ -4,20 +4,20 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:unpam_mobile/core/services/storage_service.dart';
 import 'package:unpam_mobile/core/services/ai_service.dart';
-import 'package:unpam_mobile/providers/ai_provider.dart';
-import 'package:unpam_mobile/models/ai_model_config.dart';
+import 'package:unpam_mobile/features/ai_assistant/presentation/providers/ai_provider.dart';
+import 'package:unpam_mobile/features/ai_assistant/domain/models/ai_model_config.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:unpam_mobile/core/services/permission_service.dart';
-import 'package:unpam_mobile/screens/user_agreement_screen.dart';
-import 'package:unpam_mobile/screens/permission_gate_screen.dart';
-import 'package:unpam_mobile/widgets/app_gate.dart';
-import 'package:unpam_mobile/models/github_release.dart';
+import 'package:unpam_mobile/features/onboarding/presentation/screens/user_agreement_screen.dart';
+import 'package:unpam_mobile/features/onboarding/presentation/screens/permission_gate_screen.dart';
+import 'package:unpam_mobile/features/onboarding/presentation/widgets/app_gate.dart';
+import 'package:unpam_mobile/features/updater/domain/models/github_release.dart';
 import 'package:unpam_mobile/core/services/update_checker_service.dart';
-import 'package:unpam_mobile/widgets/release_history_dialog.dart';
-import 'package:unpam_mobile/widgets/update_dialog.dart';
+import 'package:unpam_mobile/features/updater/presentation/dialogs/release_history_dialog.dart';
+import 'package:unpam_mobile/features/updater/presentation/dialogs/update_dialog.dart';
 import 'package:unpam_mobile/core/services/file_download_service.dart';
 import 'package:unpam_mobile/core/services/webview_download_bridge.dart';
-import 'package:unpam_mobile/models/app_update_info.dart';
+import 'package:unpam_mobile/features/updater/domain/models/app_update_info.dart';
 import 'package:unpam_mobile/features/schedule/domain/models/schedule_model.dart';
 import 'package:unpam_mobile/features/schedule/data/schedule_service.dart';
 import 'package:unpam_mobile/features/schedule/data/deadline_reminder_service.dart';
@@ -28,6 +28,8 @@ import 'package:unpam_mobile/features/schedule/presentation/screens/schedule_scr
 import 'package:unpam_mobile/core/constants/api_constants.dart';
 import 'package:unpam_mobile/features/academic/data/my_unpam_session.dart';
 import 'package:unpam_mobile/features/academic/data/academic_portal_service.dart';
+import 'package:unpam_mobile/features/mentari/data/unpam_docx_generator.dart';
+import 'package:unpam_mobile/features/mentari/domain/models/mentari_module_model.dart';
 import 'package:unpam_mobile/features/portal/presentation/screens/portal_webview_screen.dart';
 
 void main() {
@@ -1005,6 +1007,80 @@ void main() {
       await provider.syncScheduleWithPortal();
       expect(provider.schedules.length, equals(1));
       expect(provider.scheduleState, equals(ScheduleLoadState.loaded));
+    });
+  });
+
+  group('Native Mentari E-Learning 5 Activities & AI Auto-Solve Tests', () {
+    test('QUESIONER and KUESIONER map to MentariModuleType.questionnaire', () {
+      expect(
+        MentariModuleModel.parseModuleType('QUESIONER'),
+        equals(MentariModuleType.questionnaire),
+      );
+      expect(
+        MentariModuleModel.parseModuleType('KUESIONER'),
+        equals(MentariModuleType.questionnaire),
+      );
+      expect(
+        MentariModuleModel.parseModuleType('PRE_TEST'),
+        equals(MentariModuleType.quiz),
+      );
+      expect(
+        MentariModuleModel.parseModuleType('POST_TEST'),
+        equals(MentariModuleType.quiz),
+      );
+      expect(
+        MentariModuleModel.parseModuleType('FORUM_DISKUSI'),
+        equals(MentariModuleType.forum),
+      );
+      expect(
+        MentariModuleModel.parseModuleType('PENUGASAN_TERSTRUKTUR'),
+        equals(MentariModuleType.assign),
+      );
+    });
+
+    test('Pretest to Posttest QuestionAnswerCache persists and matches normalized question text', () async {
+      SharedPreferences.setMockInitialValues({});
+      final storage = await StorageService.getInstance();
+      await storage.resetAll();
+
+      const qText = 'Apa protokol standar untuk mengamankan komunikasi HTTP di jaringan komputer?';
+      const optText = 'HTTPS (Hypertext Transfer Protocol Secure) dengan TLS/SSL';
+
+      await storage.saveCachedQuizAnswer(
+        questionText: qText,
+        optionText: optText,
+      );
+
+      final cached = storage.getCachedQuizAnswer(
+        '  Apa protokol standar untuk mengamankan komunikasi HTTP di jaringan komputer?! ',
+      );
+      expect(cached, equals(optText));
+    });
+
+    test('UnpamDocxGenerator builds valid OOXML .docx ZIP archive with UNPAM cover page', () {
+      const meta = UnpamDocxMeta(
+        studentName: 'Mahasiswa Uji UNPAM',
+        studentNim: '241011750000',
+        classCode: '04SIFE001',
+        taskTitle: 'Tugas Mandiri Pertemuan 3',
+        prodiName: 'SISTEM INFORMASI S-1',
+        lecturerName: 'Dr. Dosen Pengampu, M.Kom.',
+        courseName: 'JARINGAN KOMPUTER',
+        sectionName: 'Pertemuan 3',
+      );
+
+      final bytes = UnpamDocxGenerator.buildDocxBytes(
+        meta: meta,
+        bodyText: '## PENDAHULUAN\nJaringan komputer menghubungkan berbagai perangkat.\n\n## KESIMPULAN\nProtokol TCP/IP sangat penting.',
+        formatStyle: 'makalah',
+      );
+
+      expect(bytes.length, greaterThan(500));
+      // ZIP local file header magic signature: PK\x03\x04
+      expect(bytes[0], equals(0x50));
+      expect(bytes[1], equals(0x4B));
+      expect(bytes[2], equals(0x03));
+      expect(bytes[3], equals(0x04));
     });
   });
 }

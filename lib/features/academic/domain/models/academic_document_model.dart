@@ -21,7 +21,7 @@ class AcademicDocumentCategory {
         'id_dokumen_kategori': idKategori,
         'nama_dokumen_kategori': namaKategori,
       };
-}
+  }
 
 @immutable
 class AcademicDocumentItem {
@@ -39,13 +39,44 @@ class AcademicDocumentItem {
     required this.typeUrl,
   });
 
+  /// Endpoint `/api/surat/...` pada My UNPAM ditandai `type_url == "1"` dan
+  /// memerlukan Bearer Token / Cookie sesi agar dapat diunduh sebagai PDF.
+  bool get requiresAuth =>
+      typeUrl.trim() == '1' || url.toLowerCase().contains('my.unpam.ac.id/api/');
+
+  bool get isGoogleDrive =>
+      url.toLowerCase().contains('drive.google.com') ||
+      url.toLowerCase().contains('docs.google.com');
+
+  String get normalizedUrl =>
+      url.contains(' ') ? Uri.encodeFull(url.trim()) : url.trim();
+
   String get fileExtension {
-    final clean = url.split('?').first;
-    final dot = clean.lastIndexOf('.');
-    if (dot != -1 && dot < clean.length - 1) {
-      return clean.substring(dot + 1).toLowerCase();
+    final uri = Uri.tryParse(normalizedUrl);
+    final path = (uri?.path ?? normalizedUrl.split('?').first).toLowerCase();
+    final lastSegment = path.split('/').last;
+    final dot = lastSegment.lastIndexOf('.');
+    if (dot != -1 && dot < lastSegment.length - 1) {
+      final ext = lastSegment.substring(dot + 1);
+      if (ext.length <= 5 && RegExp(r'^[a-z0-9]+$').hasMatch(ext)) {
+        return ext;
+      }
     }
-    return typeUrl.toLowerCase();
+    if (requiresAuth) return 'pdf';
+    if (isGoogleDrive) return 'drive';
+    final rawType = typeUrl.trim().toLowerCase();
+    if (rawType.isNotEmpty && rawType != '0' && rawType != '1') {
+      return rawType;
+    }
+    return 'link';
+  }
+
+  String get displayBadge {
+    if (requiresAuth) return 'SURAT PDF';
+    if (isGoogleDrive) return 'GOOGLE DRIVE';
+    final ext = fileExtension;
+    if (ext == 'link') return 'TAUTAN';
+    return ext.toUpperCase();
   }
 
   bool get isPdf => fileExtension == 'pdf';
@@ -56,7 +87,7 @@ class AcademicDocumentItem {
       namaDokumen: (json['nama_dokumen'] as String?)?.trim() ?? '',
       url: (json['url'] as String?)?.trim() ?? '',
       idDokumenKategori: json['id_dokumen_kategori']?.toString() ?? '',
-      typeUrl: (json['type_url'] as String?)?.trim() ?? 'pdf',
+      typeUrl: (json['type_url'] as String?)?.trim() ?? '0',
     );
   }
 
@@ -68,4 +99,3 @@ class AcademicDocumentItem {
         'type_url': typeUrl,
       };
 }
-

@@ -1,35 +1,41 @@
 import 'package:flutter/material.dart';
+import '../../../../core/widgets/liquid_glass.dart';
 import '../../../../theme/app_theme.dart';
 import '../../domain/models/mentari_course_model.dart';
 
 class MentariCourseCard extends StatelessWidget {
   final MentariCourseModel course;
+  final int? progressPercent;
   final VoidCallback onTap;
 
   const MentariCourseCard({
     super.key,
     required this.course,
+    this.progressPercent,
     required this.onTap,
   });
 
+  bool _isCodingCourse(String title) {
+    final lower = title.toLowerCase();
+    return lower.contains('pemrograman') ||
+        lower.contains('algoritma') ||
+        lower.contains('struktur data') ||
+        lower.contains('basis data') ||
+        lower.contains('web') ||
+        lower.contains('mobile') ||
+        lower.contains('komputer') ||
+        lower.contains('grafika') ||
+        lower.contains('jaringan');
+  }
+
   @override
   Widget build(BuildContext context) {
-    final progress = course.progress ?? 0;
-    final color = course.accentColor;
+    final colors = context.appColors;
+    final accent = colors.accent;
+    final isCoding = _isCodingCourse(course.cleanTitle);
 
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppTheme.cardBorder),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.04),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
+    return LiquidGlassSurface(
+      borderRadius: 18,
       child: Material(
         color: Colors.transparent,
         borderRadius: BorderRadius.circular(18),
@@ -37,7 +43,7 @@ class MentariCourseCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(18),
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(15),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -48,95 +54,120 @@ class MentariCourseCard extends StatelessWidget {
                       width: 44,
                       height: 44,
                       decoration: BoxDecoration(
-                        color: color.withOpacity(0.12),
+                        color: colors.accentMuted,
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: Center(
-                        child: Text(
-                          course.initials,
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            color: color,
-                          ),
-                        ),
-                      ),
+                      alignment: Alignment.center,
+                      child: isCoding
+                          ? Icon(
+                              Icons.code_rounded,
+                              color: accent,
+                              size: 22,
+                            )
+                          : Text(
+                              course.initials,
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w800,
+                                color: accent,
+                              ),
+                            ),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          if (course.cleanCode.isNotEmpty)
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                              margin: const EdgeInsets.only(bottom: 4),
-                              decoration: BoxDecoration(
-                                color: color.withOpacity(0.1),
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: Text(
-                                course.cleanCode,
-                                style: TextStyle(
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.bold,
-                                  color: color,
-                                ),
-                              ),
-                            ),
                           Text(
-                            course.cleanTitle,
+                            course.cleanTitle.toUpperCase(),
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 14.5,
-                              fontWeight: FontWeight.bold,
-                              color: AppTheme.textDark,
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                              color: colors.textPrimary,
                               height: 1.25,
                             ),
+                          ),
+                          const SizedBox(height: 5),
+                          Row(
+                            children: [
+                              Icon(
+                                Icons.person_outline_rounded,
+                                size: 14,
+                                color: colors.textMuted,
+                              ),
+                              const SizedBox(width: 5),
+                              Expanded(
+                                child: Text(
+                                  course.namaDosen?.isNotEmpty == true
+                                      ? course.namaDosen!
+                                      : 'Dosen Pengampu',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    color: colors.textMuted,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                       ),
                     ),
-                    const SizedBox(width: 6),
-                    const Icon(
-                      Icons.chevron_right_rounded,
-                      color: AppTheme.textMuted,
-                      size: 22,
-                    ),
                   ],
                 ),
-                const SizedBox(height: 14),
-                // Progress Bar
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                const SizedBox(height: 12),
+                Divider(height: 1, color: colors.border),
+                const SizedBox(height: 12),
+                Row(
                   children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          course.courseCategory ?? '21 Pertemuan Perkuliahan',
-                          style: const TextStyle(fontSize: 11, color: AppTheme.textMuted),
-                        ),
-                        Text(
-                          '$progress%',
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.bold,
-                            color: progress >= 100 ? AppTheme.successGreen : AppTheme.textDark,
+                    Expanded(
+                      child: Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          if (course.namaHari != null &&
+                              course.namaHari!.isNotEmpty)
+                            _MetaChip(
+                              icon: Icons.calendar_today_outlined,
+                              label: course.namaHari!,
+                            ),
+                          _MetaChip(
+                            icon: Icons.badge_outlined,
+                            label: course.cleanCode,
                           ),
-                        ),
-                      ],
+                          if (course.sks != null)
+                            _MetaChip(
+                              icon: Icons.menu_book_outlined,
+                              label: '${course.sks} SKS',
+                            ),
+                        ],
+                      ),
                     ),
-                    const SizedBox(height: 6),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(6),
-                      child: LinearProgressIndicator(
-                        value: progress > 0 ? (progress / 100.0).clamp(0.0, 1.0) : 0.05,
-                        minHeight: 6,
-                        backgroundColor: AppTheme.bgGrey,
-                        valueColor: AlwaysStoppedAnimation<Color>(
-                          progress >= 100 ? AppTheme.successGreen : color,
+                    const SizedBox(width: 8),
+                    ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: colors.accent,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 9,
+                        ),
+                        minimumSize: const Size(0, 36),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                      onPressed: onTap,
+                      child: const Text(
+                        'Masuk',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                     ),
@@ -151,3 +182,36 @@ class MentariCourseCard extends StatelessWidget {
   }
 }
 
+class _MetaChip extends StatelessWidget {
+  final IconData icon;
+  final String label;
+
+  const _MetaChip({required this.icon, required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+      decoration: BoxDecoration(
+        color: colors.surfaceAlt,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 12, color: colors.textMuted),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: colors.textPrimary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

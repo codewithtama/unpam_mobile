@@ -1,4 +1,4 @@
-﻿import 'package:intl/intl.dart';
+import 'package:intl/intl.dart';
 
 class AttendanceCourseItem {
   final String nim;
@@ -75,9 +75,21 @@ class AttendanceMeetingItem {
     required this.dateStatus,
   });
 
-  bool get isAttended => presensiStatus?.toLowerCase() == 'hadir';
-  bool get isAbsent => presensiStatus?.toLowerCase() == 'absen';
-  bool get isRecorded => presensiStatus != null && presensiStatus!.isNotEmpty;
+  bool get isAttended {
+    final s = presensiStatus?.trim().toLowerCase() ?? '';
+    return s == 'hadir' || s == 'h' || s == '1' || s == 'true' || s == 'selesai';
+  }
+
+  bool get isAbsent {
+    final s = presensiStatus?.trim().toLowerCase() ?? '';
+    return s == 'absen' ||
+        s == 'alpa' ||
+        s == 'alpha' ||
+        s == 'a' ||
+        s == 'tidak hadir';
+  }
+
+  bool get isRecorded => presensiStatus != null && presensiStatus!.trim().isNotEmpty;
   bool get isUpcoming => dateStatus == 'greaterthan' || !isRecorded;
   bool get isOnline => jenisPerkuliahan?.toLowerCase().contains('e-learning') ?? false;
 

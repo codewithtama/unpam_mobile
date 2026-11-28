@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
+import 'package:unpam_mobile/core/utils/app_logger.dart';
 class FileDownloadResult {
   final bool isSuccess;
   final String? filePath;
@@ -166,6 +167,7 @@ class FileDownloadService {
     required String url,
     String? customFileName,
     String? explicitCookies,
+    String? bearerToken,
     String? userAgent,
     String? referer,
     void Function(double progress)? onProgress,
@@ -183,7 +185,8 @@ class FileDownloadService {
         );
       }
 
-      final uri = Uri.tryParse(url);
+      final normalizedUrl = url.contains(' ') ? Uri.encodeFull(url.trim()) : url.trim();
+      final uri = Uri.tryParse(normalizedUrl);
       if (uri == null || !uri.hasScheme) {
         return FileDownloadResult.failure('URL unduhan tidak valid.');
       }
@@ -191,13 +194,18 @@ class FileDownloadService {
       // 2. Kumpulkan cookies sesi aktif agar portal kampus tidak redirect ke login
       String cookies = explicitCookies ?? '';
       if (cookies.isEmpty) {
-        cookies = await getSessionCookiesForUrl(url);
+        cookies = await getSessionCookiesForUrl(normalizedUrl);
       }
 
       final headers = <String, dynamic>{
         'Accept': 'application/pdf,application/octet-stream,text/html,*/*',
       };
 
+      if (bearerToken != null && bearerToken.trim().isNotEmpty) {
+        final token = bearerToken.trim();
+        headers['Authorization'] =
+            token.toLowerCase().startsWith('bearer ') ? token : 'Bearer $token';
+      }
       if (cookies.isNotEmpty) {
         headers['Cookie'] = cookies;
       }
@@ -210,7 +218,7 @@ class FileDownloadService {
 
       // 3. Unduh berkas melalui Dio dengan buffer bytes
       final response = await _dio.get<List<int>>(
-        url,
+        normalizedUrl,
         options: Options(
           headers: headers,
           responseType: ResponseType.bytes,
@@ -378,7 +386,9 @@ class FileDownloadService {
           if (clean.isNotEmpty) return clean;
         }
       }
-    } catch (_) {}
+    } catch (err) {
+      AppLogger.warn('FileDownloadService', err);
+    }
 
     // 3. Nama kontekstual berdasarkan kata kunci pada URL
     final lower = url.toLowerCase();
@@ -440,7 +450,9 @@ class FileDownloadService {
     if (await targetFile.exists()) {
       try {
         await targetFile.delete();
-      } catch (_) {}
+      } catch (err) {
+        AppLogger.warn('FileDownloadService', err);
+      }
     }
     return await sourceFile.copy(filePath);
   }

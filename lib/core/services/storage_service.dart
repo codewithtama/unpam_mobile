@@ -1,10 +1,40 @@
+import 'dart:io' show Platform;
+import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../constants/api_constants.dart';
-import '../../models/ai_model_config.dart';
-
+import '../utils/portal_token_utils.dart';
+import '../../features/ai_assistant/domain/models/ai_model_config.dart';
+
+import 'package:unpam_mobile/core/utils/app_logger.dart';
 class StorageService {
   static StorageService? _instance;
   static SharedPreferences? _preferences;
+  static const FlutterSecureStorage _secureStorage = FlutterSecureStorage();
+  static final Map<String, String> _secureCache = {};
+
+  static bool get _useNativeSecureStorage =>
+      !kIsWeb && !Platform.environment.containsKey('FLUTTER_TEST');
+
+  static const Set<String> _sensitiveKeys = {
+    ApiConstants.tokenKey,
+    ApiConstants.cookiesKey,
+    ApiConstants.satuUnpamTokenKey,
+    ApiConstants.satuUnpamSsoTicketKey,
+    ApiConstants.satuUnpamCookiesKey,
+    ApiConstants.myUnpamTokenKey,
+    ApiConstants.myUnpamCookiesKey,
+    ApiConstants.mentariTokenKey,
+    ApiConstants.mentariCookiesKey,
+    ApiConstants.mentariSesskeyKey,
+    ApiConstants.geminiApiKey,
+    ApiConstants.groqApiKey,
+    ApiConstants.deepseekApiKey,
+    ApiConstants.claudeApiKey,
+    ApiConstants.qwenApiKey,
+    ApiConstants.openaiApiKey,
+    ApiConstants.openrouterApiKey,
+  };
 
   StorageService._();
 
@@ -12,39 +42,133 @@ class StorageService {
     if (_instance == null) {
       _instance = StorageService._();
       _preferences = await SharedPreferences.getInstance();
+      await _hydrateAndMigrateSecureKeys();
     }
+    await _instance!._sanitizeCrossContaminatedTokens();
     return _instance!;
+  }
+
+  /// Muat kunci sensitif dari Android Keystore (`FlutterSecureStorage`) ke cache memori dalam 1 kali baca,
+  /// sekaligus migrasikan otomatis dari `SharedPreferences` lama lalu hapus teks biasanya.
+  static Future<void> _hydrateAndMigrateSecureKeys() async {
+    Map<String, String> allSecure = const {};
+    if (_useNativeSecureStorage) {
+      try {
+        allSecure = await _secureStorage.readAll();
+      } catch (err) {
+        AppLogger.warn('StorageService', err);
+      }
+    }
+
+    for (final key in _sensitiveKeys) {
+      final secureVal = allSecure[key];
+      if (secureVal != null && secureVal.isNotEmpty) {
+        _secureCache[key] = secureVal;
+        if (_preferences?.containsKey(key) == true) {
+          await _preferences?.remove(key);
+        }
+        continue;
+      }
+
+      final legacyVal = _preferences?.getString(key);
+      if (legacyVal != null && legacyVal.isNotEmpty) {
+        _secureCache[key] = legacyVal;
+        if (_useNativeSecureStorage) {
+          try {
+            await _secureStorage.write(key: key, value: legacyVal);
+            await _preferences?.remove(key);
+          } catch (err) {
+            AppLogger.warn('StorageService', err);
+          }
+        }
+      }
+    }
+  }
+
+  /// Membersihkan otomatis slot token yang sempat tercemar silang (mis. JWT Mentari di slot My UNPAM
+  /// atau JWT RS256 My UNPAM di slot Mentari) agar langsung di-provision ulang secara bersih.
+  Future<void> _sanitizeCrossContaminatedTokens() async {
+    final myToken = _readSecret(ApiConstants.myUnpamTokenKey);
+    if (myToken != null && !PortalTokenUtils.isValidMyUnpamToken(myToken)) {
+      debugPrint('[StorageService] Sanitizing foreign/invalid token in myUnpamToken slot');
+      await _writeSecret(ApiConstants.myUnpamTokenKey, null);
+    }
+
+    final mentariToken = _readSecret(ApiConstants.mentariTokenKey);
+    if (mentariToken != null && !PortalTokenUtils.isValidMentariToken(mentariToken)) {
+      debugPrint('[StorageService] Sanitizing foreign/invalid token in mentariToken slot');
+      await _writeSecret(ApiConstants.mentariTokenKey, null);
+    }
+
+    final satuToken = _readSecret(ApiConstants.satuUnpamTokenKey);
+    if (satuToken != null && !PortalTokenUtils.isValidSatuUnpamToken(satuToken)) {
+      debugPrint('[StorageService] Sanitizing foreign/invalid token in satuUnpamToken slot');
+      await _writeSecret(ApiConstants.satuUnpamTokenKey, null);
+    }
   }
 
   SharedPreferences get rawPreferences => _preferences!;
 
-  Future<void> saveToken(String token) async {
-    await _preferences?.setString(ApiConstants.tokenKey, token);
+  String? _readSecret(String key) {
+    final cached = _secureCache[key];
+    if (cached != null && cached.isNotEmpty) return cached;
+    final legacy = _preferences?.getString(key);
+    if (legacy != null && legacy.isNotEmpty) {
+      _secureCache[key] = legacy;
+      return legacy;
+    }
+    return null;
   }
 
-  String? getToken() {
-    return _preferences?.getString(ApiConstants.tokenKey);
+  Future<void> _writeSecret(String key, String? value) async {
+    if (value == null || value.isEmpty) {
+      _secureCache.remove(key);
+      if (_useNativeSecureStorage) {
+        try {
+          await _secureStorage.delete(key: key);
+        } catch (err) {
+          AppLogger.warn('StorageService', err);
+        }
+      }
+      await _preferences?.remove(key);
+    } else {
+      _secureCache[key] = value;
+      if (_useNativeSecureStorage) {
+        try {
+          await _secureStorage.write(key: key, value: value);
+          await _preferences?.remove(key);
+        } catch (err) {
+          AppLogger.warn('StorageService', err);
+        }
+      }
+    }
   }
+
+  Future<void> saveToken(String token) => _writeSecret(ApiConstants.tokenKey, token);
+
+  String? getToken() => _readSecret(ApiConstants.tokenKey);
 
   bool get hasToken {
     final token = getToken();
     return token != null && token.isNotEmpty;
   }
 
-  Future<void> saveCookies(String cookies) async {
-    await _preferences?.setString(ApiConstants.cookiesKey, cookies);
-  }
+  Future<void> saveCookies(String cookies) =>
+      _writeSecret(ApiConstants.cookiesKey, cookies);
 
-  String? getCookies() {
-    return _preferences?.getString(ApiConstants.cookiesKey);
-  }
+  String? getCookies() => _readSecret(ApiConstants.cookiesKey);
 
   String? _readString(String key) {
+    if (_sensitiveKeys.contains(key)) return _readSecret(key);
     final value = _preferences?.getString(key);
     return value == null || value.isEmpty ? null : value;
   }
 
   Future<void> _writeString(String key, String? value) async {
+    if (_sensitiveKeys.contains(key)) {
+      await _writeSecret(key, value);
+      return;
+    }
     if (value == null || value.isEmpty) {
       await _preferences?.remove(key);
     } else {
@@ -52,18 +176,30 @@ class StorageService {
     }
   }
 
-  Future<void> saveSatuUnpamToken(String token) =>
-      _writeString(ApiConstants.satuUnpamTokenKey, token.trim());
+  Future<void> saveSatuUnpamToken(String token) async {
+    final clean = PortalTokenUtils.cleanToken(token);
+    if (!PortalTokenUtils.isValidSatuUnpamToken(clean)) return;
+    await _writeString(ApiConstants.satuUnpamTokenKey, clean);
+  }
 
   String? getSatuUnpamToken() => _readString(ApiConstants.satuUnpamTokenKey);
+
+  Future<void> saveSatuUnpamSsoTicket(String ticket) =>
+      _writeString(ApiConstants.satuUnpamSsoTicketKey, ticket.trim());
+
+  String? getSatuUnpamSsoTicket() =>
+      _readString(ApiConstants.satuUnpamSsoTicketKey);
 
   Future<void> saveSatuUnpamCookies(String cookies) =>
       _writeString(ApiConstants.satuUnpamCookiesKey, cookies);
 
   String? getSatuUnpamCookies() => _readString(ApiConstants.satuUnpamCookiesKey);
 
-  Future<void> saveMyUnpamToken(String token) =>
-      _writeString(ApiConstants.myUnpamTokenKey, token.trim());
+  Future<void> saveMyUnpamToken(String token) async {
+    final clean = PortalTokenUtils.cleanToken(token);
+    if (!PortalTokenUtils.isValidMyUnpamToken(clean)) return;
+    await _writeString(ApiConstants.myUnpamTokenKey, clean);
+  }
 
   String? getMyUnpamToken() => _readString(ApiConstants.myUnpamTokenKey);
 
@@ -77,11 +213,12 @@ class StorageService {
   Future<void> clearPortalSessions() async {
     for (final key in const [
       ApiConstants.satuUnpamTokenKey,
+      ApiConstants.satuUnpamSsoTicketKey,
       ApiConstants.satuUnpamCookiesKey,
       ApiConstants.myUnpamTokenKey,
       ApiConstants.myUnpamCookiesKey,
     ]) {
-      await _preferences?.remove(key);
+      await _writeSecret(key, null);
     }
   }
 
@@ -111,8 +248,11 @@ class StorageService {
   String? getSelectedSemester() => _readString(ApiConstants.myUnpamCachedSemesterKey);
 
   // Mentari LMS Session & Cache
-  Future<void> saveMentariToken(String token) =>
-      _writeString(ApiConstants.mentariTokenKey, token.trim());
+  Future<void> saveMentariToken(String token) async {
+    final clean = PortalTokenUtils.cleanToken(token);
+    if (!PortalTokenUtils.isValidMentariToken(clean)) return;
+    await _writeString(ApiConstants.mentariTokenKey, clean);
+  }
 
   String? getMentariToken() => _readString(ApiConstants.mentariTokenKey);
 
@@ -139,10 +279,54 @@ class StorageService {
   String? getMentariCachedCourseDetail(int courseId) =>
       _readString('${ApiConstants.mentariCachedCourseDetailPrefix}$courseId');
 
+  static String normalizeQuizQuestionKey(String questionText) {
+    final norm = questionText
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9\s]'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    return 'mentari_qcache_${norm.hashCode.abs()}';
+  }
+
+  Future<void> saveCachedQuizAnswer({
+    required String questionText,
+    required String optionText,
+  }) async {
+    final cleanQ = questionText.trim();
+    final cleanOpt = optionText.trim();
+    if (cleanQ.isEmpty || cleanOpt.isEmpty) return;
+    await _writeString(normalizeQuizQuestionKey(cleanQ), cleanOpt);
+  }
+
+  String? getCachedQuizAnswer(String questionText) {
+    final cleanQ = questionText.trim();
+    if (cleanQ.isEmpty) return null;
+    return _readString(normalizeQuizQuestionKey(cleanQ));
+  }
+
+  Future<void> removeCachedQuizAnswer(String questionText) async {
+    final cleanQ = questionText.trim();
+    if (cleanQ.isEmpty) return;
+    await _preferences?.remove(normalizeQuizQuestionKey(cleanQ));
+  }
+
+  Future<int> clearAllCachedQuizAnswers() async {
+    final prefs = _preferences;
+    if (prefs == null) return 0;
+    final keys = prefs
+        .getKeys()
+        .where((k) => k.startsWith('mentari_qcache_'))
+        .toList();
+    for (final k in keys) {
+      await prefs.remove(k);
+    }
+    return keys.length;
+  }
+
   Future<void> clearMentariSession() async {
-    await _preferences?.remove(ApiConstants.mentariTokenKey);
-    await _preferences?.remove(ApiConstants.mentariCookiesKey);
-    await _preferences?.remove(ApiConstants.mentariSesskeyKey);
+    await _writeSecret(ApiConstants.mentariTokenKey, null);
+    await _writeSecret(ApiConstants.mentariCookiesKey, null);
+    await _writeSecret(ApiConstants.mentariSesskeyKey, null);
   }
 
   // Active AI Model Selection
@@ -154,9 +338,31 @@ class StorageService {
     final stored = _preferences?.getString(ApiConstants.activeAiModelKey);
     if (stored != null && stored.isNotEmpty) return stored;
 
-    // Fallback default: jika ada key Gemini, gunakan Gemini; selain itu gunakan free_cloud
-    if (getGeminiApiKey() != null) return 'gemini';
+    // Fallback default persis aiRegistry.js: prioritaskan provider yang punya API key
+    if (getProviderApiKey(AiProviderType.gemini) != null) return 'gemini';
+    if (getProviderApiKey(AiProviderType.groq) != null) return 'groq';
+    if (getProviderApiKey(AiProviderType.openrouter) != null) return 'openrouter';
     return 'free_cloud';
+  }
+
+  /// Mendukung penyimpanan 1 atau banyak API key (dipisahkan newline / koma) seperti aiRegistry.js
+  static List<String> parseKeyPool(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return const [];
+    final seen = <String>{};
+    final result = <String>[];
+    for (final part in raw.split(RegExp(r'[\r\n,;]+'))) {
+      final clean = part.trim().replaceAll(RegExp(r'^["\x27]|["\x27]$'), '').trim();
+      if (clean.isNotEmpty && seen.add(clean)) {
+        result.add(clean);
+      }
+    }
+    return result;
+  }
+
+  List<String> getProviderKeyPool(AiProviderType provider) {
+    final prefKey = _getPrefKeyForProvider(provider);
+    if (prefKey == null) return const [];
+    return parseKeyPool(_readSecret(prefKey));
   }
 
   // Multi-Provider AI API Keys
@@ -164,30 +370,29 @@ class StorageService {
     final cleanKey = key.trim();
     final prefKey = _getPrefKeyForProvider(provider);
     if (prefKey == null) return;
-
-    if (cleanKey.isEmpty) {
-      await _preferences?.remove(prefKey);
-    } else {
-      await _preferences?.setString(prefKey, cleanKey);
-    }
+    await _writeSecret(prefKey, cleanKey.isEmpty ? null : cleanKey);
   }
 
   String? getProviderApiKey(AiProviderType provider) {
-    final prefKey = _getPrefKeyForProvider(provider);
-    if (prefKey == null) return null;
-    final key = _preferences?.getString(prefKey);
-    return (key != null && key.isNotEmpty) ? key : null;
+    final pool = getProviderKeyPool(provider);
+    if (pool.isEmpty) return null;
+    final rrKey = 'thepams_rr_idx_${provider.name}';
+    final idx = (_preferences?.getInt(rrKey) ?? 0) % pool.length;
+    if (pool.length > 1) {
+      _preferences?.setInt(rrKey, (idx + 1) % pool.length);
+    }
+    return pool[idx];
   }
 
   bool hasProviderApiKey(AiProviderType provider) {
     if (provider == AiProviderType.freeCloud) return true;
-    return getProviderApiKey(provider) != null;
+    return getProviderKeyPool(provider).isNotEmpty;
   }
 
   Future<void> clearProviderApiKey(AiProviderType provider) async {
     final prefKey = _getPrefKeyForProvider(provider);
     if (prefKey != null) {
-      await _preferences?.remove(prefKey);
+      await _writeSecret(prefKey, null);
     }
   }
 
@@ -195,6 +400,8 @@ class StorageService {
     switch (provider) {
       case AiProviderType.gemini:
         return ApiConstants.geminiApiKey;
+      case AiProviderType.groq:
+        return ApiConstants.groqApiKey;
       case AiProviderType.deepseek:
         return ApiConstants.deepseekApiKey;
       case AiProviderType.claude:
@@ -219,9 +426,22 @@ class StorageService {
     return getProviderApiKey(AiProviderType.gemini);
   }
 
+  static const String _runtimeUaKey = 'unpam_runtime_webview_ua_v1';
+
+  Future<void> saveRuntimeUserAgent(String ua) async {
+    final clean = ua.trim();
+    if (clean.isEmpty) return;
+    await _preferences?.setString(_runtimeUaKey, clean);
+  }
+
+  String? getRuntimeUserAgent() {
+    final val = _preferences?.getString(_runtimeUaKey);
+    return (val == null || val.trim().isEmpty) ? null : val.trim();
+  }
+
   Future<void> clearSession() async {
-    await _preferences?.remove(ApiConstants.tokenKey);
-    await _preferences?.remove(ApiConstants.cookiesKey);
+    await _writeSecret(ApiConstants.tokenKey, null);
+    await _writeSecret(ApiConstants.cookiesKey, null);
     await clearPortalSessions();
     await clearPortalCache();
   }
@@ -243,6 +463,16 @@ class StorageService {
   }
 
   Future<void> resetAll() async {
+    _secureCache.clear();
+    if (_useNativeSecureStorage) {
+      for (final key in _sensitiveKeys) {
+        try {
+          await _secureStorage.delete(key: key);
+        } catch (err) {
+          AppLogger.warn('StorageService', err);
+        }
+      }
+    }
     await _preferences?.clear();
   }
 }

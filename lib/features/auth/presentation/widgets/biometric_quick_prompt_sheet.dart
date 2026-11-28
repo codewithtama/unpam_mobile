@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:unpam_mobile/core/widgets/the_pams_loading.dart';
 import 'package:unpam_mobile/features/auth/presentation/providers/biometric_provider.dart';
 import 'package:unpam_mobile/theme/app_theme.dart';
 
@@ -103,30 +104,13 @@ class _BiometricQuickPromptSheetState extends State<BiometricQuickPromptSheet> {
                 ),
               ),
 
-              // Visual Fingerprint Badge
-              Center(
-                child: Container(
-                  width: 72,
-                  height: 72,
-                  decoration: BoxDecoration(
-                    color: AppTheme.primaryBlue.withOpacity(0.08),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Center(
-                    child: Container(
-                      width: 54,
-                      height: 54,
-                      decoration: BoxDecoration(
-                        color: AppTheme.primaryBlue.withOpacity(0.14),
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        Icons.fingerprint_rounded,
-                        color: AppTheme.primaryBlue,
-                        size: 34,
-                      ),
-                    ),
-                  ),
+              // Visual Fingerprint Badge (Lottie)
+              const Center(
+                child: ThePamsLottie(
+                  assetPath: ThePamsLottieAssets.fingerprint,
+                  size: 120,
+                  repeat: true,
+                  fallbackIcon: Icons.fingerprint_rounded,
                 ),
               ),
               const SizedBox(height: 16),
@@ -227,10 +211,7 @@ class _BiometricQuickPromptSheetState extends State<BiometricQuickPromptSheet> {
                     ? const SizedBox(
                         width: 20,
                         height: 20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
+                        child: ThePamsMiniLoader(size: 20, assetPath: ThePamsLottieAssets.aiThinking),
                       )
                     : const Row(
                         mainAxisAlignment: MainAxisAlignment.center,

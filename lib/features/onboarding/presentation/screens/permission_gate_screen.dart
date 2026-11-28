@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:unpam_mobile/core/services/permission_service.dart';
+import 'package:unpam_mobile/core/widgets/the_pams_loading.dart';
 import 'package:unpam_mobile/core/services/storage_service.dart';
 import 'package:unpam_mobile/features/portal/presentation/screens/portal_webview_screen.dart';
 import 'package:unpam_mobile/theme/app_theme.dart';
@@ -220,21 +221,10 @@ class _PermissionGateScreenState extends State<PermissionGateScreen>
         ),
         body: SafeArea(
           child: _isLoading
-              ? const Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      CircularProgressIndicator(color: AppTheme.primaryBlue),
-                      SizedBox(height: 16),
-                      Text(
-                        'Memeriksa izin perangkat...',
-                        style: TextStyle(
-                          color: AppTheme.textMuted,
-                          fontSize: 14,
-                        ),
-                      ),
-                    ],
-                  ),
+              ? const ThePamsLottieLoader(
+                  assetPath: ThePamsLottieAssets.permission,
+                  message: 'Memeriksa izin perangkat...',
+                  size: 136,
                 )
               : SingleChildScrollView(
                   padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
@@ -467,10 +457,7 @@ class _PermissionGateScreenState extends State<PermissionGateScreen>
                               ? const SizedBox(
                                   width: 20,
                                   height: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Colors.white,
-                                  ),
+                                  child: ThePamsMiniLoader(size: 36, assetPath: ThePamsLottieAssets.runRex),
                                 )
                               : const Icon(Icons.verified_user_rounded),
                           label: Text(

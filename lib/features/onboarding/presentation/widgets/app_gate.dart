@@ -1,0 +1,123 @@
+import 'package:flutter/material.dart';
+import 'package:unpam_mobile/core/services/permission_service.dart';
+import 'package:unpam_mobile/core/services/storage_service.dart';
+import 'package:unpam_mobile/core/widgets/the_pams_loading.dart';
+import 'package:unpam_mobile/features/onboarding/presentation/screens/permission_gate_screen.dart';
+import 'package:unpam_mobile/features/onboarding/presentation/screens/user_agreement_screen.dart';
+import 'package:unpam_mobile/features/portal/presentation/screens/main_navigation_screen.dart';
+import 'package:unpam_mobile/theme/app_theme.dart';
+
+enum GateDestination {
+  checking,
+  agreement,
+  permissionGate,
+  portal,
+}
+
+class AppGate extends StatefulWidget {
+  final StorageService storageService;
+
+  const AppGate({
+    super.key,
+    required this.storageService,
+  });
+
+  @override
+  State<AppGate> createState() => _AppGateState();
+}
+
+class _AppGateState extends State<AppGate> with WidgetsBindingObserver {
+  final PermissionService _permissionService = PermissionService();
+  GateDestination _destination = GateDestination.checking;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _evaluateGateDestination();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        _destination != GateDestination.agreement) {
+      _evaluateGateDestination();
+    }
+  }
+
+  Future<void> _evaluateGateDestination() async {
+    final isAgreementAccepted = widget.storageService.isUserAgreementAccepted();
+    if (!isAgreementAccepted) {
+      if (mounted) {
+        setState(() => _destination = GateDestination.agreement);
+      }
+      return;
+    }
+
+    final arePermissionsGranted =
+        await _permissionService.areAllPermissionsGranted();
+
+    if (!mounted) return;
+
+    setState(() {
+      _destination = arePermissionsGranted
+          ? GateDestination.portal
+          : GateDestination.permissionGate;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    switch (_destination) {
+      case GateDestination.checking:
+        return const Scaffold(
+          backgroundColor: AppTheme.bgGrey,
+          body: Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.all(Radius.circular(18)),
+                  child: Image(
+                    image: ResizeImage(
+                      AssetImage('logoaplikasi.jpeg'),
+                      width: 144,
+                      height: 144,
+                    ),
+                    width: 72,
+                    height: 72,
+                    fit: BoxFit.cover,
+                  ),
+                ),
+                SizedBox(height: 12),
+                ThePamsLottieLoader(
+                  message: 'Menyiapkan aplikasi The PAMs...',
+                  size: 124,
+                ),
+              ],
+            ),
+          ),
+        );
+
+      case GateDestination.agreement:
+        return UserAgreementScreen(
+          storageService: widget.storageService,
+          onAccepted: _evaluateGateDestination,
+        );
+
+      case GateDestination.permissionGate:
+        return PermissionGateScreen(
+          storageService: widget.storageService,
+        );
+
+      case GateDestination.portal:
+        return const MainNavigationScreen();
+    }
+  }
+}

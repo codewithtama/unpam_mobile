@@ -1,31 +1,33 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import 'package:webview_flutter_android/webview_flutter_android.dart';
 import '../../../../core/constants/api_constants.dart';
 import '../../../../core/constants/mentari_scripts.dart';
-import '../../../../core/network/cloudflare_clearance_modal.dart';
 import '../../../../core/services/storage_service.dart';
-import '../../../../providers/biometric_provider.dart';
+import '../../../auth/presentation/providers/biometric_provider.dart';
 import '../../../../theme/app_theme.dart';
 import '../../../academic/data/my_unpam_session.dart';
+import '../../../academic/presentation/providers/academic_portal_provider.dart';
+import '../../../academic/presentation/providers/finance_provider.dart';
+import '../../../academic/presentation/widgets/sso_auth_modal.dart';
+import '../../../schedule/presentation/providers/schedule_provider.dart';
 import '../../domain/models/mentari_course_model.dart';
 import '../providers/mentari_provider.dart';
 
-/// Modal Autentikasi Mentari LMS 100% Native Form.
-/// WebView berjalan di background (1x1 px) untuk menjaga kompatibilitas sesi Chromium,
-/// dan user HANYA membuka `CloudflareClearanceModal` bila terdeteksi tantangan Cloudflare Turnstile.
+import 'package:unpam_mobile/core/widgets/the_pams_toast.dart';
+import 'package:unpam_mobile/core/utils/app_logger.dart';
+/// Layar Login Mentari LMS — dialihkan ke pintu SSO Terpadu [SsoAuthModal]
+/// agar 1 kali login otomatis menyinkronkan Satu UNPAM, My UNPAM, dan Mentari LMS sekaligus.
 class MentariAuthModal extends StatefulWidget {
   const MentariAuthModal({super.key});
 
   static Future<bool?> show(BuildContext context) {
-    return showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => const MentariAuthModal(),
-    );
+    return SsoAuthModal.show(context);
   }
 
   @override
@@ -33,82 +35,156 @@ class MentariAuthModal extends StatefulWidget {
 }
 
 class _MentariAuthModalState extends State<MentariAuthModal> {
-  final TextEditingController _nimController = TextEditingController();
-  final TextEditingController _passwordController = TextEditingController();
-  late final WebViewController _headlessController;
+  late final WebViewController _controller;
   late final StorageService _storage;
 
-  bool _obscurePassword = true;
-  bool _isSubmitting = false;
-  bool _needsCloudflare = false;
+  static const String _probeChannel = 'MentariAuthProbeChannel';
+  Completer<String>? _probeCompleter;
+  int _progress = 0;
+  bool _isLoading = true;
   bool _sessionCaptured = false;
-  String _statusText = 'Masukkan NIM dan Password Mentari LMS Anda.';
+  String? _loadError;
+  String _statusText = 'Masuk menggunakan akun Mentari LMS Anda.';
+  Timer? _tokenPollTimer;
 
   @override
   void initState() {
     super.initState();
     _storage = context.read<StorageService>();
-    _prefillCredentials();
 
-    _headlessController = WebViewController()
+    // JANGAN override setUserAgent: biarkan Android System WebView memakai UA asli
+    // agar cocok 100% dengan Sec-CH-UA & navigator.userAgentData dan bebas loop Cloudflare.
+    _controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setUserAgent(ApiConstants.webViewUserAgent)
+      ..setBackgroundColor(Colors.white)
       ..addJavaScriptChannel(
         MentariScripts.tokenChannel,
         onMessageReceived: (m) => _onTokenChannelMessage(m.message),
       )
+      ..addJavaScriptChannel(
+        _probeChannel,
+        onMessageReceived: (m) {
+          final c = _probeCompleter;
+          if (c != null && !c.isCompleted) {
+            c.complete(m.message);
+          }
+        },
+      )
+      ..addJavaScriptChannel(
+        MentariScripts.statusChannel,
+        onMessageReceived: (_) {},
+      )
       ..setNavigationDelegate(
         NavigationDelegate(
-          onPageFinished: (url) => _inspectHeadlessPage(url),
+          onProgress: (p) {
+            if (!mounted) return;
+            setState(() {
+              _progress = p;
+              _isLoading = p < 100;
+            });
+          },
+          onPageStarted: (_) {
+            if (!mounted) return;
+            setState(() => _loadError = null);
+          },
+          onPageFinished: (url) => _onPageFinished(url),
+          onWebResourceError: (err) {
+            if (!mounted || err.isForMainFrame != true) return;
+            setState(() {
+              _isLoading = false;
+              _loadError =
+                  'Halaman Mentari LMS gagal dimuat (${err.description}). Periksa koneksi lalu tekan Muat Ulang.';
+            });
+          },
         ),
-      )
-      ..loadRequest(Uri.parse('${ApiConstants.mentariBaseUrl}/login'));
+      );
+
+    final platformCtrl = _controller.platform;
+    final platformCookies = WebViewCookieManager().platform;
+    if (platformCtrl is AndroidWebViewController &&
+        platformCookies is AndroidWebViewCookieManager) {
+      platformCookies.setAcceptThirdPartyCookies(platformCtrl, true);
+    }
+
+    _controller.loadRequest(Uri.parse('${ApiConstants.mentariBaseUrl}/login'));
+
+    _tokenPollTimer = Timer.periodic(
+      const Duration(milliseconds: 2200),
+      (_) => _verifyAndCaptureSession(),
+    );
   }
 
   @override
   void dispose() {
-    _nimController.dispose();
-    _passwordController.dispose();
+    _tokenPollTimer?.cancel();
     super.dispose();
   }
 
-  Future<void> _prefillCredentials() async {
-    final session = context.read<MyUnpamSession>();
-    final remembered = session.rememberedCredentials;
-    if (remembered != null) {
-      _nimController.text = remembered.$1;
-      _passwordController.text = remembered.$2;
-      return;
+  String _decodeJsString(Object? raw) {
+    if (raw == null) return '';
+    dynamic val = raw;
+    for (var i = 0; i < 2; i++) {
+      if (val is String) {
+        final t = val.trim();
+        if (t.isEmpty || t == 'null') return '';
+        if (t.startsWith('"') && t.endsWith('"')) {
+          try {
+            val = jsonDecode(t);
+            continue;
+          } catch (_) {
+            return t.substring(1, t.length - 1).trim();
+          }
+        }
+        return t;
+      }
+      break;
     }
+    return val.toString().trim();
+  }
 
-    final biometric = context.read<BiometricProvider>();
-    if (biometric.savedNim != null && biometric.savedNim!.isNotEmpty) {
-      _nimController.text = biometric.savedNim!;
+  Future<void> _captureRuntimeUserAgent() async {
+    try {
+      final rawUa = await _controller.runJavaScriptReturningResult(
+        'navigator.userAgent',
+      );
+      final ua = _decodeJsString(rawUa);
+      if (ua.isNotEmpty) {
+        await _storage.saveRuntimeUserAgent(ua);
+      }
+    } catch (err) {
+      AppLogger.warn('MentariAuthModal', err);
     }
   }
 
-  Future<void> _fillWithBiometric() async {
+  Future<void> _fillFromBiometricVault() async {
     final biometric = context.read<BiometricProvider>();
-    if (!biometric.hasSavedCredentials) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Belum ada kredensial tersimpan di Biometric Vault.'),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+    final session = context.read<MyUnpamSession>();
+    Map<String, String>? creds;
+    if (biometric.hasSavedCredentials) {
+      creds = await biometric.getCredentialsForLogin() ??
+          await biometric.readStoredCredentials();
+    } else if (session.rememberedCredentials != null) {
+      final rem = session.rememberedCredentials!;
+      creds = {'nim': rem.$1, 'password': rem.$2};
+    }
+    if (!mounted) return;
+    if (creds == null || (creds['nim'] ?? '').isEmpty) {
+      ThePamsToast.success(context, 'Belum ada NIM/Password tersimpan di Biometric Vault. Silakan ketik langsung di halaman login.');
       return;
     }
-
-    final creds = await biometric.getCredentialsForLogin();
-    if (!mounted || creds == null) return;
-    final nim = (creds['nim'] ?? '').trim();
-    final pass = creds['password'] ?? '';
-    if (nim.isNotEmpty && pass.isNotEmpty) {
-      setState(() {
-        _nimController.text = nim;
-        _passwordController.text = pass;
-      });
-      await _submitNativeLogin();
+    try {
+      await _controller.runJavaScript(
+        MentariScripts.fillLogin(
+          creds['nim'] ?? '',
+          creds['password'] ?? '',
+          autoSubmit: false,
+        ),
+      );
+      if (mounted) {
+        ThePamsToast.success(context, 'NIM & Password terisi! Selesaikan verifikasi (jika ada) lalu tekan Masuk.');
+      }
+    } catch (err) {
+      AppLogger.warn('MentariAuthModal', err);
     }
   }
 
@@ -121,102 +197,31 @@ class _MentariAuthModalState extends State<MentariAuthModal> {
         await _storage.saveMentariToken(token);
         await _verifyAndCaptureSession(token: token);
       }
-    } catch (_) {}
+    } catch (err) {
+      AppLogger.warn('MentariAuthModal', err);
+    }
   }
 
-  Future<void> _inspectHeadlessPage(String url) async {
+  Future<void> _onPageFinished(String url) async {
+    await _captureRuntimeUserAgent();
     if (_sessionCaptured || !mounted) return;
     try {
-      await _headlessController.runJavaScript(MentariScripts.tokenSniffer);
-      final cfRes = await _headlessController.runJavaScriptReturningResult(r'''
-(function() {
-  var t = (document.title || '').toLowerCase();
-  return t.indexOf('just a moment') !== -1 ||
-      t.indexOf('attention required') !== -1 ||
-      !!document.querySelector('#challenge-form, iframe[src*="challenges.cloudflare.com"]');
-})()
-''');
-      final isCf = cfRes == true || cfRes.toString() == 'true';
-      if (mounted && isCf != _needsCloudflare) {
-        setState(() {
-          _needsCloudflare = isCf;
-          if (isCf) {
-            _statusText = 'Cloudflare membutuhkan verifikasi Turnstile. Klik tombol Verifikasi di bawah.';
-          }
-        });
-      }
-      if (!isCf) {
-        await _verifyAndCaptureSession();
-      }
-    } catch (_) {}
-  }
-
-  Future<void> _submitNativeLogin() async {
-    final nim = _nimController.text.trim();
-    final pass = _passwordController.text;
-    if (nim.isEmpty || pass.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('NIM dan Password wajib diisi.'),
-          backgroundColor: AppTheme.accentGold,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-      return;
-    }
-
-    setState(() {
-      _isSubmitting = true;
-      _statusText = 'Mengautentikasi akun Mentari secara native...';
-    });
-
-    context.read<MyUnpamSession>().rememberCredentials(nim, pass);
-
-    try {
-      // Coba login via API fetch di dalam context Chromium atau form submission headless
-      await _headlessController.runJavaScript(MentariScripts.fillLogin(nim, pass));
-      await Future.delayed(const Duration(milliseconds: 1800));
+      await _controller.runJavaScript(MentariScripts.tokenSniffer);
       await _verifyAndCaptureSession();
-
-      if (!_sessionCaptured && mounted) {
-        setState(() {
-          _isSubmitting = false;
-          _statusText = _needsCloudflare
-              ? 'Selesaikan verifikasi Cloudflare Turnstile terlebih dahulu.'
-              : 'Memverifikasi sesi... Jika belum masuk, klik Verifikasi Cloudflare.';
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _isSubmitting = false;
-          _statusText = 'Terjadi kendala koneksi: $e';
-        });
-      }
-    }
-  }
-
-  Future<void> _openCloudflareOnlyModal() async {
-    final cleared = await CloudflareClearanceModal.show(
-      context,
-      targetUrl: '${ApiConstants.mentariBaseUrl}/login',
-      portalTitle: 'Mentari LMS',
-    );
-    if (cleared == true && mounted) {
-      setState(() {
-        _needsCloudflare = false;
-        _statusText = 'Cloudflare terverifikasi! Melanjutkan login native...';
-      });
-      await _headlessController.reload();
-      if (_nimController.text.trim().isNotEmpty && _passwordController.text.isNotEmpty) {
-        await Future.delayed(const Duration(milliseconds: 800));
-        await _submitNativeLogin();
-      }
+    } catch (err) {
+      AppLogger.warn('MentariAuthModal', err);
     }
   }
 
   Future<void> _verifyAndCaptureSession({String? token}) async {
-    if (_sessionCaptured) return;
+    if (_sessionCaptured || !mounted) return;
+
+    try {
+      final url = (await _controller.currentUrl() ?? '').toLowerCase();
+      if (url.contains('challenges.cloudflare.com')) return;
+    } catch (err) {
+      AppLogger.warn('MentariAuthModal', err);
+    }
 
     String cookieString = '';
     try {
@@ -226,39 +231,51 @@ class _MentariAuthModalState extends State<MentariAuthModal> {
       if (webCookies.isNotEmpty) {
         cookieString = webCookies.map((c) => '${c.name}=${c.value}').join('; ');
       }
-    } catch (_) {}
+    } catch (err) {
+      AppLogger.warn('MentariAuthModal', err);
+    }
 
     try {
-      final probeResult = await _headlessController.runJavaScriptReturningResult(r'''
-(async function() {
+      final probeCompleter = Completer<String>();
+      _probeCompleter = probeCompleter;
+      await _controller.runJavaScript('''
+(async function(fallbackToken) {
+  function send(obj) {
+    try { window.$_probeChannel.postMessage(JSON.stringify(obj)); } catch (e) {}
+  }
   try {
-    var stored = localStorage.getItem('access_token') || localStorage.getItem('token') || '';
-    stored = stored.replace(/^__q_strn\|/, '').replace(/^Bearer\s+/i, '').replace(/["']/g, '');
-    var headers = { 'Accept': 'application/json, text/plain, */*' };
-    if (stored && stored.length > 20) {
-      headers['Authorization'] = 'Bearer ' + stored;
+    var stored = ${MentariScripts.extractStoredJwtJs} || fallbackToken || '';
+    var isLogin = location.pathname.toLowerCase().indexOf('/login') !== -1;
+    if (!stored || stored.length <= 20) {
+      send({ ok: false, status: 0, token: '' });
+      return;
     }
+    var headers = {
+      'Accept': 'application/json, text/plain, */*',
+      'Authorization': 'Bearer ' + stored
+    };
     var res = await fetch('/api/user-course?page=1&limit=50', { headers: headers, credentials: 'include' });
     if (res.status === 200) {
       var body = await res.text();
-      return JSON.stringify({ ok: true, status: 200, body: body, token: stored });
+      send({ ok: true, status: 200, body: body, token: stored });
+      return;
     }
-    var isLogin = location.pathname.indexOf('/login') !== -1;
-    return JSON.stringify({ ok: !isLogin && stored.length > 20, status: res.status, token: stored });
+    send({ ok: !isLogin && stored.length > 20, status: res.status, token: stored });
   } catch (e) {
-    return JSON.stringify({ ok: false, error: String(e) });
+    send({ ok: false, error: String(e) });
   }
-})()
+})(${jsonEncode(token ?? '')});
 ''');
 
-      var probeStr = probeResult.toString();
-      if (probeStr.startsWith('"') && probeStr.endsWith('"')) {
-        probeStr = jsonDecode(probeStr);
-      }
+      final probeStr = await probeCompleter.future.timeout(
+        const Duration(seconds: 6),
+        onTimeout: () => '{"ok":false}',
+      );
       final probeData = jsonDecode(probeStr) as Map<String, dynamic>;
 
       if (probeData['ok'] == true) {
-        final activeToken = (probeData['token'] ?? token ?? '').toString().trim();
+        final activeToken =
+            (probeData['token'] ?? token ?? '').toString().trim();
         final bodyStr = (probeData['body'] ?? '').toString();
 
         List<MentariCourseModel> courses = [];
@@ -277,7 +294,9 @@ class _MentariAuthModalState extends State<MentariAuthModal> {
                   .map((e) => MentariCourseModel.fromJson(e))
                   .toList();
             }
-          } catch (_) {}
+          } catch (err) {
+            AppLogger.warn('MentariAuthModal', err);
+          }
         }
 
         await _saveSessionAndFinish(
@@ -286,7 +305,9 @@ class _MentariAuthModalState extends State<MentariAuthModal> {
           courses: courses,
         );
       }
-    } catch (_) {}
+    } catch (err) {
+      AppLogger.warn('MentariAuthModal', err);
+    }
   }
 
   Future<void> _saveSessionAndFinish({
@@ -296,6 +317,9 @@ class _MentariAuthModalState extends State<MentariAuthModal> {
   }) async {
     if (_sessionCaptured || !mounted) return;
     _sessionCaptured = true;
+    _tokenPollTimer?.cancel();
+
+    await _captureRuntimeUserAgent();
 
     if (cookieString.isNotEmpty) {
       await _storage.saveMentariCookies(cookieString);
@@ -312,200 +336,186 @@ class _MentariAuthModalState extends State<MentariAuthModal> {
 
     if (!mounted) return;
     setState(() {
-      _isSubmitting = false;
       _statusText = courses.isNotEmpty
-          ? '${courses.length} mata kuliah Mentari berhasil disinkronkan!'
-          : 'Sesi Mentari LMS berhasil terhubung!';
+          ? '${courses.length} mata kuliah berhasil dimuat!'
+          : 'Berhasil masuk ke akun Mentari!';
     });
 
     final mentariProvider = context.read<MentariProvider>();
     unawaited(mentariProvider.fetchCourses(forceRefresh: true));
+    try {
+      final portalSession = context.read<MyUnpamSession>();
+      if (token.isNotEmpty) {
+        portalSession.markConnected();
+      }
+      if (courses.isNotEmpty) {
+        unawaited(
+          context.read<ScheduleProvider>().syncFromMentariCourses(courses),
+        );
+      }
+      unawaited(context.read<AcademicPortalProvider>().refreshAll());
+      unawaited(context.read<FinanceProvider>().refresh());
+      unawaited(
+        context.read<ScheduleProvider>().syncScheduleWithPortal(
+          forceRefresh: true,
+        ),
+      );
+    } catch (err) {
+      AppLogger.warn('MentariAuthModal', err);
+    }
 
-    await Future.delayed(const Duration(milliseconds: 500));
+    await Future.delayed(const Duration(milliseconds: 350));
     if (mounted) {
       Navigator.of(context).pop(true);
     }
   }
 
+  Widget _buildWebView() {
+    final gestureRecognizers = <Factory<OneSequenceGestureRecognizer>>{
+      Factory<OneSequenceGestureRecognizer>(() => EagerGestureRecognizer()),
+    };
+    final platformCtrl = _controller.platform;
+    if (platformCtrl is AndroidWebViewController) {
+      return WebViewWidget.fromPlatformCreationParams(
+        params: AndroidWebViewWidgetCreationParams(
+          controller: platformCtrl,
+          displayWithHybridComposition: true,
+          gestureRecognizers: gestureRecognizers,
+        ),
+      );
+    }
+    return WebViewWidget(
+      controller: _controller,
+      gestureRecognizers: gestureRecognizers,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final colors = context.appColors;
     final bioProv = context.watch<BiometricProvider>();
 
-    return Padding(
-      padding: EdgeInsets.only(bottom: bottomInset),
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    return Scaffold(
+      backgroundColor: colors.surface,
+      appBar: AppBar(
+        leading: IconButton(
+          icon: const Icon(Icons.close_rounded),
+          onPressed: () => Navigator.of(context).pop(false),
+          tooltip: 'Tutup',
         ),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Headless 1x1 bridge
-              SizedBox(
-                width: 1,
-                height: 1,
-                child: Opacity(
-                  opacity: 0.01,
-                  child: WebViewWidget(controller: _headlessController),
-                ),
-              ),
-              Center(
-                child: Container(
-                  margin: const EdgeInsets.only(bottom: 14),
-                  width: 42,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: Colors.grey.shade300,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: AppTheme.primaryBlue.withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Icon(Icons.school_rounded, color: AppTheme.primaryBlue, size: 22),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Login Native Mentari LMS',
-                          style: TextStyle(
-                            fontSize: 16.5,
-                            fontWeight: FontWeight.bold,
-                            color: AppTheme.textDark,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          _statusText,
-                          style: const TextStyle(fontSize: 12, color: AppTheme.textMuted),
-                        ),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.close_rounded, color: AppTheme.textMuted),
-                    onPressed: () => Navigator.of(context).pop(false),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 18),
-
-              if (_needsCloudflare)
-                Container(
-                  margin: const EdgeInsets.only(bottom: 14),
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: AppTheme.accentGold.withOpacity(0.14),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppTheme.accentGold),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.verified_user_rounded, color: AppTheme.accentGold, size: 20),
-                      const SizedBox(width: 10),
-                      const Expanded(
-                        child: Text(
-                          'Cloudflare Turnstile aktif. Klik tombol untuk mencentang verifikasi.',
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-                        ),
-                      ),
-                      ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppTheme.accentGold,
-                          foregroundColor: Colors.white,
-                          visualDensity: VisualDensity.compact,
-                        ),
-                        onPressed: _openCloudflareOnlyModal,
-                        child: const Text('Centang CF'),
-                      ),
-                    ],
-                  ),
-                ),
-
-              TextField(
-                controller: _nimController,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'NIM Mahasiswa',
-                  hintText: 'Masukkan NIM Anda',
-                  prefixIcon: Icon(Icons.badge_outlined),
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _passwordController,
-                obscureText: _obscurePassword,
-                decoration: InputDecoration(
-                  labelText: 'Password Mentari / Satu UNPAM',
-                  hintText: 'Masukkan password Anda',
-                  prefixIcon: const Icon(Icons.lock_outline_rounded),
-                  suffixIcon: IconButton(
-                    icon: Icon(
-                      _obscurePassword ? Icons.visibility_off_outlined : Icons.visibility_outlined,
-                    ),
-                    onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-
-              Row(
-                children: [
-                  Expanded(
-                    child: ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppTheme.primaryBlue,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                      ),
-                      onPressed: _isSubmitting ? null : _submitNativeLogin,
-                      icon: _isSubmitting
-                          ? const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                            )
-                          : const Icon(Icons.login_rounded, size: 18),
-                      label: Text(_isSubmitting ? 'Menghubungkan...' : 'Masuk Native'),
-                    ),
-                  ),
-                  if (bioProv.hasSavedCredentials) ...[
-                    const SizedBox(width: 10),
-                    IconButton.filledTonal(
-                      tooltip: 'Masuk dengan Biometrik',
-                      onPressed: _isSubmitting ? null : _fillWithBiometric,
-                      icon: const Icon(Icons.fingerprint_rounded, color: AppTheme.primaryBlue),
-                    ),
-                  ],
-                ],
-              ),
-              const SizedBox(height: 10),
-              Center(
-                child: TextButton.icon(
-                  onPressed: _openCloudflareOnlyModal,
-                  icon: const Icon(Icons.verified_user_outlined, size: 16, color: AppTheme.accentGold),
-                  label: const Text(
-                    'Buka Verifikasi Cloudflare Turnstile Saja',
-                    style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
-                  ),
-                ),
-              ),
-            ],
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Masuk Akun Mentari LMS',
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+            ),
+            Text(
+              _statusText,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 11, color: Colors.white70),
+            ),
+          ],
+        ),
+        actions: [
+          if (bioProv.hasSavedCredentials)
+            IconButton(
+              tooltip: 'Isi Otomatis NIM & Password (Biometric)',
+              icon: const Icon(Icons.fingerprint_rounded),
+              onPressed: _fillFromBiometricVault,
+            ),
+          IconButton(
+            tooltip: 'Muat Ulang',
+            icon: const Icon(Icons.refresh_rounded),
+            onPressed: () {
+              setState(() => _loadError = null);
+              _controller.loadRequest(
+                Uri.parse('${ApiConstants.mentariBaseUrl}/login'),
+              );
+            },
           ),
+        ],
+      ),
+      body: SafeArea(
+        top: false,
+        child: Column(
+          children: [
+            if (_isLoading)
+              LinearProgressIndicator(
+                value: _progress > 0 ? _progress / 100.0 : null,
+                minHeight: 3,
+                backgroundColor: Colors.transparent,
+                color: AppTheme.accentGold,
+              ),
+            Expanded(
+              child: Stack(
+                children: [
+                  _buildWebView(),
+                  if (_loadError != null)
+                    Container(
+                      color: colors.surface,
+                      padding: const EdgeInsets.all(24),
+                      alignment: Alignment.center,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.wifi_off_rounded,
+                            color: AppTheme.accentGold,
+                            size: 44,
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            _loadError!,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: colors.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          FilledButton.icon(
+                            onPressed: () {
+                              setState(() => _loadError = null);
+                              _controller.loadRequest(
+                                Uri.parse('${ApiConstants.mentariBaseUrl}/login'),
+                              );
+                            },
+                            icon: const Icon(Icons.refresh_rounded, size: 18),
+                            label: const Text('Muat Ulang'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  if (_sessionCaptured)
+                    Container(
+                      color: colors.surface.withValues(alpha: 0.94),
+                      alignment: Alignment.center,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.check_circle_rounded,
+                            color: AppTheme.successGreen,
+                            size: 54,
+                          ),
+                          const SizedBox(height: 10),
+                          Text(
+                            'Login Mentari Berhasil!',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.bold,
+                              color: colors.textPrimary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );

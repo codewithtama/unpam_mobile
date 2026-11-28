@@ -1,11 +1,19 @@
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:unpam_mobile/core/network/cloudflare_clearance_modal.dart';
+import 'package:unpam_mobile/features/academic/domain/models/campus_info_model.dart';
 import 'package:unpam_mobile/features/mentari/data/mentari_service.dart';
 import 'package:unpam_mobile/features/mentari/domain/models/mentari_course_model.dart';
 import 'package:unpam_mobile/features/mentari/domain/models/mentari_interactive_models.dart';
 import 'package:unpam_mobile/features/mentari/domain/models/mentari_module_model.dart';
+import 'package:unpam_mobile/features/mentari/domain/models/mentari_section_model.dart';
+import 'package:unpam_mobile/features/mentari/presentation/providers/mentari_provider.dart';
 import 'package:unpam_mobile/features/portal/presentation/screens/main_navigation_screen.dart';
+import 'package:unpam_mobile/features/schedule/data/deadline_reminder_service.dart';
+import 'package:unpam_mobile/features/schedule/data/schedule_service.dart';
+import 'package:unpam_mobile/features/schedule/domain/models/schedule_model.dart';
+import 'package:unpam_mobile/features/schedule/presentation/providers/schedule_provider.dart';
 
 void main() {
   group('MentariCourseModel Tests', () {
@@ -146,6 +154,182 @@ void main() {
       expect(post.authorName, equals('BUDI SANTOSO'));
       expect(post.content, equals('Menurut saya enkapsulasi sangat penting.'));
     });
+
+    test('Parses HAR nested forum reply (reply_level 1 & 2) and Sakura file UUIDs', () {
+      final level1Json = {
+        'id': '506958e2-b974-4dcd-8896-56157c7ddfe9',
+        'id_trx_course_sub_section': '4fd29829-06de-43bc-86a4-2920b1d8cb96',
+        'id_parent': 'c4c43f19-294b-49b9-8047-1fff257d6d46',
+        'reply_level': 1,
+        'id_dosen': null,
+        'nim': '241011750027',
+        'post_type': 'REPLY',
+        'judul': 'RE Komputer Forensik',
+        'konten': 'Jawaban mahasiswa level 1.',
+        'files': ['68b3459e-3a3f-437b-a8cb-2fccf52f6db8'],
+        'mahasiswa': {'nama_mahasiswa': 'ANDI PRATAMA'},
+        'createdAt': '2026-09-08T10:00:00.000Z',
+      };
+      final level2LecturerJson = {
+        'id': '23347d05-a478-4005-826a-da50ad52e96d',
+        'id_trx_course_sub_section': '4fd29829-06de-43bc-86a4-2920b1d8cb96',
+        'id_parent': '506958e2-b974-4dcd-8896-56157c7ddfe9',
+        'reply_level': 2,
+        'id_dosen': '02819',
+        'nim': null,
+        'post_type': 'REPLY',
+        'judul': 'RE undefined',
+        'konten': 'oke Good Job',
+        'files': <dynamic>[],
+        'dosen': {
+          'nama_dosen': 'HANANING SUMANINGDIAH LARASATI',
+          'nama_gelar': 'HANANING SUMANINGDIAH LARASATI S.Kom., M.Kom.',
+        },
+        'createdAt': '2026-09-08T12:00:00.000Z',
+      };
+
+      final p1 = MentariForumPostModel.fromJson(level1Json);
+      expect(p1.replyLevel, equals(1));
+      expect(p1.isLecturer, isFalse);
+      expect(
+        p1.attachmentUrls.first,
+        equals('https://sakura.unpam.ac.id/api/file/68b3459e-3a3f-437b-a8cb-2fccf52f6db8'),
+      );
+
+      final p2 = MentariForumPostModel.fromJson(level2LecturerJson);
+      expect(p2.replyLevel, equals(2));
+      expect(p2.isLecturer, isTrue);
+      expect(p2.parentId, equals(p1.id));
+      expect(p2.authorName, contains('HANANING'));
+    });
+
+    test('Parses HAR UTS section (kode_section & null kode_template) and warningAlert lock', () {
+      final utsSection = MentariSectionModel.fromJson({
+        'kode_section': 'UTS',
+        'nama_section': 'UTS',
+        'nama_pertemuan': 'Ujian Tengah Semester',
+        'sort': 10,
+        'sub_section': [
+          {
+            'id': '8d54caae-7430-4493-935f-6aac665122fc',
+            'tipe': 'ASSIGNMENT',
+            'kode_template': null,
+            'judul': 'UTS',
+            'konten': '<p>Kerjakan sebelum 17.00 WIB</p>',
+            'file': 'b44879d3-8d3c-4b4a-bd86-a4b7a8e96ff8',
+            'completion': false,
+          }
+        ],
+      });
+      expect(utsSection.kodeSection, equals('UTS'));
+      expect(utsSection.isExamSection, isTrue);
+      expect(utsSection.isPertemuan, isTrue);
+      expect(utsSection.modules.first.type, equals(MentariModuleType.assign));
+      expect(
+        utsSection.modules.first.fileUrl,
+        equals('https://sakura.unpam.ac.id/api/file/b44879d3-8d3c-4b4a-bd86-a4b7a8e96ff8'),
+      );
+
+      final lockedForum = MentariModuleModel.fromJson({
+        'id': 'abc-123',
+        'tipe': 'FORUM',
+        'kode_template': 'FORUM_DISKUSI',
+        'judul': 'Forum Diskusi',
+        'warningAlert':
+            'Soal forum diskusi belum tersedia, silahkan menghubungi dosen pengampu mata kuliah',
+      });
+      expect(lockedForum.isLockedByWarning, isTrue);
+    });
+
+    test('Parses HAR V2 GET /api/kuesioner/{code}/{kode_section} and resolves kodeSection', () {
+      final unansweredItem = MentariQuestionnaireItemModel.fromJson({
+        'id': 'b86b2674-9b8d-48e3-9792-f814ee06c0d6',
+        'kuesioner':
+            'Dosen melaksanakan perkuliahan secara daring sesuai jadwal yang ditentukan pada kalender akademik.',
+        'jawaban': null,
+      });
+      expect(unansweredItem.id, equals('b86b2674-9b8d-48e3-9792-f814ee06c0d6'));
+      expect(unansweredItem.statement, contains('kalender akademik'));
+      expect(unansweredItem.isAnswered, isFalse);
+      expect(unansweredItem.selectedValue, equals('1'));
+
+      final answeredItem = MentariQuestionnaireItemModel.fromJson({
+        'id': '256ed5fd-a080-46fd-b5a6-a30c8b6675ea',
+        'kuesioner':
+            'Dosen menggunakan Learning Management System (LMS) Unpam dalam perkuliahan daring.',
+        'jawaban': 1,
+      });
+      expect(answeredItem.isAnswered, isTrue);
+      expect(answeredItem.selectedValue, equals('1'));
+
+      expect(
+        MentariService.resolveKodeSection(sectionTitle: 'Pertemuan 18'),
+        equals('PERTEMUAN_18'),
+      );
+      expect(
+        MentariService.resolveKodeSection(
+          kodeSection: 'PERTEMUAN_17',
+          sectionTitle: 'Pertemuan 17',
+        ),
+        equals('PERTEMUAN_17'),
+      );
+      expect(
+        MentariService.resolveKodeSection(sectionTitle: 'UTS'),
+        equals('UTS'),
+      );
+    });
+
+    test('ScheduleProvider.replaceMentariDeadlines clears stale Mentari cache when empty', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final service = ScheduleService(prefs);
+      final provider = ScheduleProvider(service, prefs);
+
+      await provider.onDeadlinesExtracted([
+        CourseDeadline(
+          id: 'mentari_1_1_old',
+          namaTugas: 'Pretest (Pertemuan 1)',
+          namaMataKuliah: 'JARINGAN KOMPUTER',
+          dueDate: DateTime.now().add(const Duration(days: 2)),
+          tipe: DeadlineType.kuis,
+          url: 'https://mentari.unpam.ac.id/u-courses/test',
+        ),
+      ]);
+      expect(provider.deadlines.length, equals(1));
+
+      await provider.replaceMentariDeadlines(const []);
+      expect(provider.deadlines, isEmpty);
+      provider.dispose();
+    });
+
+    test('Parses MY UNPAM /api/informasi and computes 15-min class reminder accurately', () {
+      final info = CampusInfoItem.fromJson({
+        'id_informasi': '7',
+        'judul': 'INFORMASI DAN KETENTUAN UMUM MAHASISWA UNIVERSITAS PAMULANG',
+        'pesan': 'Informasi dan ketentuan umum bagi mahasiswa Universitas Pamulang',
+        'url': 'https://drive.google.com/file/d/10EYxbZzIVbPzMkBW9vAoynvJzpLhBBBV/view',
+      });
+      expect(info.id, equals('7'));
+      expect(info.judul, contains('KETENTUAN UMUM'));
+      expect(info.url, startsWith('https://'));
+
+      final schedule = CourseSchedule.fromJson({
+        'id_mata_kuliah': '22SIF0173',
+        'nama_mata_kuliah': 'JARINGAN KOMPUTER',
+        'nama_hari': 'Sabtu',
+        'jamMulai': '09:20',
+        'jamSelesai': '11:00',
+        'ruang': 'V.402',
+      });
+      final now = DateTime(2026, 11, 24, 8, 30);
+      final reminderAt = DeadlineReminderService.computeClassReminderTime(
+        schedule,
+        now: now,
+        minutesBefore: 15,
+      );
+      expect(reminderAt, equals(DateTime(2026, 11, 24, 9, 5)));
+    });
   });
 
   group('Cloudflare Turnstile Gatekeeper & HTML Scraper Tests', () {
@@ -191,6 +375,230 @@ void main() {
         MainNavigationScreen.isAllowedInAppNavigation('https://challenges.cloudflare.com/turnstile'),
         isTrue,
       );
+    });
+
+    test('Validates forum attachment limits, sizes, and MIME types accurately', () {
+      expect(
+        MentariService.validateForumAttachment(
+          currentCount: 0,
+          fileSizeBytes: 512 * 1024,
+        ),
+        isNull,
+      );
+      expect(
+        MentariService.validateForumAttachment(
+          currentCount: MentariService.maxForumAttachments,
+          fileSizeBytes: 1024,
+        ),
+        isNotNull,
+      );
+      expect(
+        MentariService.validateForumAttachment(
+          currentCount: 0,
+          fileSizeBytes: MentariService.maxForumAttachmentBytes + 1,
+        ),
+        isNotNull,
+      );
+      expect(MentariService.mimeTypeForExtension('tugas.pdf'), 'application/pdf');
+      expect(
+        MentariService.mimeTypeForExtension('laporan.docx'),
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      );
+      expect(MentariService.mimeTypeForExtension('foto.png'), 'image/png');
+      expect(MentariService.formatFileSize(1536), '1.5 KB');
+      expect(MentariService.formatFileSize(2 * 1024 * 1024), '2.00 MB');
+    });
+
+    test('Parses multi-topic forum payload (HAR V2 entry 80) and selects Topik 2 accurately', () {
+      const rawTopics = [
+        {
+          'id': '56896696-7b04-4c72-af2b-8127f3d235f6',
+          'judul': 'Search View dan Option Menu',
+          'konten': '<p>Jelaskan cara kerja Search View</p>',
+          'createdAt': '2026-11-23T16:31:29.524Z',
+        },
+        {
+          'id': '03551569-e894-4952-a4fc-5ddb1681174c',
+          'judul': 'Integrasi dengan Backend',
+          'konten': '<p>Bagaimana integrasi REST API di Android?</p>',
+          'createdAt': '2026-11-23T16:33:47.460Z',
+        },
+      ];
+
+      final defaultResult = MentariService.parseForumTopics(rawTopics);
+      expect(defaultResult.topics.length, 2);
+      expect(defaultResult.topics[0].title, 'Search View dan Option Menu');
+      expect(defaultResult.topics[1].title, 'Integrasi dengan Backend');
+      expect(
+        defaultResult.activeTopicMap?['id'],
+        '56896696-7b04-4c72-af2b-8127f3d235f6',
+      );
+
+      final topic2Result = MentariService.parseForumTopics(
+        rawTopics,
+        selectedTopicId: '03551569-e894-4952-a4fc-5ddb1681174c',
+      );
+      expect(
+        topic2Result.activeTopicMap?['id'],
+        '03551569-e894-4952-a4fc-5ddb1681174c',
+      );
+      expect(topic2Result.activeTopicMap?['judul'], 'Integrasi dengan Backend');
+    });
+
+    test('Implements 2-step uploadfile.har.json contract (/api/file -> /api/forum/reply konten)', () {
+      expect(
+        MentariService.extractUploadedFilePath(const {
+          'url': '/api/file/7f206fae-fbc5-400a-82c1-2554751aacbf',
+        }),
+        '/api/file/7f206fae-fbc5-400a-82c1-2554751aacbf',
+      );
+      expect(
+        MentariService.extractUploadedFilePath(const {
+          'data': {'id': '7f206fae-fbc5-400a-82c1-2554751aacbf'},
+        }),
+        '/api/file/7f206fae-fbc5-400a-82c1-2554751aacbf',
+      );
+
+      final konten = MentariService.buildForumContentWithAttachments(
+        plainText: 'Berikut jawaban saya',
+        uploadedFiles: const [
+          (
+            filePath: '/api/file/7f206fae-fbc5-400a-82c1-2554751aacbf',
+            fileName: 'Picture1.png',
+          ),
+        ],
+      );
+      expect(
+        konten,
+        '<p>Berikut jawaban saya</p><p><a href="/api/file/7f206fae-fbc5-400a-82c1-2554751aacbf">Picture1.png</a></p>',
+      );
+
+      final parsedPost = MentariForumPostModel.fromJson({
+        'id': 'post-1',
+        'nama_user': 'DIMAS ALFA PRATAMA',
+        'konten': konten,
+        'files': const [],
+        'createdAt': '2026-11-24T15:00:00.000Z',
+      });
+      expect(
+        parsedPost.attachmentUrls,
+        contains('https://mentari.unpam.ac.id/api/file/7f206fae-fbc5-400a-82c1-2554751aacbf'),
+      );
+    });
+
+    test('Builds official suntingdanhapus.har.json edit PATCH payload & delete POST path', () {
+      final editPayload = MentariService.buildEditReplyPayload(
+        postId: '3a0e289f-ce4c-4ffe-b691-f9e691ba6be2',
+        content: 'test ini sunting',
+        topicTitle: 'Search View dan Option Menu',
+      );
+      expect(editPayload['id'], '3a0e289f-ce4c-4ffe-b691-f9e691ba6be2');
+      expect(editPayload['konten'], 'test ini sunting');
+      expect(editPayload['judul'], 'RE Search View dan Option Menu');
+
+      expect(
+        MentariService.deleteReplyPath('3a0e289f-ce4c-4ffe-b691-f9e691ba6be2'),
+        '/api/forum/delete-reply/3a0e289f-ce4c-4ffe-b691-f9e691ba6be2',
+      );
+    });
+
+    test('MentariQuizRecapModel parses official /api/quiz/peserta HAR payload accurately', () {
+      final recap = MentariQuizRecapModel.fromJson({
+        'kode_course': '20261-04SIFE001-22SIF0193',
+        'kode_section': 'PERTEMUAN_18',
+        'judul': 'Posttest',
+        'quiz': {
+          'id': 'q-me',
+          'duration': 5,
+          'start_at': '2026-11-24T04:00:00.000Z',
+          'end_at': '2026-11-24T04:00:17.000Z',
+          'end_in_second': 17,
+          'grade': 100,
+        },
+        'data': [
+          {
+            'nim': '241011750027',
+            'nama_mahasiswa': 'AGUN SAIFUL FAJAR',
+            'quiz': null,
+          },
+          {
+            'nim': '241011750005',
+            'nama_mahasiswa': 'ALLYA ROHALI',
+            'quiz': {
+              'end_in_second': 78,
+              'grade': 100,
+              'start_at': '2026-11-24T04:00:00.000Z',
+              'end_at': '2026-11-24T04:01:18.000Z',
+            },
+          },
+          {
+            'nim': '241011750011',
+            'nama_mahasiswa': 'BUDI SANTOSO',
+            'quiz': {
+              'end_in_second': 55,
+              'grade': 80,
+              'start_at': '2026-11-24T04:00:00.000Z',
+              'end_at': '2026-11-24T04:00:55.000Z',
+            },
+          },
+        ],
+      });
+
+      expect(recap.judul, 'Posttest');
+      expect(recap.formattedSectionLabel, 'Pertemuan 18');
+      expect(recap.myCompleted, isTrue);
+      expect(recap.myGrade, 100);
+      expect(recap.completedStudents.length, 2);
+      expect(recap.pendingStudents.length, 1);
+      expect(recap.completionPercent, 67);
+      expect(recap.completedStudents.first.namaMahasiswa, 'ALLYA ROHALI');
+      expect(recap.completedStudents.first.formattedGrade, '100');
+      expect(recap.completedStudents.first.formattedDuration, '1 mnt 18 dtk');
+      expect(recap.completedStudents.last.formattedDuration, '0 mnt 55 dtk');
+      expect(recap.pendingStudents.first.namaMahasiswa, 'AGUN SAIFUL FAJAR');
+    });
+
+    test('CloudflareClearanceModal detects localized challenges and MentariProvider caps background forum sync', () {
+      expect(
+        CloudflareClearanceModal.isCloudflareChallenge(
+          statusCode: 403,
+          headers: const {'CF-Mitigated': 'challenge'},
+        ),
+        isTrue,
+      );
+      expect(
+        CloudflareClearanceModal.isCloudflareChallenge(
+          statusCode: 403,
+          body: '<html><title>Tunggu sebentar...</title></html>',
+        ),
+        isTrue,
+      );
+      expect(
+        CloudflareClearanceModal.isCloudflareChallenge(
+          statusCode: 200,
+          body: '{"data":[]}',
+        ),
+        isFalse,
+      );
+
+      final allSections = List.generate(
+        21,
+        (i) => MentariSectionModel(
+          id: i + 1,
+          name: 'Pertemuan ${i + 1}',
+          summary: '',
+          sectionNumber: i + 1,
+          modules: const [],
+        ),
+      );
+      final selected = MentariProvider.selectSectionsForForumSync(
+        allSections,
+        activeMeetingNumber: 12,
+        maxPerCourse: 2,
+      );
+      expect(selected.length, 2);
+      expect(selected.first.sectionNumber, 12);
+      expect(selected.last.sectionNumber, anyOf(11, 13));
     });
   });
 }

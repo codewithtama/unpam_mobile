@@ -1,13 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import '../../domain/models/student_biodata_model.dart';
-import '../providers/academic_portal_provider.dart';
+import '../../../../core/network/cloudflare_clearance_modal.dart';
+import '../../../../core/widgets/liquid_glass.dart';
+import '../../../../core/widgets/the_pams_loading.dart';
 import '../../../../theme/app_theme.dart';
 import '../../data/portal_ai_text.dart';
-import '../widgets/portal_state_views.dart';
+import '../../domain/models/academic_extra_models.dart';
+import '../../domain/models/student_biodata_model.dart';
+import '../providers/academic_portal_provider.dart';
 import '../widgets/portal_ai_assist.dart';
+import '../widgets/portal_state_views.dart';
 
+import 'package:unpam_mobile/core/widgets/the_pams_toast.dart';
 class StudentProfileScreen extends StatefulWidget {
   const StudentProfileScreen({super.key});
 
@@ -24,18 +29,62 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
       if (!provider.biodata.hasData) {
         provider.fetchBiodata();
       }
+      if (provider.studentPhotoBytes == null &&
+          !provider.isLoadingStudentPhoto) {
+        provider.fetchStudentPhoto();
+      }
+      if (!provider.profileAccountStatus.hasData) {
+        provider.fetchProfileAccountStatus();
+      }
+      if (!provider.academicHistory.hasData) {
+        provider.fetchAcademicHistory();
+      }
+      if (!provider.authorizedPortalApps.hasData) {
+        provider.fetchAuthorizedPortalApps();
+      }
     });
+  }
+
+  Future<void> _refreshProfile(AcademicPortalProvider provider) => Future.wait([
+        provider.fetchBiodata(forceRefresh: true),
+        provider.fetchStudentPhoto(forceRefresh: true),
+        provider.fetchProfileAccountStatus(),
+        provider.fetchAcademicHistory(),
+        provider.fetchAuthorizedPortalApps(),
+      ]);
+
+  Future<void> _reloadStudentPhoto(AcademicPortalProvider portal) async {
+    if (portal.isLoadingStudentPhoto) return;
+    await portal.fetchStudentPhoto(forceRefresh: true);
+    if (!mounted) return;
+    if (portal.studentPhotoBytes != null) {
+      ThePamsToast.success(context, 'Foto profil berhasil diperbarui');
+      return;
+    }
+    if (portal.photoNeedsCloudflareVerify) {
+      final cleared = await CloudflareClearanceModal.show(
+        context,
+        targetUrl: 'https://my.unpam.ac.id/',
+        portalTitle: 'My UNPAM',
+      );
+      if (cleared == true && mounted) {
+        await portal.retryStudentPhotoAfterClearance();
+        if (!mounted) return;
+        if (portal.studentPhotoBytes != null) {
+          ThePamsToast.success(context, 'Foto profil berhasil dimuat');
+        }
+      }
+      return;
+    }
+    ThePamsToast.info(
+      context,
+      'Foto profil belum tersedia. Pastikan akun My UNPAM terhubung.',
+    );
   }
 
   void _copyToClipboard(String text, String label) {
     Clipboard.setData(ClipboardData(text: text));
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('$label berhasil disalin'),
-        duration: const Duration(seconds: 2),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+    ThePamsToast.success(context, '$label berhasil disalin');
   }
 
   @override
@@ -45,9 +94,10 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
 
     return PortalPageScaffold(
       title: 'Profil Mahasiswa',
+      subtitle: 'Identitas akademik, biodata, & KTM',
       isLoading: resource.isLoading,
-      onRefresh: () => provider.fetchBiodata(forceRefresh: true),
-      body: _buildBody(provider, resource),
+      onRefresh: () => _refreshProfile(provider),
+      body: _buildBody(context, provider, resource),
       aiContext: PortalAiContext(
         pageTitle: 'Profil Mahasiswa',
         label: 'Biodata',
@@ -56,7 +106,12 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
     );
   }
 
-  Widget _buildBody(AcademicPortalProvider provider, PortalResource<StudentBiodata> resource) {
+  Widget _buildBody(
+    BuildContext context,
+    AcademicPortalProvider provider,
+    PortalResource<StudentBiodata> resource,
+  ) {
+    final colors = context.appColors;
     final biodata = resource.data;
     Future<void> retry() => provider.fetchBiodata(forceRefresh: true);
 
@@ -72,37 +127,63 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
       );
     }
 
-
     return ListView(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
       children: [
         if (resource.error != null)
           PortalSyncBanner(message: resource.error!, onRetry: retry),
-        _buildHeroProfileCard(biodata),
+        _buildHeroProfileCard(context, biodata),
         const SizedBox(height: 14),
-        _buildQuickMetricsRow(biodata),
-        const SizedBox(height: 16),
-        _buildSectionHeader('Informasi Akademik', Icons.school_rounded),
+        _buildQuickMetricsRow(biodata, colors),
+        if (provider.profileAccountStatus.data?.hasAny == true) ...[
+          const SizedBox(height: 14),
+          _buildAccountStatusCard(
+            provider.profileAccountStatus.data!,
+            provider.authorizedPortalApps.data ?? const [],
+            colors,
+          ),
+        ],
+        if (provider.academicHistory.data?.hasAny == true) ...[
+          const SizedBox(height: 18),
+          _buildSectionHeader(
+            'Riwayat Akademik per Semester',
+            Icons.auto_graph_rounded,
+            colors,
+          ),
+          const SizedBox(height: 8),
+          _buildAcademicHistoryCard(provider.academicHistory.data!, colors),
+        ],
+        const SizedBox(height: 18),
+        _buildSectionHeader('Informasi Akademik', Icons.school_rounded, colors),
         const SizedBox(height: 8),
-        _buildAcademicCard(biodata),
-        const SizedBox(height: 16),
-        _buildSectionHeader('Data Pribadi', Icons.person_rounded),
+        _buildAcademicCard(biodata, colors),
+        const SizedBox(height: 18),
+        _buildSectionHeader('Data Pribadi', Icons.person_rounded, colors),
         const SizedBox(height: 8),
-        _buildPersonalCard(biodata),
-        const SizedBox(height: 16),
-        _buildSectionHeader('Data Orang Tua / Wali', Icons.family_restroom_rounded),
+        _buildPersonalCard(biodata, colors),
+        const SizedBox(height: 18),
+        _buildSectionHeader(
+          'Data Orang Tua / Wali',
+          Icons.family_restroom_rounded,
+          colors,
+        ),
         const SizedBox(height: 8),
-        _buildParentsCard(biodata),
-        const SizedBox(height: 16),
-        _buildSectionHeader('Pendidikan Asal', Icons.account_balance_rounded),
+        _buildParentsCard(biodata, colors),
+        const SizedBox(height: 18),
+        _buildSectionHeader(
+          'Pendidikan Asal',
+          Icons.account_balance_rounded,
+          colors,
+        ),
         const SizedBox(height: 8),
-        _buildHighSchoolCard(biodata),
-        const SizedBox(height: 24),
+        _buildHighSchoolCard(biodata, colors),
       ],
     );
   }
 
-  Widget _buildHeroProfileCard(StudentBiodata biodata) {
+  Widget _buildHeroProfileCard(BuildContext context, StudentBiodata biodata) {
+    final isDark = context.isDarkMode;
     final initials = biodata.namaMahasiswa.isNotEmpty
         ? biodata.namaMahasiswa
             .split(' ')
@@ -113,17 +194,19 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
 
     return Container(
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [AppTheme.primaryDark, AppTheme.primaryBlue],
+        gradient: LinearGradient(
+          colors: isDark
+              ? const [Color(0xFF1A2D6B), Color(0xFF2845C7)]
+              : const [Color(0xFF355CEB), Color(0xFF2845C7)],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(18),
         boxShadow: [
           BoxShadow(
-            color: AppTheme.primaryBlue.withOpacity(0.28),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
+            color: AppTheme.primaryBlue.withValues(alpha: isDark ? 0.28 : 0.24),
+            blurRadius: 16,
+            offset: const Offset(0, 6),
           ),
         ],
       ),
@@ -132,21 +215,42 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
         children: [
           Row(
             children: [
-              CircleAvatar(
-                radius: 34,
-                backgroundColor: Colors.white,
-                child: CircleAvatar(
-                  radius: 31,
-                  backgroundColor: AppTheme.primaryLight.withOpacity(0.2),
-                  child: Text(
-                    initials,
-                    style: const TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
-                      color: AppTheme.primaryBlue,
+              Builder(
+                builder: (ctx) {
+                  final portal = ctx.watch<AcademicPortalProvider>();
+                  final photoBytes = portal.studentPhotoBytes;
+                  final isLoadingPhoto = portal.isLoadingStudentPhoto;
+                  return InkWell(
+                    borderRadius: BorderRadius.circular(36),
+                    onTap: isLoadingPhoto
+                        ? null
+                        : () => _reloadStudentPhoto(portal),
+                    child: CircleAvatar(
+                      radius: 34,
+                      backgroundColor: Colors.white,
+                      child: CircleAvatar(
+                        radius: 31,
+                        backgroundColor:
+                            AppTheme.primaryLight.withValues(alpha: 0.2),
+                        backgroundImage: photoBytes != null
+                            ? MemoryImage(photoBytes)
+                            : null,
+                        child: photoBytes != null
+                            ? null
+                            : isLoadingPhoto
+                                ? const ThePamsMiniLoader(size: 26)
+                                : Text(
+                                    initials,
+                                    style: const TextStyle(
+                                      fontSize: 22,
+                                      fontWeight: FontWeight.w800,
+                                      color: AppTheme.primaryBlue,
+                                    ),
+                                  ),
+                      ),
                     ),
-                  ),
-                ),
+                  );
+                },
               ),
               const SizedBox(width: 16),
               Expanded(
@@ -157,9 +261,9 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
                       biodata.namaMahasiswa,
                       style: const TextStyle(
                         color: Colors.white,
-                        fontSize: 17,
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: 0.3,
+                        fontSize: 16.5,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.2,
                       ),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
@@ -174,23 +278,26 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
                           Text(
                             'NIM: ${biodata.nim}',
                             style: TextStyle(
-                              color: Colors.white.withOpacity(0.9),
+                              color: Colors.white.withValues(alpha: 0.92),
                               fontSize: 13,
                               fontFamily: 'monospace',
                               fontWeight: FontWeight.w600,
                             ),
                           ),
                           const SizedBox(width: 4),
-                          Icon(Icons.copy_rounded,
-                              size: 13, color: Colors.white.withOpacity(0.8)),
+                          Icon(
+                            Icons.copy_rounded,
+                            size: 13,
+                            color: Colors.white.withValues(alpha: 0.8),
+                          ),
                         ],
                       ),
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 5),
                     Text(
                       biodata.programStudi?.namaProdi ?? 'Program Studi',
                       style: TextStyle(
-                        color: Colors.white.withOpacity(0.85),
+                        color: Colors.white.withValues(alpha: 0.85),
                         fontSize: 12.5,
                       ),
                       maxLines: 1,
@@ -203,10 +310,10 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
           ),
           const SizedBox(height: 16),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.12),
-              borderRadius: BorderRadius.circular(10),
+              color: Colors.black.withValues(alpha: 0.16),
+              borderRadius: BorderRadius.circular(12),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceAround,
@@ -219,7 +326,7 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
                 Container(
                   height: 24,
                   width: 1,
-                  color: Colors.white.withOpacity(0.2),
+                  color: Colors.white.withValues(alpha: 0.2),
                 ),
                 _buildHeroTag(
                   'Shift',
@@ -229,7 +336,7 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
                 Container(
                   height: 24,
                   width: 1,
-                  color: Colors.white.withOpacity(0.2),
+                  color: Colors.white.withValues(alpha: 0.2),
                 ),
                 _buildHeroTag(
                   'Status',
@@ -245,11 +352,20 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
     );
   }
 
-  Widget _buildHeroTag(String label, String value, IconData icon, {bool isStatus = false}) {
+  Widget _buildHeroTag(
+    String label,
+    String value,
+    IconData icon, {
+    bool isStatus = false,
+  }) {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 14, color: isStatus ? Colors.greenAccent : Colors.white70),
+        Icon(
+          icon,
+          size: 14,
+          color: isStatus ? Colors.greenAccent : Colors.white70,
+        ),
         const SizedBox(width: 6),
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -257,13 +373,16 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
           children: [
             Text(
               label,
-              style: TextStyle(fontSize: 10, color: Colors.white.withOpacity(0.7)),
+              style: TextStyle(
+                fontSize: 10,
+                color: Colors.white.withValues(alpha: 0.72),
+              ),
             ),
             Text(
               value,
               style: TextStyle(
                 fontSize: 12,
-                fontWeight: FontWeight.bold,
+                fontWeight: FontWeight.w700,
                 color: isStatus ? Colors.greenAccent : Colors.white,
               ),
             ),
@@ -273,7 +392,7 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
     );
   }
 
-  Widget _buildQuickMetricsRow(StudentBiodata biodata) {
+  Widget _buildQuickMetricsRow(StudentBiodata biodata, AppColorTokens colors) {
     return Row(
       children: [
         Expanded(
@@ -282,6 +401,7 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
             biodata.ipkSemesterBerjalan ?? '0.00',
             Icons.stars_rounded,
             AppTheme.accentGold,
+            colors,
           ),
         ),
         const SizedBox(width: 10),
@@ -290,7 +410,8 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
             'Total SKS',
             '${biodata.sksSemesterBerjalan ?? '0'} SKS',
             Icons.school_rounded,
-            AppTheme.primaryBlue,
+            colors.accent,
+            colors,
           ),
         ),
         const SizedBox(width: 10),
@@ -299,38 +420,41 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
             'Semester',
             'Ke-${biodata.semester ?? '1'}',
             Icons.calendar_month_rounded,
-            AppTheme.accentGold,
+            AppTheme.successGreen,
+            colors,
           ),
         ),
       ],
     );
   }
 
-  Widget _buildMetricTile(String label, String value, IconData icon, Color color) {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 10),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppTheme.cardBorder),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.02),
-            blurRadius: 6,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
+  Widget _buildMetricTile(
+    String label,
+    String value,
+    IconData icon,
+    Color iconColor,
+    AppColorTokens colors,
+  ) {
+    return LiquidGlassSurface(
+      borderRadius: 16,
+      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 10),
       child: Column(
         children: [
-          Icon(icon, size: 22, color: color),
-          const SizedBox(height: 6),
+          Container(
+            padding: const EdgeInsets.all(7),
+            decoration: BoxDecoration(
+              color: iconColor.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(icon, size: 19, color: iconColor),
+          ),
+          const SizedBox(height: 8),
           Text(
             value,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 14,
-              fontWeight: FontWeight.bold,
-              color: AppTheme.textDark,
+              fontWeight: FontWeight.w800,
+              color: colors.textPrimary,
             ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
@@ -338,7 +462,7 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
           const SizedBox(height: 2),
           Text(
             label,
-            style: const TextStyle(fontSize: 10.5, color: AppTheme.textMuted),
+            style: TextStyle(fontSize: 10.5, color: colors.textMuted),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
@@ -347,84 +471,445 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
     );
   }
 
-  Widget _buildSectionHeader(String title, IconData icon) {
+  Widget _buildAccountStatusCard(
+    ProfileAccountStatusBundle bundle,
+    List<AuthorizedPortalApp> portalApps,
+    AppColorTokens colors,
+  ) {
+    final sp = bundle.studyProgress;
+    final pmb = bundle.pmbDocument;
+    final tg = bundle.telegramStatus;
+
+    return LiquidGlassSurface(
+      borderRadius: 16,
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (sp != null) ...[
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(7),
+                  decoration: BoxDecoration(
+                    color: colors.accentMuted,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(
+                    Icons.timeline_rounded,
+                    size: 18,
+                    color: colors.accent,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Progres Masa Studi',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w800,
+                          color: colors.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Semester ${sp.currentSemester} dari ${sp.maxSemester} • Sisa ${sp.remainingSemesters} semester',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: colors.textMuted,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: colors.accentMuted,
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                  child: Text(
+                    sp.degreeLevel,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                      color: colors.accent,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(99),
+              child: LinearProgressIndicator(
+                value: sp.progressRatio,
+                minHeight: 7,
+                backgroundColor: colors.surfaceAlt,
+                valueColor: AlwaysStoppedAnimation<Color>(colors.accent),
+              ),
+            ),
+          ],
+          if (sp != null && (pmb != null || tg != null))
+            Divider(height: 22, color: colors.border),
+          if (pmb != null || tg != null)
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (pmb != null)
+                  _buildStatusPill(
+                    icon: pmb.isComplete
+                        ? Icons.verified_rounded
+                        : Icons.info_outline_rounded,
+                    label: 'Berkas PMB: ${pmb.message}',
+                    accentColor: pmb.isComplete
+                        ? AppTheme.successGreen
+                        : AppTheme.accentGold,
+                    colors: colors,
+                  ),
+                if (tg != null)
+                  _buildStatusPill(
+                    icon: tg.isConnected
+                        ? Icons.send_rounded
+                        : Icons.link_off_rounded,
+                    label: 'Telegram: ${tg.message}',
+                    accentColor: tg.isConnected
+                        ? AppTheme.successGreen
+                        : colors.textMuted,
+                    colors: colors,
+                  ),
+              ],
+            ),
+          if (portalApps.isNotEmpty) ...[
+            Divider(height: 22, color: colors.border),
+            Text(
+              'Akses Portal Terotorisasi',
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                color: colors.textMuted,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: portalApps.map((app) {
+                return Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: colors.accentMuted,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    app.name,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: colors.accent,
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAcademicHistoryCard(
+    AcademicHistoryBundle history,
+    AppColorTokens colors,
+  ) {
+    return LiquidGlassSurface(
+      borderRadius: 16,
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var i = 0; i < history.semesters.length; i++) ...[
+            if (i > 0) Divider(height: 16, color: colors.border),
+            Row(
+              children: [
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: colors.accentMuted,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    'S${history.semesters[i].semesterNumber}',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                      color: colors.accent,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        history.semesters[i].semesterName,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: colors.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${history.semesters[i].statusName} • SKS Lulus: ${history.semesters[i].sksPassed ?? "-"}',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: colors.textMuted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      'IPK ${history.semesters[i].ipk ?? "-"}',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w800,
+                        color: colors.accent,
+                      ),
+                    ),
+                    if (history.semesters[i].ips != null)
+                      Text(
+                        'IPS ${history.semesters[i].ips}',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: colors.textMuted,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ],
+          Divider(height: 20, color: colors.border),
+          Row(
+            children: [
+              Icon(
+                Icons.event_available_rounded,
+                size: 15,
+                color: colors.textMuted,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                history.leaveRequestCount == 0
+                    ? 'Riwayat ajuan cuti: Belum pernah mengajukan cuti'
+                    : 'Riwayat ajuan cuti: ${history.leaveRequestCount} pengajuan',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: colors.textMuted,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStatusPill({
+    required IconData icon,
+    required String label,
+    required Color accentColor,
+    required AppColorTokens colors,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: accentColor.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: accentColor.withValues(alpha: 0.25)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: accentColor),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                color: colors.textPrimary,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSectionHeader(
+    String title,
+    IconData icon,
+    AppColorTokens colors,
+  ) {
     return Row(
       children: [
-        Icon(icon, size: 18, color: AppTheme.primaryBlue),
+        Icon(icon, size: 18, color: colors.accent),
         const SizedBox(width: 8),
         Text(
           title,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 14.5,
-            fontWeight: FontWeight.bold,
-            color: AppTheme.textDark,
+            fontWeight: FontWeight.w800,
+            color: colors.textPrimary,
           ),
         ),
       ],
     );
   }
 
-  Widget _buildAcademicCard(StudentBiodata biodata) {
+  Widget _buildAcademicCard(StudentBiodata biodata, AppColorTokens colors) {
     final prodi = biodata.programStudi;
     return _buildCardContainer([
-      _buildInfoRow('Program Studi', prodi?.namaProdi ?? '-'),
-      _buildInfoRow('Fakultas', prodi?.fakultas?.namaFakultas ?? '-'),
-      _buildInfoRow('Jenjang', prodi?.jenjangPendidikan?.namaJenjangPendidikan ?? '-'),
-      _buildInfoRow('Gelar Kelulusan', prodi?.jenjangPendidikan?.gelarJenjangPendidikan ?? '-'),
-      _buildInfoRow('Ketua Program Studi', prodi?.pejabat?.namaPejabat ?? '-'),
-      _buildInfoRow('Dekan Fakultas', prodi?.fakultas?.pejabat?.namaPejabat ?? '-'),
-      _buildInfoRow('Tanggal Diterima', biodata.formattedAcceptedDate),
-      _buildInfoRow('Kelas', biodata.idKelas ?? '-'),
-      _buildInfoRow('Shift Perkuliahan', biodata.shift?.namaShift ?? '-'),
-      _buildInfoRow('Email Resmi Prodi', prodi?.emailProdi ?? '-', isEmail: true),
+      _buildInfoRow('Program Studi', prodi?.namaProdi ?? '-', colors),
+      _buildInfoRow('Fakultas', prodi?.fakultas?.namaFakultas ?? '-', colors),
+      _buildInfoRow(
+        'Jenjang',
+        prodi?.jenjangPendidikan?.namaJenjangPendidikan ?? '-',
+        colors,
+      ),
+      _buildInfoRow(
+        'Gelar Kelulusan',
+        prodi?.jenjangPendidikan?.gelarJenjangPendidikan ?? '-',
+        colors,
+      ),
+      _buildInfoRow(
+        'Ketua Program Studi',
+        prodi?.pejabat?.namaPejabat ?? '-',
+        colors,
+      ),
+      _buildInfoRow(
+        'Dekan Fakultas',
+        prodi?.fakultas?.pejabat?.namaPejabat ?? '-',
+        colors,
+      ),
+      _buildInfoRow('Tanggal Diterima', biodata.formattedAcceptedDate, colors),
+      _buildInfoRow('Kelas', biodata.idKelas ?? '-', colors),
+      _buildInfoRow('Shift Perkuliahan', biodata.shift?.namaShift ?? '-', colors),
+      _buildInfoRow(
+        'Email Resmi Prodi',
+        prodi?.emailProdi ?? '-',
+        colors,
+        isEmail: true,
+      ),
     ]);
   }
 
-  Widget _buildPersonalCard(StudentBiodata biodata) {
+  Widget _buildPersonalCard(StudentBiodata biodata, AppColorTokens colors) {
     return _buildCardContainer([
-      _buildInfoRow('Nama Lengkap', biodata.namaMahasiswa),
-      _buildInfoRow('Tempat, Tanggal Lahir', biodata.formattedBirthPlaceAndDate),
-      _buildInfoRow('NIK (KTP)', biodata.noIdentitas ?? '-', isCopyable: true),
-      _buildInfoRow('Email Pribadi', biodata.alamatEmail ?? '-', isCopyable: true, isEmail: true),
-      _buildInfoRow('No. WhatsApp / HP', biodata.noHpMahasiswa ?? '-', isCopyable: true),
-      _buildInfoRow('Pekerjaan Saat Ini', biodata.pekerjaan?.isNotEmpty == true ? biodata.pekerjaan! : '-'),
-      _buildInfoRow('Alamat Domisili', biodata.alamatMahasiswa ?? '-'),
+      _buildInfoRow('Nama Lengkap', biodata.namaMahasiswa, colors),
+      _buildInfoRow(
+        'Tempat, Tanggal Lahir',
+        biodata.formattedBirthPlaceAndDate,
+        colors,
+      ),
+      _buildInfoRow(
+        'NIK (KTP)',
+        biodata.noIdentitas ?? '-',
+        colors,
+        isCopyable: true,
+      ),
+      _buildInfoRow(
+        'Email Pribadi',
+        biodata.alamatEmail ?? '-',
+        colors,
+        isCopyable: true,
+        isEmail: true,
+      ),
+      _buildInfoRow(
+        'No. WhatsApp / HP',
+        biodata.noHpMahasiswa ?? '-',
+        colors,
+        isCopyable: true,
+      ),
+      _buildInfoRow(
+        'Pekerjaan Saat Ini',
+        biodata.pekerjaan?.isNotEmpty == true ? biodata.pekerjaan! : '-',
+        colors,
+      ),
+      _buildInfoRow(
+        'Alamat Domisili',
+        biodata.alamatMahasiswa ?? '-',
+        colors,
+      ),
     ]);
   }
 
-  Widget _buildParentsCard(StudentBiodata biodata) {
+  Widget _buildParentsCard(StudentBiodata biodata, AppColorTokens colors) {
     return _buildCardContainer([
-      _buildInfoRow('Nama Ayah / Wali', biodata.namaOrangTua ?? '-'),
-      _buildInfoRow('Nama Ibu Kandung', biodata.namaIbuKandung ?? '-'),
-      _buildInfoRow('Pekerjaan Orang Tua', biodata.pekerjaanOrangTua ?? '-'),
-      _buildInfoRow('No. HP Orang Tua', biodata.noHpOrangTua ?? '-', isCopyable: true),
-      _buildInfoRow('Alamat Orang Tua', biodata.alamatOrangTua ?? '-'),
+      _buildInfoRow('Nama Ayah / Wali', biodata.namaOrangTua ?? '-', colors),
+      _buildInfoRow('Nama Ibu Kandung', biodata.namaIbuKandung ?? '-', colors),
+      _buildInfoRow(
+        'Pekerjaan Orang Tua',
+        biodata.pekerjaanOrangTua ?? '-',
+        colors,
+      ),
+      _buildInfoRow(
+        'No. HP Orang Tua',
+        biodata.noHpOrangTua ?? '-',
+        colors,
+        isCopyable: true,
+      ),
+      _buildInfoRow('Alamat Orang Tua', biodata.alamatOrangTua ?? '-', colors),
     ]);
   }
 
-  Widget _buildHighSchoolCard(StudentBiodata biodata) {
+  Widget _buildHighSchoolCard(StudentBiodata biodata, AppColorTokens colors) {
     return _buildCardContainer([
-      _buildInfoRow('Asal Sekolah', biodata.asalSekolah ?? '-'),
-      _buildInfoRow('Alamat Sekolah Asal', biodata.alamatSekolahAsal ?? '-'),
-      _buildInfoRow('Nomor STTB / Ijazah', biodata.nomorSttb ?? '-', isCopyable: true),
-      _buildInfoRow('Tanggal Kelulusan / STTB', biodata.tanggalSttb ?? '-'),
+      _buildInfoRow('Asal Sekolah', biodata.asalSekolah ?? '-', colors),
+      _buildInfoRow(
+        'Alamat Sekolah Asal',
+        biodata.alamatSekolahAsal ?? '-',
+        colors,
+      ),
+      _buildInfoRow(
+        'Nomor STTB / Ijazah',
+        biodata.nomorSttb ?? '-',
+        colors,
+        isCopyable: true,
+      ),
+      _buildInfoRow(
+        'Tanggal Kelulusan / STTB',
+        biodata.tanggalSttb ?? '-',
+        colors,
+      ),
     ]);
   }
 
   Widget _buildCardContainer(List<Widget> children) {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppTheme.cardBorder),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.02),
-            blurRadius: 6,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
+    return LiquidGlassSurface(
+      borderRadius: 16,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       child: Column(children: children),
     );
@@ -432,7 +917,8 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
 
   Widget _buildInfoRow(
     String label,
-    String value, {
+    String value,
+    AppColorTokens colors, {
     bool isCopyable = false,
     bool isEmail = false,
   }) {
@@ -445,15 +931,15 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
             width: 120,
             child: Text(
               label,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12.5,
-                color: AppTheme.textMuted,
+                color: colors.textMuted,
                 fontWeight: FontWeight.w500,
               ),
             ),
           ),
           const SizedBox(width: 8),
-          const Text(':', style: TextStyle(color: AppTheme.textMuted, fontSize: 12.5)),
+          Text(':', style: TextStyle(color: colors.textMuted, fontSize: 12.5)),
           const SizedBox(width: 8),
           Expanded(
             child: Row(
@@ -464,7 +950,7 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
-                      color: isEmail ? AppTheme.primaryBlue : AppTheme.textDark,
+                      color: isEmail ? colors.accent : colors.textPrimary,
                     ),
                   ),
                 ),
@@ -473,12 +959,12 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
                   InkWell(
                     onTap: () => _copyToClipboard(value, label),
                     borderRadius: BorderRadius.circular(4),
-                    child: const Padding(
-                      padding: EdgeInsets.all(2),
+                    child: Padding(
+                      padding: const EdgeInsets.all(2),
                       child: Icon(
                         Icons.copy_rounded,
                         size: 14,
-                        color: AppTheme.primaryBlue,
+                        color: colors.accent,
                       ),
                     ),
                   ),

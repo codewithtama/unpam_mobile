@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../../domain/models/lecture_schedule_model.dart';
-import '../providers/academic_portal_provider.dart';
+import '../../../../core/widgets/liquid_glass.dart';
 import '../../../../theme/app_theme.dart';
 import '../../data/portal_ai_text.dart';
-import '../widgets/portal_state_views.dart';
+import '../../domain/models/lecture_schedule_model.dart';
+import '../providers/academic_portal_provider.dart';
 import '../widgets/portal_ai_assist.dart';
+import '../widgets/portal_state_views.dart';
 
 class LectureScheduleScreen extends StatefulWidget {
   const LectureScheduleScreen({super.key});
@@ -36,9 +37,29 @@ class _LectureScheduleScreenState extends State<LectureScheduleScreen> {
 
     return PortalPageScaffold(
       title: 'Jadwal Kuliah',
+      subtitle: 'Jadwal perkuliahan resmi semester berjalan',
       isLoading: resource.isLoading,
       onRefresh: () => provider.fetchSchedule(forceRefresh: true),
-      body: _buildBody(provider, resource),
+      extraActions: [
+        IconButton(
+          tooltip: 'Unduh PDF Jadwal Kuliah',
+          onPressed: () {
+            final activeSem = (provider.semesters.data ?? const [])
+                .where((s) => s.isActive)
+                .map((s) => s.idSemesterRegistrasi)
+                .firstOrNull;
+            downloadAndOpenPortalPdf(
+              context,
+              download: () => provider.downloadSchedulePdf(
+                semesterId: activeSem,
+              ),
+              label: 'Jadwal Kuliah',
+            );
+          },
+          icon: const Icon(Icons.picture_as_pdf_rounded),
+        ),
+      ],
+      body: _buildBody(context, provider, resource),
       aiContext: PortalAiContext(
         pageTitle: 'Jadwal Kuliah',
         label: 'Jadwal',
@@ -47,7 +68,12 @@ class _LectureScheduleScreenState extends State<LectureScheduleScreen> {
     );
   }
 
-  Widget _buildBody(AcademicPortalProvider provider, PortalResource<LectureScheduleResponse> resource) {
+  Widget _buildBody(
+    BuildContext context,
+    AcademicPortalProvider provider,
+    PortalResource<LectureScheduleResponse> resource,
+  ) {
+    final colors = context.appColors;
     final data = resource.data;
     Future<void> retry() => provider.fetchSchedule(forceRefresh: true);
 
@@ -63,7 +89,6 @@ class _LectureScheduleScreenState extends State<LectureScheduleScreen> {
       );
     }
 
-
     List<LectureScheduleItem> list = data.jadwal;
     if (_selectedPeriod != 'all') {
       list = list.where((item) => item.idPeriode == _selectedPeriod).toList();
@@ -72,70 +97,76 @@ class _LectureScheduleScreenState extends State<LectureScheduleScreen> {
       list = list.where((item) => item.dayName == _selectedDay).toList();
     }
 
-    final daysList = ['Semua', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+    const daysList = ['Semua', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 
     return ListView(
-      padding: const EdgeInsets.all(16),
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
       children: [
         if (resource.error != null)
           PortalSyncBanner(message: resource.error!, onRetry: retry),
-        _buildSemesterHeader(data),
+        _buildSemesterHeader(context, data),
         const SizedBox(height: 14),
-        _buildPeriodSegment(),
+        _buildPeriodSegment(colors),
         const SizedBox(height: 12),
-        _buildDayFilterChips(daysList),
+        _buildDayFilterChips(daysList, colors),
         const SizedBox(height: 16),
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text(
               'Daftar Jadwal (${list.length} Mata Kuliah)',
-              style: const TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.bold,
-                color: AppTheme.textDark,
+              style: TextStyle(
+                fontSize: 14.5,
+                fontWeight: FontWeight.w800,
+                color: colors.textPrimary,
               ),
             ),
           ],
         ),
         const SizedBox(height: 10),
         if (list.isEmpty)
-          _buildEmptySchedule()
+          _buildEmptySchedule(colors)
         else
-          ...list.map((item) => _buildScheduleCard(item)),
-        const SizedBox(height: 24),
+          ...list.map((item) => _buildScheduleCard(item, colors)),
       ],
     );
   }
 
-  Widget _buildSemesterHeader(LectureScheduleResponse data) {
+  Widget _buildSemesterHeader(
+    BuildContext context,
+    LectureScheduleResponse data,
+  ) {
+    final isDark = context.isDarkMode;
     final semName = data.semester?.namaSemesterRegistrasi ?? 'Semester Berjalan';
     final mhs = data.mahasiswa;
 
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [AppTheme.primaryDark, AppTheme.primaryBlue],
+        gradient: LinearGradient(
+          colors: isDark
+              ? const [Color(0xFF1A2D6B), Color(0xFF2845C7)]
+              : const [Color(0xFF355CEB), Color(0xFF2845C7)],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(18),
         boxShadow: [
           BoxShadow(
-            color: AppTheme.primaryBlue.withOpacity(0.24),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
+            color: AppTheme.primaryBlue.withValues(alpha: isDark ? 0.28 : 0.22),
+            blurRadius: 16,
+            offset: const Offset(0, 6),
           ),
         ],
       ),
       child: Row(
         children: [
           Container(
-            padding: const EdgeInsets.all(10),
+            padding: const EdgeInsets.all(11),
             decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.15),
-              borderRadius: BorderRadius.circular(10),
+              color: Colors.white.withValues(alpha: 0.16),
+              borderRadius: BorderRadius.circular(12),
             ),
             child: const Icon(
               Icons.calendar_month_rounded,
@@ -152,15 +183,15 @@ class _LectureScheduleScreenState extends State<LectureScheduleScreen> {
                   semName,
                   style: const TextStyle(
                     color: Colors.white,
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
-                const SizedBox(height: 2),
+                const SizedBox(height: 3),
                 Text(
                   'Kelas: ${mhs?.idKelas ?? '-'} • Shift: ${mhs?.shift?.namaShift ?? 'Reguler'}',
                   style: TextStyle(
-                    color: Colors.white.withOpacity(0.85),
+                    color: Colors.white.withValues(alpha: 0.86),
                     fontSize: 12,
                   ),
                 ),
@@ -172,42 +203,43 @@ class _LectureScheduleScreenState extends State<LectureScheduleScreen> {
     );
   }
 
-  Widget _buildPeriodSegment() {
-    return Container(
+  Widget _buildPeriodSegment(AppColorTokens colors) {
+    return LiquidGlassSurface(
+      borderRadius: 14,
       padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppTheme.cardBorder),
-      ),
       child: Row(
         children: [
-          _buildPeriodButton('all', 'Semua Periode'),
-          _buildPeriodButton('1', 'Periode 1'),
-          _buildPeriodButton('2', 'Periode 2'),
+          _buildPeriodButton('all', 'Semua Periode', colors),
+          _buildPeriodButton('1', 'Periode 1', colors),
+          _buildPeriodButton('2', 'Periode 2', colors),
         ],
       ),
     );
   }
 
-  Widget _buildPeriodButton(String periodKey, String label) {
+  Widget _buildPeriodButton(
+    String periodKey,
+    String label,
+    AppColorTokens colors,
+  ) {
     final isSelected = _selectedPeriod == periodKey;
     return Expanded(
       child: GestureDetector(
         onTap: () => setState(() => _selectedPeriod = periodKey),
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 8),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          padding: const EdgeInsets.symmetric(vertical: 9),
           decoration: BoxDecoration(
-            color: isSelected ? AppTheme.primaryBlue : Colors.transparent,
-            borderRadius: BorderRadius.circular(8),
+            color: isSelected ? colors.accent : Colors.transparent,
+            borderRadius: BorderRadius.circular(10),
           ),
           child: Center(
             child: Text(
               label,
               style: TextStyle(
                 fontSize: 12,
-                fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                color: isSelected ? Colors.white : AppTheme.textMuted,
+                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
+                color: isSelected ? Colors.white : colors.textMuted,
               ),
             ),
           ),
@@ -216,7 +248,7 @@ class _LectureScheduleScreenState extends State<LectureScheduleScreen> {
     );
   }
 
-  Widget _buildDayFilterChips(List<String> days) {
+  Widget _buildDayFilterChips(List<String> days, AppColorTokens colors) {
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Row(
@@ -230,11 +262,15 @@ class _LectureScheduleScreenState extends State<LectureScheduleScreen> {
               onSelected: (selected) {
                 if (selected) setState(() => _selectedDay = day);
               },
-              selectedColor: AppTheme.primaryBlue,
+              selectedColor: colors.accent,
+              backgroundColor: colors.surface,
+              side: BorderSide(
+                color: isSelected ? colors.accent : colors.border,
+              ),
               labelStyle: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
-                color: isSelected ? Colors.white : AppTheme.textDark,
+                color: isSelected ? Colors.white : colors.textPrimary,
               ),
             ),
           );
@@ -243,60 +279,59 @@ class _LectureScheduleScreenState extends State<LectureScheduleScreen> {
     );
   }
 
-  Widget _buildScheduleCard(LectureScheduleItem item) {
+  Widget _buildScheduleCard(LectureScheduleItem item, AppColorTokens colors) {
     final isOnline = item.isOnline;
-    final modeColor = isOnline ? AppTheme.primaryLight : AppTheme.successGreen;
+    final modeColor = isOnline ? colors.accent : AppTheme.successGreen;
     final modeLabel = isOnline ? 'Online (Daring)' : 'Tatap Muka (Luring)';
-    final modeIcon = isOnline ? Icons.laptop_chromebook_rounded : Icons.person_pin_circle_rounded;
+    final modeIcon =
+        isOnline ? Icons.laptop_chromebook_rounded : Icons.person_pin_circle_rounded;
 
-    return Container(
+    return LiquidGlassSurface(
+      borderRadius: 18,
       margin: const EdgeInsets.only(bottom: 12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppTheme.cardBorder),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.02),
-            blurRadius: 6,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            decoration: const BoxDecoration(
-              color: AppTheme.bgGrey,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(14)),
-              border: Border(bottom: BorderSide(color: AppTheme.cardBorder)),
+            decoration: BoxDecoration(
+              color: colors.surfaceAlt,
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(17)),
+              border: Border(bottom: BorderSide(color: colors.border)),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Row(
-                  children: [
-                    const Icon(Icons.event_note_rounded,
-                        size: 16, color: AppTheme.primaryBlue),
-                    const SizedBox(width: 6),
-                    Text(
-                      '${item.dayName}, ${item.timeRange}',
-                      style: const TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.bold,
-                        color: AppTheme.textDark,
+                Expanded(
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.event_note_rounded,
+                        size: 16,
+                        color: colors.accent,
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          '${item.dayName}, ${item.timeRange}',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: colors.textPrimary,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
+                const SizedBox(width: 8),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
-                    color: modeColor.withOpacity(0.12),
-                    borderRadius: BorderRadius.circular(6),
-                    border: Border.all(color: modeColor.withOpacity(0.25)),
+                    color: modeColor.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(8),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -307,7 +342,7 @@ class _LectureScheduleScreenState extends State<LectureScheduleScreen> {
                         modeLabel,
                         style: TextStyle(
                           fontSize: 10.5,
-                          fontWeight: FontWeight.bold,
+                          fontWeight: FontWeight.w700,
                           color: modeColor,
                         ),
                       ),
@@ -324,79 +359,68 @@ class _LectureScheduleScreenState extends State<LectureScheduleScreen> {
               children: [
                 Text(
                   item.namaMataKuliah,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 14.5,
-                    fontWeight: FontWeight.bold,
-                    color: AppTheme.textDark,
+                    fontWeight: FontWeight.w800,
+                    color: colors.textPrimary,
                   ),
                 ),
-                const SizedBox(height: 4),
-                Row(
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text(
                       item.idMataKuliah,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11.5,
                         fontFamily: 'monospace',
-                        color: AppTheme.textMuted,
+                        color: colors.textMuted,
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Container(
-                      width: 3,
-                      height: 3,
-                      decoration: const BoxDecoration(
-                        color: AppTheme.textMuted,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
                     Text(
-                      'Kelas: ${item.idKelas}',
-                      style: const TextStyle(fontSize: 11.5, color: AppTheme.textMuted),
+                      'Kelas ${item.idKelas}',
+                      style: TextStyle(fontSize: 11.5, color: colors.textMuted),
                     ),
-                    const SizedBox(width: 8),
                     Container(
-                      width: 3,
-                      height: 3,
-                      decoration: const BoxDecoration(
-                        color: AppTheme.textMuted,
-                        shape: BoxShape.circle,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2,
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                       decoration: BoxDecoration(
-                        color: AppTheme.primaryLight.withOpacity(0.1),
-                        borderRadius: BorderRadius.circular(4),
+                        color: colors.accentMuted,
+                        borderRadius: BorderRadius.circular(6),
                       ),
                       child: Text(
                         'Periode ${item.idPeriode}',
-                        style: const TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                          color: AppTheme.primaryBlue,
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          color: colors.accent,
                         ),
                       ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 12),
-                const Divider(height: 1),
+                Divider(height: 1, color: colors.border),
                 const SizedBox(height: 10),
                 Row(
                   children: [
-                    const Icon(Icons.person_outline_rounded,
-                        size: 15, color: AppTheme.textMuted),
+                    Icon(
+                      Icons.person_outline_rounded,
+                      size: 15,
+                      color: colors.textMuted,
+                    ),
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
                         item.lecturerDisplayName,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w600,
-                          color: AppTheme.textDark,
+                          color: colors.textPrimary,
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -407,15 +431,20 @@ class _LectureScheduleScreenState extends State<LectureScheduleScreen> {
                 const SizedBox(height: 6),
                 Row(
                   children: [
-                    const Icon(Icons.location_on_outlined,
-                        size: 15, color: AppTheme.textMuted),
+                    Icon(
+                      Icons.location_on_outlined,
+                      size: 15,
+                      color: colors.textMuted,
+                    ),
                     const SizedBox(width: 6),
-                    Text(
-                      item.locationRoom,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: AppTheme.textMuted,
-                        fontWeight: FontWeight.w500,
+                    Expanded(
+                      child: Text(
+                        item.locationRoom,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: colors.textMuted,
+                          fontWeight: FontWeight.w500,
+                        ),
                       ),
                     ),
                   ],
@@ -428,29 +457,41 @@ class _LectureScheduleScreenState extends State<LectureScheduleScreen> {
     );
   }
 
-  Widget _buildEmptySchedule() {
-    return const Center(
-      child: Padding(
-        padding: EdgeInsets.symmetric(vertical: 40),
-        child: Column(
-          children: [
-            Icon(Icons.event_available_rounded, size: 48, color: AppTheme.textMuted),
-            SizedBox(height: 12),
-            Text(
-              'Tidak ada perkuliahan untuk filter ini',
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                color: AppTheme.textDark,
-              ),
+  Widget _buildEmptySchedule(AppColorTokens colors) {
+    return LiquidGlassSurface(
+      borderRadius: 18,
+      padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 20),
+      child: Column(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: colors.accentMuted,
+              shape: BoxShape.circle,
             ),
-            SizedBox(height: 4),
-            Text(
-              'Pilih hari atau periode lain untuk melihat jadwal',
-              style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
+            child: Icon(
+              Icons.event_available_rounded,
+              size: 36,
+              color: colors.accent,
             ),
-          ],
-        ),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            'Tidak ada perkuliahan untuk filter ini',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 14.5,
+              fontWeight: FontWeight.w700,
+              color: colors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Pilih hari atau periode lain untuk melihat jadwal',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 12, color: colors.textMuted),
+          ),
+        ],
       ),
     );
   }

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:unpam_mobile/core/widgets/the_pams_loading.dart';
 import 'package:unpam_mobile/features/updater/data/update_checker_service.dart';
 import 'package:unpam_mobile/features/updater/domain/models/app_update_info.dart';
 import 'package:unpam_mobile/theme/app_theme.dart';
@@ -146,12 +147,17 @@ class _UpdateDialogState extends State<UpdateDialog> {
         child: Row(
           children: [
             Container(
-              padding: const EdgeInsets.all(8),
+              padding: const EdgeInsets.all(4),
               decoration: BoxDecoration(
-                color: AppTheme.primaryBlue,
+                color: AppTheme.primaryBlue.withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: const Icon(Icons.system_update_rounded, color: AppTheme.accentGold, size: 22),
+              child: const ThePamsLottie(
+                assetPath: ThePamsLottieAssets.updateApp,
+                size: 52,
+                repeat: true,
+                fallbackIcon: Icons.system_update_rounded,
+              ),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -293,7 +299,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
                     const SizedBox(
                       width: 12,
                       height: 12,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: AppTheme.accentGold),
+                      child: ThePamsMiniLoader(size: 12, assetPath: ThePamsLottieAssets.runRex),
                     ),
                     const SizedBox(width: 8),
                     Expanded(

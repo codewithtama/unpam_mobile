@@ -7,6 +7,9 @@ import 'package:unpam_mobile/features/updater/domain/models/github_release.dart'
 import 'package:unpam_mobile/theme/app_theme.dart';
 import 'update_dialog.dart';
 
+import 'package:unpam_mobile/core/widgets/the_pams_toast.dart';
+import 'package:unpam_mobile/core/widgets/the_pams_loading.dart';
+import 'package:unpam_mobile/core/utils/app_logger.dart';
 class ReleaseHistoryDialog extends StatefulWidget {
   final UpdateCheckerService updateService;
 
@@ -53,7 +56,9 @@ class _ReleaseHistoryDialogState extends State<ReleaseHistoryDialog> {
     try {
       final packageInfo = await PackageInfo.fromPlatform();
       _currentVersion = packageInfo.version;
-    } catch (_) {}
+    } catch (err) {
+      AppLogger.warn('ReleaseHistoryDialog', err);
+    }
 
     try {
       final list = await widget.updateService.fetchReleaseHistory();
@@ -84,9 +89,7 @@ class _ReleaseHistoryDialogState extends State<ReleaseHistoryDialog> {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Tidak dapat membuka tautan browser.')),
-        );
+        ThePamsToast.info(context, 'Tidak dapat membuka tautan browser.');
       }
     }
   }
@@ -284,10 +287,7 @@ class _ReleaseHistoryDialogState extends State<ReleaseHistoryDialog> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            CircularProgressIndicator(
-              strokeWidth: 2.5,
-              color: AppTheme.primaryBlue,
-            ),
+            ThePamsMiniLoader(size: 36, assetPath: ThePamsLottieAssets.aiThinking),
             SizedBox(height: 16),
             Text(
               'Menghubungkan ke GitHub API...',

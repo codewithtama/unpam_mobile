@@ -7,33 +7,6 @@ import '../../../../core/services/storage_service.dart';
 class FinanceService {
   static const String defaultSemesterId = '20261';
 
-  static final List<SemesterItem> _fallbackSemesters = [
-    SemesterItem(
-      idSemesterRegistrasi: '20261',
-      namaSemesterRegistrasi: 'GANJIL 2026/2027',
-      flags: '1',
-      flagsKeuangan: '1',
-    ),
-    SemesterItem(
-      idSemesterRegistrasi: '20252',
-      namaSemesterRegistrasi: 'GENAP 2025/2026',
-      flags: '0',
-      flagsKeuangan: '1',
-    ),
-    SemesterItem(
-      idSemesterRegistrasi: '20251',
-      namaSemesterRegistrasi: 'GANJIL 2025/2026',
-      flags: '0',
-      flagsKeuangan: '1',
-    ),
-    SemesterItem(
-      idSemesterRegistrasi: '20242',
-      namaSemesterRegistrasi: 'GENAP 2024/2025',
-      flags: '0',
-      flagsKeuangan: '1',
-    ),
-  ];
-
   final MyUnpamSession _session;
   final StorageService _storage;
 
@@ -59,8 +32,7 @@ class FinanceService {
       return json.map((e) => SemesterItem.fromJson(e as Map<String, dynamic>)).toList();
     } catch (e) {
       debugPrint('[FinanceService] fetchSemesters: $e');
-      final cached = getCachedSemesters();
-      return cached.isNotEmpty ? cached : _fallbackSemesters;
+      return getCachedSemesters();
     }
   }
 

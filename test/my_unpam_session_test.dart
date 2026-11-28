@@ -1,10 +1,13 @@
-﻿import 'dart:convert';
+import 'dart:convert';
 import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:unpam_mobile/core/constants/api_constants.dart';
 import 'package:unpam_mobile/core/services/my_unpam_session.dart';
 import 'package:unpam_mobile/core/services/storage_service.dart';
+import 'package:unpam_mobile/core/utils/portal_token_utils.dart';
+import 'package:unpam_mobile/features/academic/presentation/widgets/sso_auth_modal.dart';
 
 class _FakeAdapter implements HttpClientAdapter {
   final List<(int, String)> responses;
@@ -184,5 +187,135 @@ void main() {
     expect(storage.getMyUnpamToken(), isNull);
     expect(storage.getSatuUnpamToken(), isNull);
     expect(session.needsLogin, isTrue);
+  });
+
+  test('falls back to direct Dio when webFetcher returns 404 Cannot GET on wrong host', () async {
+    await storage.saveMyUnpamToken('valid-token-abcdefghijklmnop');
+    final adapter = _FakeAdapter([
+      (200, jsonEncode([{'id_kelas': '04SIFE001', 'id_mata_kuliah': '22SIF0173'}])),
+    ]);
+    final session = buildSession(adapter);
+    session.fetcher = (path, query, token) async => Response(
+          requestOptions: RequestOptions(path: path),
+          statusCode: 404,
+          data: {'message': 'Cannot GET /api/presensi/mahasiswa/jadwal-kuliah'},
+        );
+
+    final data = await session.get('/api/presensi/mahasiswa/jadwal-kuliah');
+
+    expect(data, isA<List<dynamic>>());
+    expect((data as List<dynamic>).length, 1);
+    expect(adapter.authHeaders.single, 'Bearer valid-token-abcdefghijklmnop');
+  });
+
+  test('sanitizes raw Cannot GET 404 server messages', () async {
+    await storage.saveMyUnpamToken('valid-token-abcdefghijklmnop');
+    final adapter = _FakeAdapter([
+      (404, jsonEncode({'message': 'Cannot GET /api/presensi/mahasiswa/jadwal-kuliah'})),
+    ]);
+    final session = buildSession(adapter);
+
+    await expectLater(
+      session.get('/api/presensi/mahasiswa/jadwal-kuliah'),
+      throwsA(
+        isA<PortalRequestException>().having(
+          (e) => e.message.toLowerCase().contains('cannot get'),
+          'hides raw Cannot GET',
+          isFalse,
+        ),
+      ),
+    );
+  });
+
+  group('Domain Token Isolation & Self-Healing SSO Tests', () {
+    String buildJwt(Map<String, dynamic> header, Map<String, dynamic> payload) {
+      String seg(Map<String, dynamic> map) =>
+          base64Url.encode(utf8.encode(jsonEncode(map))).replaceAll('=', '');
+      return '${seg(header)}.${seg(payload)}.signature_bytes_xyz123';
+    }
+
+    test('captureToken strictly isolates RS256 MyUNPAM, HS256 SatuUNPAM, and HS256 Mentari tokens', () async {
+      final session = buildSession(_FakeAdapter([]));
+      final futureExp = (DateTime.now().millisecondsSinceEpoch ~/ 1000) + 7200;
+
+      final myUnpamJwt = buildJwt(
+        {'typ': 'JWT', 'alg': 'RS256'},
+        {'id_user': '241011750041', 'kategori_pengguna': 'mhs', 'nama_user': 'DIMAS', 'exp': futureExp},
+      );
+      final satuJwt = buildJwt(
+        {'alg': 'HS256', 'typ': 'JWT'},
+        {'username': '241011750041', 'roles': ['MAHASISWA'], 'session_version': 2, 'exp': futureExp},
+      );
+      final mentariJwt = buildJwt(
+        {'alg': 'HS256', 'typ': 'JWT'},
+        {'id': '04a20ca1-uuid', 'username': '241011750041', 'role': 'MAHASISWA', 'prodi': ['57201'], 'exp': futureExp},
+      );
+
+      await session.captureToken(jsonEncode({'host': 'my.unpam.ac.id', 'token': myUnpamJwt}));
+      // Menyimpan token Satu UNPAM setelah My UNPAM tidak boleh menimpa token RS256 My UNPAM!
+      await session.captureToken(jsonEncode({'host': 'satu.unpam.ac.id', 'token': satuJwt}));
+      // Menyimpan token Mentari tidak boleh menimpa My UNPAM maupun Satu UNPAM!
+      await session.captureToken(jsonEncode({'host': 'mentari.unpam.ac.id', 'token': mentariJwt}));
+
+      expect(storage.getMyUnpamToken(), equals(myUnpamJwt));
+      expect(storage.getSatuUnpamToken(), equals(satuJwt));
+      expect(storage.getMentariToken(), equals(mentariJwt));
+
+      // Mencoba memasukkan token RS256 My UNPAM ke host mentari harus ditolak otomatis
+      final rejected = await session.captureToken(
+        jsonEncode({'host': 'mentari.unpam.ac.id', 'token': myUnpamJwt}),
+      );
+      expect(rejected, isNull);
+      expect(storage.getMentariToken(), equals(mentariJwt));
+    });
+
+    test('StorageService self-heals cross-contaminated tokens on startup', () async {
+      final futureExp = (DateTime.now().millisecondsSinceEpoch ~/ 1000) + 7200;
+      final myUnpamRs256 = buildJwt(
+        {'typ': 'JWT', 'alg': 'RS256'},
+        {'id_user': '241011750041', 'kategori_pengguna': 'mhs', 'exp': futureExp},
+      );
+      final mentariHs256 = buildJwt(
+        {'alg': 'HS256', 'typ': 'JWT'},
+        {'id': '04a20ca1-uuid', 'username': '241011750041', 'role': 'MAHASISWA', 'prodi': ['57201'], 'exp': futureExp},
+      );
+
+      // Simulasikan state tercemar dari versi lama di SharedPreferences
+      await storage.rawPreferences.setString(ApiConstants.myUnpamTokenKey, mentariHs256);
+      await storage.rawPreferences.setString(ApiConstants.mentariTokenKey, myUnpamRs256);
+
+      final healedStorage = await StorageService.getInstance();
+      expect(healedStorage.getMyUnpamToken(), isNull);
+      expect(healedStorage.getMentariToken(), isNull);
+    });
+
+    test('MyUnpamSession loginRequired preserves 90-day Mentari token', () async {
+      final futureExp = (DateTime.now().millisecondsSinceEpoch ~/ 1000) + 86400 * 60;
+      final mentariJwt = buildJwt(
+        {'alg': 'HS256', 'typ': 'JWT'},
+        {'id': 'uuid-1', 'username': '241011750041', 'role': 'MAHASISWA', 'prodi': ['57201'], 'exp': futureExp},
+      );
+      await storage.saveMentariToken(mentariJwt);
+      await storage.saveMyUnpamToken('expired-token-abcdefghijklmnop');
+      await storage.saveSatuUnpamToken('satu-token-abcdefghijklmnopqr');
+
+      final adapter = _FakeAdapter([(401, '{}')]);
+      final session = buildSession(adapter)
+        ..refresher = () async => RefreshOutcome.loginRequired;
+
+      await expectLater(session.get('/api/krs'), throwsA(isA<SessionExpiredException>()));
+      expect(storage.getMyUnpamToken(), isNull);
+      expect(storage.getSatuUnpamToken(), isNull);
+      expect(storage.getMentariToken(), equals(mentariJwt));
+    });
+
+    test('SsoAuthModal.isPostOtpSatuDashboard excludes login, otp, and domain-confirm', () {
+      expect(SsoAuthModal.isPostOtpSatuDashboard('https://satu.unpam.ac.id/login'), isFalse);
+      expect(SsoAuthModal.isPostOtpSatuDashboard('https://satu.unpam.ac.id/otp-verification'), isFalse);
+      expect(SsoAuthModal.isPostOtpSatuDashboard('https://satu.unpam.ac.id/domain-confirm?app=myunpam'), isFalse);
+      expect(SsoAuthModal.isPostOtpSatuDashboard('https://satu.unpam.ac.id/'), isTrue);
+      expect(SsoAuthModal.isPostOtpSatuDashboard('https://satu.unpam.ac.id/dashboard'), isTrue);
+      expect(PortalTokenUtils.isPlaceholderOrInvalid('<NEED_OTP_TOKEN>'), isTrue);
+    });
   });
 }

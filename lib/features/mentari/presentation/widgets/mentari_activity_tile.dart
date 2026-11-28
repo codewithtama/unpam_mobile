@@ -1,163 +1,432 @@
 import 'package:flutter/material.dart';
-import '../../../../theme/app_theme.dart';
 import '../../../../core/services/file_download_service.dart';
+import '../../../../core/widgets/liquid_glass.dart';
+import '../../../../theme/app_theme.dart';
 import '../../domain/models/mentari_module_model.dart';
 
+/// Kartu aktivitas di dalam accordion pertemuan Mentari dengan tombol aksi kontekstual
+/// (identik gaya referensi MAU: `Detail` + `Kerjakan` untuk kuis, `Buka Diskusi`, `Buka Link`,
+/// `Sudah Diisi`, atau `Konten belum tersedia` / `Belum dibuka`).
 class MentariActivityTile extends StatelessWidget {
   final MentariModuleModel module;
   final void Function(MentariModuleModel module)? onTap;
+  final void Function(MentariModuleModel module)? onOpenQuizRecap;
   final void Function(String url)? onOpenInAppBrowser;
 
   const MentariActivityTile({
     super.key,
     required this.module,
     this.onTap,
+    this.onOpenQuizRecap,
     this.onOpenInAppBrowser,
   });
 
+  void _triggerPrimaryAction() {
+    if (onTap != null) {
+      onTap!(module);
+    } else if (module.type == MentariModuleType.resource &&
+        module.fileUrl != null) {
+      FileDownloadService().downloadAndOpenFile(
+        url: module.fileUrl!,
+        customFileName: module.fileName ?? '${module.name}.pdf',
+      );
+    } else if (onOpenInAppBrowser != null && module.url.isNotEmpty) {
+      onOpenInAppBrowser!(module.url);
+    }
+  }
+
+  Widget _buildContextualActions(BuildContext context) {
+    final colors = context.appColors;
+    final hasWarning =
+        module.warningAlert != null && module.warningAlert!.trim().isNotEmpty;
+
+    switch (module.type) {
+      case MentariModuleType.quiz:
+        if (module.rawId.isEmpty) {
+          return _UnavailableText(color: colors.textMuted);
+        }
+        if (hasWarning && !module.isCompleted) {
+          return const _LockedStatusBadge(label: 'Belum dibuka');
+        }
+        return Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          alignment: WrapAlignment.end,
+          children: [
+            if (onOpenQuizRecap != null)
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: colors.accent,
+                  side:
+                      BorderSide(color: colors.accent.withValues(alpha: 0.45)),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 11,
+                    vertical: 6,
+                  ),
+                  minimumSize: const Size(0, 34),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                onPressed: () => onOpenQuizRecap!(module),
+                icon: const Icon(Icons.bar_chart_rounded, size: 15),
+                label: const Text(
+                  'Detail',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                ),
+              ),
+            ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor:
+                    module.isCompleted ? colors.accentMuted : colors.accent,
+                foregroundColor:
+                    module.isCompleted ? colors.accent : Colors.white,
+                elevation: 0,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
+                minimumSize: const Size(0, 34),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              onPressed: _triggerPrimaryAction,
+              icon: Icon(
+                module.isCompleted
+                    ? Icons.visibility_outlined
+                    : Icons.play_arrow_rounded,
+                size: 16,
+              ),
+              label: Text(
+                module.isCompleted ? 'Lihat Hasil' : 'Kerjakan',
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        );
+
+      case MentariModuleType.forum:
+        if (module.rawId.isEmpty) {
+          return _UnavailableText(color: colors.textMuted);
+        }
+        if (hasWarning && !module.isCompleted) {
+          return const _LockedStatusBadge(label: 'Belum dibuka');
+        }
+        return ElevatedButton.icon(
+          style: ElevatedButton.styleFrom(
+            backgroundColor: colors.accent,
+            foregroundColor: Colors.white,
+            elevation: 0,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            minimumSize: const Size(0, 34),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
+          ),
+          onPressed: _triggerPrimaryAction,
+          icon: const Icon(Icons.forum_outlined, size: 15),
+          label: const Text(
+            'Buka Diskusi',
+            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+          ),
+        );
+
+      case MentariModuleType.questionnaire:
+        if (module.isCompleted) {
+          return InkWell(
+            borderRadius: BorderRadius.circular(99),
+            onTap: _triggerPrimaryAction,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                color: AppTheme.successGreen.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(99),
+              ),
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.check_circle_rounded,
+                    size: 14,
+                    color: AppTheme.successGreen,
+                  ),
+                  SizedBox(width: 5),
+                  Text(
+                    'Sudah Diisi',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppTheme.successGreen,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
+        if (module.rawId.isEmpty) {
+          return _UnavailableText(color: colors.textMuted);
+        }
+        return ElevatedButton.icon(
+          style: ElevatedButton.styleFrom(
+            backgroundColor: colors.accent,
+            foregroundColor: Colors.white,
+            elevation: 0,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            minimumSize: const Size(0, 34),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
+          ),
+          onPressed: _triggerPrimaryAction,
+          icon: const Icon(Icons.fact_check_outlined, size: 15),
+          label: const Text(
+            'Isi Kuesioner',
+            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+          ),
+        );
+
+      case MentariModuleType.resource:
+        final target = module.fileUrl ?? module.url;
+        if (target.isEmpty) {
+          return _UnavailableText(color: colors.textMuted);
+        }
+        return OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(
+            foregroundColor: colors.accent,
+            side: BorderSide(color: colors.accent.withValues(alpha: 0.45)),
+            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+            minimumSize: const Size(0, 34),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
+          ),
+          onPressed: _triggerPrimaryAction,
+          icon: const Icon(Icons.download_rounded, size: 15),
+          label: const Text(
+            'Unduh Berkas',
+            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+          ),
+        );
+
+      case MentariModuleType.url:
+      case MentariModuleType.page:
+      case MentariModuleType.other:
+        if (module.url.isEmpty) {
+          return _UnavailableText(color: colors.textMuted);
+        }
+        return OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(
+            foregroundColor: colors.accent,
+            side: BorderSide(color: colors.accent.withValues(alpha: 0.45)),
+            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+            minimumSize: const Size(0, 34),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
+          ),
+          onPressed: _triggerPrimaryAction,
+          icon: const Icon(Icons.open_in_new_rounded, size: 14),
+          label: const Text(
+            'Buka Link',
+            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+          ),
+        );
+
+      case MentariModuleType.assign:
+      case MentariModuleType.attendance:
+        if (module.rawId.isEmpty) {
+          return _UnavailableText(color: colors.textMuted);
+        }
+        if (hasWarning && !module.isCompleted) {
+          return const _LockedStatusBadge(label: 'Belum dibuka');
+        }
+        return ElevatedButton.icon(
+          style: ElevatedButton.styleFrom(
+            backgroundColor: colors.accent,
+            foregroundColor: Colors.white,
+            elevation: 0,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            minimumSize: const Size(0, 34),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
+          ),
+          onPressed: _triggerPrimaryAction,
+          icon: const Icon(Icons.assignment_outlined, size: 15),
+          label: const Text(
+            'Buka Tugas',
+            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+          ),
+        );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+
     return Container(
-      margin: const EdgeInsets.only(bottom: 8),
+      margin: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppTheme.cardBorder),
+        color: colors.surfaceAlt
+            .withValues(alpha: context.isDarkMode ? 0.55 : 0.65),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: colors.border),
       ),
       child: Material(
         color: Colors.transparent,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(14),
         child: InkWell(
-          borderRadius: BorderRadius.circular(12),
-          onTap: () {
-            if (onTap != null) {
-              onTap!(module);
-            } else if (module.type == MentariModuleType.resource && module.fileUrl != null) {
-              FileDownloadService().downloadAndOpenFile(
-                url: module.fileUrl!,
-                customFileName: module.fileName ?? '${module.name}.pdf',
-              );
-            } else if (onOpenInAppBrowser != null && module.url.isNotEmpty) {
-              onOpenInAppBrowser!(module.url);
-            }
-          },
+          borderRadius: BorderRadius.circular(14),
+          onTap: _triggerPrimaryAction,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  width: 38,
-                  height: 38,
-                  decoration: BoxDecoration(
-                    color: module.color.withOpacity(0.12),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Icon(module.icon, color: module.color, size: 20),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    GlassAppIconBadge(
+                      icon: module.icon,
+                      color: module.color,
+                      size: 38,
+                      iconSize: 19,
+                    ),
+                    const SizedBox(width: 11),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
-                            decoration: BoxDecoration(
-                              color: module.color.withOpacity(0.12),
-                              borderRadius: BorderRadius.circular(4),
-                            ),
-                            child: Text(
-                              module.typeLabel,
-                              style: TextStyle(
-                                fontSize: 9.5,
-                                fontWeight: FontWeight.bold,
-                                color: module.color,
-                              ),
-                            ),
-                          ),
-                          if (module.formattedFileSize.isNotEmpty) ...[
-                            const SizedBox(width: 6),
-                            Text(
-                              module.formattedFileSize,
-                              style: const TextStyle(fontSize: 10, color: AppTheme.textMuted),
-                            ),
-                          ],
-                          if (module.isCompleted) ...[
-                            const Spacer(),
-                            const Icon(
-                              Icons.check_circle_rounded,
-                              size: 16,
-                              color: AppTheme.successGreen,
-                            ),
-                          ] else if (module.warningAlert != null && module.warningAlert!.isNotEmpty) ...[
-                            const Spacer(),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-                              decoration: BoxDecoration(
-                                color: AppTheme.accentGold.withOpacity(0.12),
-                                borderRadius: BorderRadius.circular(4),
-                              ),
-                              child: const Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(Icons.lock_outline_rounded, size: 10.5, color: AppTheme.accentGold),
-                                  SizedBox(width: 3),
-                                  Text(
-                                    'Prasyarat',
-                                    style: TextStyle(
-                                      fontSize: 9,
-                                      fontWeight: FontWeight.bold,
-                                      color: AppTheme.accentGold,
-                                    ),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  module.name,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: colors.textPrimary,
+                                    height: 1.25,
                                   ),
-                                ],
+                                ),
                               ),
-                            ),
-                          ],
+                              if (module.isCompleted) ...[
+                                const SizedBox(width: 6),
+                                const Icon(
+                                  Icons.check_circle_rounded,
+                                  size: 17,
+                                  color: AppTheme.successGreen,
+                                ),
+                              ],
+                            ],
+                          ),
+                          const SizedBox(height: 3),
+                          Row(
+                            children: [
+                              Text(
+                                module.typeLabel.toUpperCase(),
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: colors.textMuted,
+                                  letterSpacing: 0.2,
+                                ),
+                              ),
+                              if (module.formattedFileSize.isNotEmpty) ...[
+                                const SizedBox(width: 6),
+                                Text(
+                                  '• ${module.formattedFileSize}',
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    color: colors.textMuted,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
                         ],
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        module.name,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: AppTheme.textDark,
-                          height: 1.25,
-                        ),
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 8),
-                if (module.type == MentariModuleType.resource)
-                  IconButton(
-                    icon: const Icon(Icons.download_rounded, color: AppTheme.primaryBlue, size: 20),
-                    tooltip: 'Unduh Berkas',
-                    onPressed: () {
-                      final url = module.fileUrl ?? module.url;
-                      if (url.isNotEmpty) {
-                        FileDownloadService().downloadAndOpenFile(
-                          url: url,
-                          customFileName: module.fileName ?? '${module.name}.pdf',
-                        );
-                      }
-                    },
-                  )
-                else
-                  const Icon(
-                    Icons.chevron_right_rounded,
-                    color: AppTheme.textMuted,
-                    size: 18,
-                  ),
+                const SizedBox(height: 10),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: _buildContextualActions(context),
+                ),
               ],
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _UnavailableText extends StatelessWidget {
+  final Color color;
+
+  const _UnavailableText({required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      'Konten belum tersedia',
+      style: TextStyle(
+        fontSize: 11.5,
+        fontStyle: FontStyle.italic,
+        color: color,
+      ),
+    );
+  }
+}
+
+class _LockedStatusBadge extends StatelessWidget {
+  final String label;
+
+  const _LockedStatusBadge({required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: AppTheme.accentGold.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(99),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(
+            Icons.schedule_rounded,
+            size: 13,
+            color: AppTheme.accentGold,
+          ),
+          const SizedBox(width: 5),
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+              color: AppTheme.accentGold,
+            ),
+          ),
+        ],
       ),
     );
   }

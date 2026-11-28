@@ -1,12 +1,16 @@
+import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import '../../../../core/network/cloudflare_clearance_modal.dart';
 import '../../../../core/services/storage_service.dart';
+import '../../../academic/domain/models/student_biodata_model.dart';
+import '../../../schedule/domain/models/schedule_model.dart';
 import '../../data/mentari_service.dart';
 import '../../domain/models/mentari_course_model.dart';
 import '../../domain/models/mentari_interactive_models.dart';
 import '../../domain/models/mentari_module_model.dart';
 import '../../domain/models/mentari_section_model.dart';
 
+import 'package:unpam_mobile/core/utils/app_logger.dart';
 class MentariProvider extends ChangeNotifier {
   final MentariService _service;
   final StorageService _storage;
@@ -15,18 +19,30 @@ class MentariProvider extends ChangeNotifier {
   final Map<int, List<MentariSectionModel>> _courseSections = {};
   final Map<int, List<MentariParticipantModel>> _courseParticipants = {};
   final Set<int> _completedModuleIds = {};
+  /// Set ID sub_section `FORUM_DISKUSI` yang sudah diverifikasi memiliki topik dari dosen (`forumWithTopics` di `token.js`)
+  final Set<String> _activeForumIds = {};
+  /// Set ID sub_section `FORUM_DISKUSI` yang masih kosong/belum dibuka dosen (`emptyForumIds` di `taskSnapshot.js`)
+  final Set<String> _emptyForumIds = {};
+  List<MentariForumReplyNotificationModel> _forumReplyNotifications = [];
+  List<ThePamsNoticeModel> _notices = [];
+  final Set<String> _readNoticeIds = {};
   bool _isLoadingCourses = false;
   bool _isLoadingSections = false;
+  bool _isPrefetchingDetails = false;
+  bool _isSyncingTopicsAndNotifs = false;
   bool _needsCloudflareVerify = false;
   String? _error;
+  VoidCallback? onCoursesOrSectionsSynced;
 
   MentariProvider(this._service, this._storage) {
     _hydrateFromCache();
   }
 
   MentariService get service => _service;
-  List<MentariCourseModel> get courses => _courses;
-  bool get hasCourses => _courses.isNotEmpty;
+  /// Saring kursus non-perkuliahan seperti PKKMB persis `taskSnapshot.js`
+  List<MentariCourseModel> get courses =>
+      _courses.where((c) => !c.isPkkmbCourse).toList();
+  bool get hasCourses => courses.isNotEmpty;
   bool get isLoading => _isLoadingCourses || _isLoadingSections;
   bool get isLoadingCourses => _isLoadingCourses;
   bool get isLoadingSections => _isLoadingSections;
@@ -34,21 +50,918 @@ class MentariProvider extends ChangeNotifier {
   String? get error => _error;
   bool get hasActiveSession => _service.hasActiveSession || _courses.isNotEmpty;
 
+  List<MentariForumReplyNotificationModel> get forumReplyNotifications =>
+      _forumReplyNotifications;
+  List<ThePamsNoticeModel> get notices => _notices;
+  int get unreadNoticeCount =>
+      _notices.where((n) => !_readNoticeIds.contains(n.id)).length;
+
+  bool isNoticeRead(String id) => _readNoticeIds.contains(id);
+
+  void markNoticeRead(String id) {
+    if (_readNoticeIds.add(id)) {
+      _storage.saveCachedJson(
+        'mentari_read_notices',
+        jsonEncode(_readNoticeIds.toList()),
+      );
+      notifyListeners();
+    }
+  }
+
+  void markAllNoticesRead() {
+    for (final n in _notices) {
+      _readNoticeIds.add(n.id);
+    }
+    _storage.saveCachedJson(
+      'mentari_read_notices',
+      jsonEncode(_readNoticeIds.toList()),
+    );
+    notifyListeners();
+  }
+
   List<MentariSectionModel> getSectionsForCourse(int courseId) =>
       _courseSections[courseId] ?? const [];
 
-  List<MentariParticipantModel> getParticipantsForCourse(int courseId) =>
-      _courseParticipants[courseId] ?? const [];
+  List<MentariParticipantModel> getParticipantsForCourse(int courseId) {
+    final list = List<MentariParticipantModel>.from(
+      _courseParticipants[courseId] ?? const [],
+    );
+    list.sort(
+      (a, b) => a.namaMahasiswa
+          .toLowerCase()
+          .compareTo(b.namaMahasiswa.toLowerCase()),
+    );
+    return list;
+  }
+
+  /// Gabungkan seluruh teman sekelas unik berdasarkan NIM di semua mata kuliah,
+  /// diurutkan sesuai abjad A-Z (persis fungsi `mhs()` di `token.js`).
+  List<MentariParticipantModel> get allUniqueClassmates {
+    final seenNims = <String>{};
+    final all = <MentariParticipantModel>[];
+    for (final c in courses) {
+      final list = _courseParticipants[c.id] ?? const [];
+      for (final p in list) {
+        final cleanNim = p.nim.trim();
+        if (cleanNim.isNotEmpty && seenNims.add(cleanNim)) {
+          all.add(p);
+        }
+      }
+    }
+    all.sort(
+      (a, b) => a.namaMahasiswa
+          .toLowerCase()
+          .compareTo(b.namaMahasiswa.toLowerCase()),
+    );
+    return all;
+  }
+
+  /// Format nama mahasiswa menjadi Title Case rapi seperti `formatStudentName` di `taskSnapshot.js`
+  static String formatStudentName(String raw) {
+    final clean = raw.trim().replaceAll(RegExp(r'\s+'), ' ');
+    if (clean.isEmpty) return 'Mahasiswa UNPAM';
+    return clean
+        .split(' ')
+        .map((w) => w.isEmpty
+            ? ''
+            : '${w[0].toUpperCase()}${w.substring(1).toLowerCase()}')
+        .join(' ');
+  }
+
+  /// Apakah forum pada pertemuan ini sudah diverifikasi kosong/belum dibuka oleh dosen
+  bool isForumVerifiedEmpty(String forumRawId) =>
+      forumRawId.isNotEmpty && _emptyForumIds.contains(forumRawId);
+
+  @visibleForTesting
+  void markForumTopicVerifiedForTest(String forumRawId, {required bool hasTopic}) {
+    if (hasTopic) {
+      _activeForumIds.add(forumRawId);
+      _emptyForumIds.remove(forumRawId);
+    } else {
+      _emptyForumIds.add(forumRawId);
+      _activeForumIds.remove(forumRawId);
+    }
+  }
+
+  /// Apakah forum pada pertemuan ini sudah diverifikasi memiliki topik aktif dari dosen
+  bool isForumVerifiedActive(String forumRawId) =>
+      forumRawId.isNotEmpty && _activeForumIds.contains(forumRawId);
 
   bool isModuleCompleted(MentariModuleModel module) =>
       module.isCompleted || _completedModuleIds.contains(module.id);
 
+  ({
+    bool hasLoadedSections,
+    bool pretestDone,
+    bool forumDone,
+    bool forumNotOpenedByLecturer,
+    bool posttestDone,
+    bool questionnaireDone,
+    int progressPercent,
+    int completedActivitiesCount,
+    int totalActivitiesCount,
+    int activeMeetingNumber,
+    int totalMeetingsCount,
+    String? activeSectionName,
+  }) getCourseStepStatus(MentariCourseModel course) {
+    final sections = _courseSections[course.id] ?? course.sections;
+    if (sections.isEmpty) {
+      return (
+        hasLoadedSections: false,
+        pretestDone: false,
+        forumDone: false,
+        forumNotOpenedByLecturer: false,
+        posttestDone: false,
+        questionnaireDone: false,
+        progressPercent: course.calculatedProgress,
+        completedActivitiesCount: 0,
+        totalActivitiesCount: 0,
+        activeMeetingNumber: 0,
+        totalMeetingsCount: 0,
+        activeSectionName: null,
+      );
+    }
+
+    final allModules = sections.expand((s) => s.modules).toList();
+    final totalActivitiesCount = allModules.length;
+    final completedActivitiesCount = allModules.where(isModuleCompleted).length;
+
+    final allPublished = allModules.where((m) => m.rawId.isNotEmpty).toList();
+    final totalCount = allPublished.isNotEmpty ? allPublished.length : totalActivitiesCount;
+    final doneCount = (allPublished.isNotEmpty ? allPublished : allModules)
+        .where(isModuleCompleted)
+        .length;
+    final progressPercent = course.progress ??
+        (totalCount == 0 ? 0 : ((doneCount / totalCount) * 100).round().clamp(0, 100));
+
+    final meetingSections = sections.where((s) => s.sectionNumber > 0).toList();
+    final totalMeetingsCount = meetingSections.isNotEmpty ? meetingSections.length : sections.length;
+
+    bool isPretest(MentariModuleModel m) =>
+        m.kodeTemplate.toUpperCase() == 'PRE_TEST' ||
+        m.name.toLowerCase().contains('pretest');
+    bool isForum(MentariModuleModel m) =>
+        m.type == MentariModuleType.forum ||
+        m.kodeTemplate.toUpperCase() == 'FORUM_DISKUSI';
+    bool isPosttest(MentariModuleModel m) =>
+        m.kodeTemplate.toUpperCase() == 'POST_TEST' ||
+        m.name.toLowerCase().contains('posttest');
+    bool isInteractive(MentariModuleModel m) =>
+        m.rawId.isNotEmpty && (isPretest(m) || isForum(m) || isPosttest(m));
+
+    bool isSectionUnlocked(MentariSectionModel s) {
+      final interactiveMods = s.modules.where(isInteractive).toList();
+      if (interactiveMods.isEmpty) return false;
+      final hasUnlockedInteractive =
+          interactiveMods.any((m) => !m.isLockedByWarning);
+      if (!hasUnlockedInteractive) return false;
+      final forumMod = s.modules.cast<MentariModuleModel?>().firstWhere(
+            (m) => m != null && isForum(m) && m.rawId.isNotEmpty,
+            orElse: () => null,
+          );
+      if (forumMod != null && isForumVerifiedEmpty(forumMod.rawId)) {
+        return false;
+      }
+      return true;
+    }
+
+    MentariSectionModel? activeSection;
+    // 1. Prioritaskan pertemuan TERBARU (dari belakang) yang forumnya sudah terverifikasi dibuka dosen & belum selesai
+    for (var i = sections.length - 1; i >= 0; i--) {
+      final s = sections[i];
+      if (s.modules.any((m) =>
+          m.rawId.isNotEmpty &&
+          isForum(m) &&
+          !m.isLockedByWarning &&
+          !isForumVerifiedEmpty(m.rawId) &&
+          isForumVerifiedActive(m.rawId) &&
+          !isModuleCompleted(m))) {
+        activeSection = s;
+        break;
+      }
+    }
+
+    // 2. Cari pertemuan TERBARU yang sudah memiliki aktivitas selesai
+    if (activeSection == null) {
+      var lastDoneIdx = -1;
+      for (var i = 0; i < sections.length; i++) {
+        if (sections[i]
+            .modules
+            .any((m) => isInteractive(m) && isModuleCompleted(m))) {
+          lastDoneIdx = i;
+        }
+      }
+      if (lastDoneIdx >= 0) {
+        final lastSec = sections[lastDoneIdx];
+        final hasPendingInLast = lastSec.modules.any(
+          (m) =>
+              isInteractive(m) && !m.isLockedByWarning && !isModuleCompleted(m),
+        );
+        if (hasPendingInLast) {
+          activeSection = lastSec;
+        } else if (lastDoneIdx + 1 < sections.length &&
+            isSectionUnlocked(sections[lastDoneIdx + 1])) {
+          activeSection = sections[lastDoneIdx + 1];
+        } else {
+          activeSection = lastSec;
+        }
+      }
+    }
+
+    // 3. Fallback bila belum ada aktivitas selesai: pertemuan pertama yang tidak terkunci
+    activeSection ??= sections.cast<MentariSectionModel?>().firstWhere(
+          (s) => s != null && isSectionUnlocked(s),
+          orElse: () => null,
+        );
+    activeSection ??= sections.cast<MentariSectionModel?>().firstWhere(
+          (s) => s != null && s.modules.any(isInteractive),
+          orElse: () => sections.first,
+        );
+
+    final mods = activeSection?.modules ?? const <MentariModuleModel>[];
+    final pretestDone = mods.any((m) => isPretest(m) && isModuleCompleted(m));
+    final forumMods = mods.where(isForum).toList();
+    final forumDone = forumMods.any(isModuleCompleted);
+    final forumNotOpenedByLecturer = !forumDone &&
+        (forumMods.isEmpty ||
+            forumMods.every((m) =>
+                m.rawId.isEmpty ||
+                isForumVerifiedEmpty(m.rawId) ||
+                (m.warningAlert != null && m.warningAlert!.trim().isNotEmpty)));
+    final posttestDone = mods.any((m) => isPosttest(m) && isModuleCompleted(m));
+    final questionnaireDone = mods.any(
+      (m) =>
+          (m.type == MentariModuleType.questionnaire ||
+              m.kodeTemplate.toUpperCase() == 'KUESIONER' ||
+              m.name.toLowerCase().contains('kuesioner')) &&
+          isModuleCompleted(m),
+    );
+
+    final activeMeetingNumber = (activeSection?.sectionNumber ?? 0) > 0
+        ? activeSection!.sectionNumber
+        : 1;
+
+    return (
+      hasLoadedSections: true,
+      pretestDone: pretestDone,
+      forumDone: forumDone,
+      forumNotOpenedByLecturer: forumNotOpenedByLecturer,
+      posttestDone: posttestDone,
+      questionnaireDone: questionnaireDone,
+      progressPercent: progressPercent,
+      completedActivitiesCount: completedActivitiesCount,
+      totalActivitiesCount: totalActivitiesCount,
+      activeMeetingNumber: activeMeetingNumber,
+      totalMeetingsCount: totalMeetingsCount,
+      activeSectionName: activeSection?.name,
+    );
+  }
+
+  void _hydrateSectionsFromCache(List<MentariCourseModel> courses) {
+    for (final course in courses) {
+      if (_courseSections[course.id]?.isNotEmpty == true) continue;
+      final cachedJson = _storage.getMentariCachedCourseDetail(course.id);
+      if (cachedJson == null || cachedJson.isEmpty) continue;
+      try {
+        final list = jsonDecode(cachedJson) as List<dynamic>;
+        final parsed = list
+            .whereType<Map<String, dynamic>>()
+            .map(MentariSectionModel.fromJson)
+            .toList();
+        if (parsed.isNotEmpty) {
+          _courseSections[course.id] = parsed;
+        }
+      } catch (err) {
+        AppLogger.warn('MentariProvider', err);
+      }
+      final cachedParticipants =
+          _storage.getCachedJson('mentari_participants_${course.id}');
+      if (cachedParticipants != null && cachedParticipants.isNotEmpty) {
+        try {
+          final pList = jsonDecode(cachedParticipants) as List<dynamic>;
+          final parsedP = pList
+              .whereType<Map<String, dynamic>>()
+              .map(MentariParticipantModel.fromJson)
+              .toList();
+          if (parsedP.isNotEmpty) {
+            _courseParticipants[course.id] = parsedP;
+          }
+        } catch (err) {
+          AppLogger.warn('MentariProvider', err);
+        }
+      }
+    }
+  }
+
+  /// Mengekstrak seluruh aktivitas E-Learning (Pretest, Forum, Posttest, Tugas, Kuesioner)
+  /// menggunakan aturan `computeDashboardSnapshot` dari `taskSnapshot.js` & `token.js`:
+  /// - Abaikan kursus PKKMB.
+  /// - Pertemuan tanpa `FORUM_DISKUSI` adalah silabus/header -> abaikan.
+  /// - Jika `FORUM_DISKUSI` pada pertemuan tersebut sudah dicek ke `/api/forum/topic/{id}` dan kosong (`_emptyForumIds`),
+  ///   artinya pertemuan belum dibuka oleh dosen -> jangan hitung sebagai tanggungan tugas!
+  List<CourseDeadline> extractPendingDeadlines() {
+    final result = <CourseDeadline>[];
+    final now = DateTime.now();
+
+    for (final course in courses) {
+      final sections = _courseSections[course.id] ?? course.sections;
+      if (sections.isEmpty) continue;
+
+      final step = getCourseStepStatus(course);
+      final activeNum = step.activeMeetingNumber;
+
+      for (final section in sections) {
+        if (section.sectionNumber <= 0 && !section.isExamSection) continue;
+
+        final forumMod =
+            section.modules.cast<MentariModuleModel?>().firstWhere(
+                  (m) =>
+                      m != null &&
+                      (m.type == MentariModuleType.forum ||
+                          m.kodeTemplate.toUpperCase() == 'FORUM_DISKUSI') &&
+                      m.rawId.isNotEmpty,
+                  orElse: () => null,
+                );
+        // Hanya masukkan pertemuan yang benar-benar sudah dibuka dosen (topik forum terverifikasi aktif)
+        // atau memiliki penugasan terstruktur yang sudah diisi soal/berkas oleh dosen
+        final hasOpenedTopic =
+            forumMod != null && isForumVerifiedActive(forumMod.rawId);
+        final hasOpenedAssignment = section.modules.any(
+          (m) =>
+              m.type == MentariModuleType.assign &&
+              m.rawId.isNotEmpty &&
+              !isModuleCompleted(m) &&
+              ((m.fileUrl?.trim().isNotEmpty == true) ||
+                  (m.description != null &&
+                      MentariQuizQuestionModel.stripHtml(m.description!)
+                          .isNotEmpty)),
+        );
+        if (!hasOpenedTopic && !hasOpenedAssignment) continue;
+        // Lewati pertemuan yang E-Learning-nya sudah tuntas (mis. Kuesioner selesai) jika tidak ada tugas terbuka
+        if (section.isElearningCompleted && !hasOpenedAssignment) continue;
+        if (forumMod != null && isForumVerifiedEmpty(forumMod.rawId) && !hasOpenedAssignment) {
+          continue;
+        }
+
+        for (final mod in section.modules) {
+          if (mod.rawId.isEmpty || isModuleCompleted(mod)) continue;
+          if (mod.isLockedByWarning ||
+              (mod.warningAlert != null &&
+                  mod.warningAlert!.trim().isNotEmpty)) {
+            continue;
+          }
+          // Jika forum pada pertemuan ini belum dibuka dosen, hanya penugasan yang punya soal/file yang masuk notifikasi
+          if (!hasOpenedTopic && mod.type != MentariModuleType.assign) {
+            continue;
+          }
+          final isInteractive = mod.type == MentariModuleType.quiz ||
+              mod.type == MentariModuleType.forum ||
+              mod.type == MentariModuleType.questionnaire ||
+              mod.type == MentariModuleType.assign;
+          if (!isInteractive) continue;
+
+          // Untuk PENUGASAN_TERSTRUKTUR, pastikan memiliki konten/soal seperti isValidAssignmentSub di taskSnapshot.js
+          if (mod.type == MentariModuleType.assign) {
+            final hasTaskContent = (mod.fileUrl?.trim().isNotEmpty == true) ||
+                (mod.description != null &&
+                    MentariQuizQuestionModel.stripHtml(mod.description!)
+                        .isNotEmpty);
+            if (!hasTaskContent) continue;
+          }
+
+          final DeadlineType dtype = switch (mod.type) {
+            MentariModuleType.quiz => DeadlineType.kuis,
+            MentariModuleType.assign => DeadlineType.tugas,
+            MentariModuleType.forum => DeadlineType.tugas,
+            MentariModuleType.questionnaire => DeadlineType.lainnya,
+            _ => DeadlineType.lainnya,
+          };
+
+          final daysOffset =
+              (section.sectionNumber - activeNum).clamp(0, 14) + 2;
+          final due = mod.dueDate ??
+              DateTime(now.year, now.month, now.day, 23, 59)
+                  .add(Duration(days: daysOffset));
+
+          result.add(
+            CourseDeadline(
+              id: 'mentari_${course.id}_${section.sectionNumber}_${mod.rawId}',
+              namaTugas: '${mod.name} (${section.name})',
+              namaMataKuliah: course.cleanTitle,
+              dueDate: due,
+              tipe: dtype,
+              url:
+                  'https://mentari.unpam.ac.id/u-courses/${course.courseCode ?? course.idNumber}',
+            ),
+          );
+        }
+      }
+    }
+    result.sort((a, b) => a.dueDate.compareTo(b.dueDate));
+    return result;
+  }
+
+  /// Ringkasan jumlah tanggungan per kategori persis `getPendingSummary` di `background.js`
+  ({int total, int quiz, int forum, int tugas, int kuesioner})
+      getPendingSummaryCounts() {
+    var quizCount = 0;
+    var forumCount = 0;
+    var tugasCount = 0;
+    var kuesionerCount = 0;
+
+    for (final course in courses) {
+      final sections = _courseSections[course.id] ?? course.sections;
+      for (final section in sections) {
+        if (section.sectionNumber <= 0 && !section.isExamSection) continue;
+        final forumMod =
+            section.modules.cast<MentariModuleModel?>().firstWhere(
+                  (m) =>
+                      m != null &&
+                      (m.type == MentariModuleType.forum ||
+                          m.kodeTemplate.toUpperCase() == 'FORUM_DISKUSI') &&
+                      m.rawId.isNotEmpty,
+                  orElse: () => null,
+                );
+        final hasOpenedTopic =
+            forumMod != null && isForumVerifiedActive(forumMod.rawId);
+        final hasOpenedAssignment = section.modules.any(
+          (m) =>
+              m.type == MentariModuleType.assign &&
+              m.rawId.isNotEmpty &&
+              !isModuleCompleted(m) &&
+              ((m.fileUrl?.trim().isNotEmpty == true) ||
+                  (m.description != null &&
+                      MentariQuizQuestionModel.stripHtml(m.description!)
+                          .isNotEmpty)),
+        );
+        if (!hasOpenedTopic && !hasOpenedAssignment) continue;
+        if (section.isElearningCompleted && !hasOpenedAssignment) continue;
+
+        for (final mod in section.modules) {
+          if (mod.rawId.isEmpty || isModuleCompleted(mod)) continue;
+          if (mod.isLockedByWarning ||
+              (mod.warningAlert != null &&
+                  mod.warningAlert!.trim().isNotEmpty)) {
+            continue;
+          }
+          if (!hasOpenedTopic && mod.type != MentariModuleType.assign) {
+            continue;
+          }
+          if (mod.type == MentariModuleType.quiz) {
+            quizCount++;
+          } else if (mod.type == MentariModuleType.forum) {
+            forumCount++;
+          } else if (mod.type == MentariModuleType.assign) {
+            final hasTaskContent = (mod.fileUrl?.trim().isNotEmpty == true) ||
+                (mod.description != null &&
+                    MentariQuizQuestionModel.stripHtml(mod.description!)
+                        .isNotEmpty);
+            if (hasTaskContent) tugasCount++;
+          } else if (mod.type == MentariModuleType.questionnaire) {
+            kuesionerCount++;
+          }
+        }
+      }
+    }
+    final total = quizCount + forumCount + tugasCount + kuesionerCount;
+    return (
+      total: total,
+      quiz: quizCount,
+      forum: forumCount,
+      tugas: tugasCount,
+      kuesioner: kuesionerCount,
+    );
+  }
+
+  /// Melengkapi biodata mahasiswa (`idKelas`, `sksSemesterBerjalan`, `semester`, `alamatEmail`, `noHpMahasiswa`)
+  /// menggunakan metadata kursus & daftar peserta dari Mentari LMS jika API My UNPAM belum merespons.
+  StudentBiodata? enrichBiodataFromCourses(StudentBiodata? base) {
+    if (_courses.isEmpty && base == null) return null;
+    final nim = base?.nim ?? '';
+
+    String? idKelas = base?.idKelas;
+    if (idKelas == null || idKelas.isEmpty || idKelas == '-') {
+      for (final c in _courses) {
+        if (c.idKelas != null && c.idKelas!.trim().isNotEmpty) {
+          idKelas = c.idKelas!.trim();
+          break;
+        }
+      }
+    }
+
+    String? semester = base?.semester;
+    if ((semester == null || semester.isEmpty) &&
+        idKelas != null &&
+        idKelas.length >= 2) {
+      final parsedSem = int.tryParse(idKelas.substring(0, 2));
+      if (parsedSem != null && parsedSem > 0) {
+        semester = '$parsedSem';
+      }
+    }
+
+    String? sks = base?.sksSemesterBerjalan;
+    if (sks == null || sks.isEmpty || sks == '0') {
+      final totalSks =
+          _courses.fold<int>(0, (sum, c) => sum + (c.sks ?? 0));
+      if (totalSks > 0) sks = '$totalSks';
+    }
+
+    String? email = base?.alamatEmail;
+    String? phone = base?.noHpMahasiswa;
+    String? name = base?.namaMahasiswa;
+    if (nim.isNotEmpty) {
+      for (final list in _courseParticipants.values) {
+        for (final p in list) {
+          if (p.nim == nim) {
+            if ((name == null || name.isEmpty || name == 'MAHASISWA UNPAM') &&
+                p.namaMahasiswa.isNotEmpty) {
+              name = p.namaMahasiswa;
+            }
+            if ((email == null || email.isEmpty) &&
+                p.alamatEmail.isNotEmpty &&
+                p.alamatEmail != '-') {
+              email = p.alamatEmail;
+            }
+            if ((phone == null || phone.isEmpty) &&
+                p.noHpMahasiswa.isNotEmpty &&
+                p.noHpMahasiswa != '-') {
+              phone = p.noHpMahasiswa;
+            }
+            break;
+          }
+        }
+      }
+    }
+
+    if (base == null && (name == null || name.isEmpty)) return null;
+
+    return StudentBiodata(
+      nim: nim,
+      namaMahasiswa: name ?? 'MAHASISWA UNPAM',
+      alamatMahasiswa: base?.alamatMahasiswa,
+      tempatLahirMahasiswa: base?.tempatLahirMahasiswa,
+      tanggalLahirMahasiswa: base?.tanggalLahirMahasiswa,
+      noIdentitas: base?.noIdentitas,
+      noTeleponMahasiswa: base?.noTeleponMahasiswa,
+      noHpMahasiswa: phone,
+      alamatEmail: email,
+      tanggalDiterima: base?.tanggalDiterima,
+      ipkSemesterBerjalan: base?.ipkSemesterBerjalan,
+      sksSemesterBerjalan: sks,
+      semester: semester,
+      namaIbuKandung: base?.namaIbuKandung,
+      namaOrangTua: base?.namaOrangTua,
+      alamatOrangTua: base?.alamatOrangTua,
+      noHpOrangTua: base?.noHpOrangTua,
+      pekerjaanOrangTua: base?.pekerjaanOrangTua,
+      asalSekolah: base?.asalSekolah,
+      alamatSekolahAsal: base?.alamatSekolahAsal,
+      nomorSttb: base?.nomorSttb,
+      tanggalSttb: base?.tanggalSttb,
+      nomorIjazah: base?.nomorIjazah,
+      tanggalIjazah: base?.tanggalIjazah,
+      pekerjaan: base?.pekerjaan,
+      idKelas: idKelas,
+      shift: base?.shift,
+      statusMahasiswa: base?.statusMahasiswa,
+      programStudi: base?.programStudi,
+    );
+  }
+
+  DateTime? _lastForumTopicSyncAt;
+
+  Future<void> _prefetchCourseDetailsInBackground(
+    List<MentariCourseModel> courses, {
+    bool forceRefresh = false,
+  }) async {
+    if (_isPrefetchingDetails) return;
+    _isPrefetchingDetails = true;
+    var anyUpdated = false;
+    try {
+      final targets = courses
+          .take(12)
+          .where((c) => forceRefresh || (_courseSections[c.id]?.isNotEmpty != true))
+          .toList();
+
+      var hitCloudflare = false;
+      const batchSize = 2;
+      for (var i = 0; i < targets.length && !hitCloudflare; i += batchSize) {
+        final batch = targets.skip(i).take(batchSize).toList();
+        await Future.wait(
+          batch.map((course) async {
+            if (hitCloudflare) return;
+            try {
+              final bundle = await _service.fetchCourseDetailBundle(
+                course.id,
+                courseCode: course.courseCode ??
+                    (course.idNumber.isNotEmpty ? course.idNumber : null),
+                forceRefresh: forceRefresh,
+              );
+              if (bundle.$1.isNotEmpty) {
+                _courseSections[course.id] = bundle.$1;
+                if (bundle.$2.isNotEmpty) {
+                  _courseParticipants[course.id] = bundle.$2;
+                }
+                anyUpdated = true;
+              }
+            } on CloudflareChallengeException {
+              hitCloudflare = true;
+            } catch (err) {
+              AppLogger.warn('MentariProvider', err);
+            }
+          }),
+        );
+        // Beri ruang bagi UI thread agar scroll tetap mulus 60-120 FPS
+        if (i + batchSize < targets.length && !hitCloudflare) {
+          await Future.delayed(const Duration(milliseconds: 80));
+        }
+      }
+      if (!hitCloudflare) {
+        await syncForumTopicsAndNotifications(forceRefresh: forceRefresh);
+      }
+    } finally {
+      _isPrefetchingDetails = false;
+      if (anyUpdated) {
+        notifyListeners();
+      }
+      onCoursesOrSectionsSynced?.call();
+    }
+  }
+
+  String _extractCurrentUserNim() {
+    for (final rawToken in [
+      _storage.getMentariToken(),
+      _storage.getMyUnpamToken(),
+      _storage.getSatuUnpamToken(),
+    ]) {
+      if (rawToken == null || rawToken.isEmpty) continue;
+      final parts = rawToken.split('.');
+      if (parts.length >= 2) {
+        try {
+          final payload = jsonDecode(
+            utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))),
+          );
+          if (payload is Map) {
+            final nim = (payload['username'] ??
+                    payload['nim'] ??
+                    payload['id'] ??
+                    '')
+                .toString()
+                .trim();
+            if (nim.isNotEmpty) return nim;
+          }
+        } catch (err) {
+          AppLogger.warn('MentariProvider', err);
+        }
+      }
+    }
+    return '';
+  }
+
+  /// Memilih maksimal [maxPerCourse] pertemuan paling relevan (pertemuan aktif + tetangganya)
+  /// untuk sinkronisasi topik forum latar belakang agar tidak memicu rate-limit/WAF Cloudflare.
+  static List<MentariSectionModel> selectSectionsForForumSync(
+    List<MentariSectionModel> sections, {
+    required int activeMeetingNumber,
+    int maxPerCourse = 2,
+  }) {
+    final valid = sections.where((s) => s.sectionNumber > 0).toList();
+    if (valid.length <= maxPerCourse) return valid;
+
+    final ranked = List<MentariSectionModel>.from(valid)
+      ..sort((a, b) {
+        final distA = (a.sectionNumber - activeMeetingNumber).abs();
+        final distB = (b.sectionNumber - activeMeetingNumber).abs();
+        if (distA != distB) return distA.compareTo(distB);
+        return b.sectionNumber.compareTo(a.sectionNumber);
+      });
+    return ranked.take(maxPerCourse).toList();
+  }
+
+  /// Porting terkontrol `loadAllTopicsAsync()` + `fetchAllNotifications()`:
+  /// 1. Hanya mengecek pertemuan aktif per mata kuliah (maks 2/MK, jeda 350ms, Dio-only)
+  ///    agar tidak mengirim burst 100+ request yang memicu pembatasan Cloudflare.
+  /// 2. Circuit-breaker: berhenti seketika jika menerima `CloudflareChallengeException`.
+  Future<void> syncForumTopicsAndNotifications({
+    bool forceRefresh = false,
+  }) async {
+    if (_isSyncingTopicsAndNotifs) return;
+    if (!forceRefresh &&
+        _lastForumTopicSyncAt != null &&
+        DateTime.now().difference(_lastForumTopicSyncAt!) <
+            const Duration(minutes: 15)) {
+      return;
+    }
+    _isSyncingTopicsAndNotifs = true;
+    _lastForumTopicSyncAt = DateTime.now();
+    try {
+      final currentNim = _extractCurrentUserNim();
+
+      // 1. Muat pengumuman The PAMs (notice.js) secara paralel
+      _service.fetchThePamsNotices(nim: currentNim).then((fetchedNotices) {
+        if (fetchedNotices.isNotEmpty) {
+          _notices = fetchedNotices;
+          notifyListeners();
+        }
+      }).catchError((_) {});
+
+      // 2. Kumpulkan hanya forum pada pertemuan aktif per mata kuliah (anti-burst WAF)
+      final forumMetaList = <({
+        int courseId,
+        String courseCode,
+        String courseName,
+        String sectionTitle,
+        String forumId,
+        bool isCompleted,
+      })>[];
+
+      for (final course in courses) {
+        final secs = _courseSections[course.id] ?? course.sections;
+        if (secs.isEmpty) continue;
+        final step = getCourseStepStatus(course);
+        final targetSections = selectSectionsForForumSync(
+          secs,
+          activeMeetingNumber: step.activeMeetingNumber,
+          maxPerCourse: 2,
+        );
+        for (final sec in targetSections) {
+          for (final mod in sec.modules) {
+            if ((mod.type == MentariModuleType.forum ||
+                    mod.kodeTemplate.toUpperCase() == 'FORUM_DISKUSI') &&
+                mod.rawId.isNotEmpty) {
+              if (mod.isLockedByWarning) {
+                _emptyForumIds.add(mod.rawId);
+                _activeForumIds.remove(mod.rawId);
+                continue;
+              }
+              forumMetaList.add((
+                courseId: course.id,
+                courseCode: course.courseCode ?? course.idNumber,
+                courseName: course.cleanTitle,
+                sectionTitle: sec.name,
+                forumId: mod.rawId,
+                isCompleted: isModuleCompleted(mod),
+              ));
+            }
+          }
+        }
+      }
+
+      if (forumMetaList.isEmpty) return;
+
+      // Hitung batas awal minggu ini (Senin 00:00) persis `fetchAllNotifications` di token.js
+      final now = DateTime.now();
+      final daysSinceMonday = now.weekday - 1; // Senin = 1 -> 0
+      final mondayStart = DateTime(now.year, now.month, now.day)
+          .subtract(Duration(days: daysSinceMonday));
+
+      final newReplyNotifs = <MentariForumReplyNotificationModel>[];
+
+      var hitCloudflare = false;
+      const batchSize = 2;
+      for (var i = 0; i < forumMetaList.length && !hitCloudflare; i += batchSize) {
+        final batch = forumMetaList.skip(i).take(batchSize).toList();
+        await Future.wait(
+          batch.map((meta) async {
+            if (hitCloudflare) return;
+            try {
+              final topics = await _service.fetchRawForumTopics(
+                meta.forumId,
+                allowWebFallback: false,
+              );
+              if (topics.isNotEmpty) {
+                _activeForumIds.add(meta.forumId);
+                _emptyForumIds.remove(meta.forumId);
+              } else {
+                _emptyForumIds.add(meta.forumId);
+                _activeForumIds.remove(meta.forumId);
+                return;
+              }
+
+              // Cek balasan pada topik aktif untuk mencari balasan dosen/teman terhadap postingan user minggu ini
+              final thread = await _service.loadForumThread(
+                MentariModuleModel(
+                  id: meta.forumId.hashCode,
+                  rawId: meta.forumId,
+                  name: 'Forum Diskusi',
+                  type: MentariModuleType.forum,
+                ),
+              );
+
+              final userOwnedIds = <String>{};
+              if (currentNim.isNotEmpty) {
+                for (final t in topics) {
+                  final tOwner = (t['nim'] ??
+                          t['username'] ??
+                          (t['mahasiswa'] is Map ? t['mahasiswa']['nim'] : null) ??
+                          t['created_by'] ??
+                          t['user_id'] ??
+                          '')
+                      .toString()
+                      .trim();
+                  if (tOwner == currentNim && t['id'] != null) {
+                    userOwnedIds.add(t['id'].toString());
+                  }
+                }
+                for (final post in thread.replies) {
+                  if (post.authorNim == currentNim) {
+                    userOwnedIds.add(post.id);
+                  }
+                }
+              }
+
+              for (final post in thread.replies) {
+                if (currentNim.isNotEmpty && post.authorNim == currentNim) continue;
+                if (post.createdAt.isBefore(mondayStart)) continue;
+
+                final isReplyToUser = userOwnedIds.isNotEmpty &&
+                    (userOwnedIds.contains(post.parentId) ||
+                        userOwnedIds.contains(post.topicId));
+                if (isReplyToUser || post.isLecturer) {
+                  final preview = post.content.length > 100
+                      ? '${post.content.substring(0, 100)}...'
+                      : post.content;
+                  newReplyNotifs.add(
+                    MentariForumReplyNotificationModel(
+                      id: post.id,
+                      courseId: meta.courseId,
+                      courseCode: meta.courseCode,
+                      courseName: meta.courseName,
+                      subSectionId: meta.forumId,
+                      sectionTitle: meta.sectionTitle,
+                      topicId: thread.topicId,
+                      topicTitle: thread.topicTitle,
+                      authorName: post.authorName,
+                      roleLabel: post.isLecturer ? 'Dosen' : 'Mahasiswa',
+                      contentPreview: preview,
+                      createdAt: post.createdAt,
+                    ),
+                  );
+                }
+              }
+            } on CloudflareChallengeException {
+              hitCloudflare = true;
+            } catch (err) {
+              AppLogger.warn('MentariProvider', err);
+            }
+          }),
+        );
+        if (i + batchSize < forumMetaList.length && !hitCloudflare) {
+          await Future.delayed(const Duration(milliseconds: 350));
+        }
+      }
+
+      newReplyNotifs.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      _forumReplyNotifications = newReplyNotifs.take(50).toList();
+
+      // Simpan cache status topik forum seperti `thepams_forum_topic_status_v1`
+      await _storage.saveCachedJson(
+        'thepams_forum_topic_status_v1',
+        jsonEncode({
+          'checkedAt': DateTime.now().millisecondsSinceEpoch,
+          'activeForumIds': _activeForumIds.toList(),
+          'emptyForumIds': _emptyForumIds.toList(),
+        }),
+      );
+
+      notifyListeners();
+      onCoursesOrSectionsSynced?.call();
+    } finally {
+      _isSyncingTopicsAndNotifs = false;
+    }
+  }
+
   void markModuleCompleted(int moduleId) {
     _completedModuleIds.add(moduleId);
+    for (final entry in _courseSections.entries) {
+      var changed = false;
+      final updatedSections = entry.value.map((sec) {
+        var secChanged = false;
+        final updatedMods = sec.modules.map((mod) {
+          if (mod.id == moduleId && !mod.isCompleted) {
+            secChanged = true;
+            changed = true;
+            return mod.copyWith(isCompleted: true);
+          }
+          return mod;
+        }).toList();
+        return secChanged ? sec.copyWith(modules: updatedMods) : sec;
+      }).toList();
+
+      if (changed) {
+        _courseSections[entry.key] = updatedSections;
+        _storage.saveMentariCachedCourseDetail(
+          entry.key,
+          jsonEncode(updatedSections.map((s) => s.toJson()).toList()),
+        );
+      }
+    }
     notifyListeners();
+    onCoursesOrSectionsSynced?.call();
   }
 
   void clearCloudflareFlag() {
+    _service.webFetcher?.resetSession();
     if (_needsCloudflareVerify) {
       _needsCloudflareVerify = false;
       notifyListeners();
@@ -57,16 +970,34 @@ class MentariProvider extends ChangeNotifier {
 
   void _hydrateFromCache() {
     try {
+      final rawReadNotices = _storage.getCachedJson('mentari_read_notices');
+      if (rawReadNotices != null && rawReadNotices.isNotEmpty) {
+        final list = jsonDecode(rawReadNotices) as List<dynamic>;
+        _readNoticeIds.addAll(list.map((e) => e.toString()));
+      }
+      final rawTopicStatus =
+          _storage.getCachedJson('thepams_forum_topic_status_v1');
+      if (rawTopicStatus != null && rawTopicStatus.isNotEmpty) {
+        final map = jsonDecode(rawTopicStatus) as Map<String, dynamic>;
+        final active = map['activeForumIds'] as List<dynamic>? ?? const [];
+        final empty = map['emptyForumIds'] as List<dynamic>? ?? const [];
+        _activeForumIds.addAll(active.map((e) => e.toString()));
+        _emptyForumIds.addAll(empty.map((e) => e.toString()));
+      }
       final raw = _storage.getMentariCachedCourses();
       if (raw != null && raw.isNotEmpty) {
         _service.fetchEnrolledCourses(forceRefresh: false).then((cached) {
           if (cached.isNotEmpty) {
             _courses = cached;
+            _hydrateSectionsFromCache(cached);
             notifyListeners();
+            onCoursesOrSectionsSynced?.call();
           }
         }).catchError((_) {});
       }
-    } catch (_) {}
+    } catch (err) {
+      AppLogger.warn('MentariProvider', err);
+    }
   }
 
   Future<void> fetchCourses({bool forceRefresh = false}) async {
@@ -78,6 +1009,9 @@ class MentariProvider extends ChangeNotifier {
     try {
       final result = await _service.fetchEnrolledCourses(forceRefresh: forceRefresh);
       _courses = result;
+      _hydrateSectionsFromCache(result);
+      onCoursesOrSectionsSynced?.call();
+      _prefetchCourseDetailsInBackground(result, forceRefresh: forceRefresh);
     } on CloudflareChallengeException catch (e) {
       _needsCloudflareVerify = true;
       _error = e.message;
@@ -109,6 +1043,7 @@ class MentariProvider extends ChangeNotifier {
       if (bundle.$2.isNotEmpty) {
         _courseParticipants[courseId] = bundle.$2;
       }
+      onCoursesOrSectionsSynced?.call();
     } on CloudflareChallengeException catch (e) {
       _needsCloudflareVerify = true;
       _error = e.message;
@@ -119,6 +1054,12 @@ class MentariProvider extends ChangeNotifier {
       notifyListeners();
     }
   }
+
+  Future<MentariQuizRecapModel> fetchQuizRecap(
+    MentariModuleModel module, {
+    String fallbackSection = '',
+  }) =>
+      _service.fetchQuizRecap(module, fallbackSection: fallbackSection);
 
   Future<void> disconnectSession() async {
     await _storage.clearMentariSession();

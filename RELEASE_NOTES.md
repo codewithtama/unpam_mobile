@@ -1,6 +1,20 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.64 (Terbaru)
+## Versi 1.0.65 (Terbaru)
+
+- **Code Playground Ultra (Mobile IDE Pro 15 Bahasa)**:
+  - Menambahkan IDE mobile 15 bahasa terverifikasi Judge0 CE, HTML/CSS/JS Offline Live Preview, SQL Table Grid, 4 tema editor (`GitHub Dark`, `Dracula`, `One Dark`, `Monokai`), Undo/Redo, Find & Replace, Auto-Format, Import/Export file asli, Zen Fullscreen Mode, Run History, Carbon PNG Preview (zoom/scroll), dan **AI Code Suite** (Fix Error, Explain, Optimize, Translate, Custom Prompt).
+- **Integrasi Penuh API HAR My UNPAM & Mentari LMS (100% Paritas)**:
+  - **Fix Kritis Submit Tugas Mentari**: Memperbaiki endpoint pengumpulan tugas ke `POST /api/assigment` (format HTML `<p>...</p>` + upload file via `POST /api/file` & auto-upload `.docx`).
+  - **Profil & Akademik Lengkap**: Menambahkan Progres Masa Studi, Status Berkas PMB, Status Telegram, Semester Aktif Presensi, Eksplorasi Tugas Akhir (Jalur TA, Direktori Pembimbing, Rekomendasi Topik), Riwayat Akademik per Semester (`IPK`/`IPS`/SKS/Cuti), serta Aplikasi Portal Terotorisasi (`LB`, `LSP`, `SISPEMA`, `SISKERMA`).
+  - **Perbaikan Foto Profil Mahasiswa**: Menambahkan fetch bytes melalui sesi WebView dengan deteksi & fallback verifikasi Cloudflare Turnstile serta cache lokal instan.
+  - **Cache Offline Instan (0ms Startup Load)**: Keempat endpoint akademik baru kini di-cache secara lokal dan langsung tampil saat halaman dibuka.
+- **Kualitas Kode, Desain, & Keandalan**:
+  - Menghilangkan 119 empty Dart `catch` block di 25 file menggunakan `AppLogger.warn` terpusat.
+  - Refactor modular layar terbesar (`CodePlaygroundScreen` dan `MentariNativeForumScreen`) menjadi `part` file terstruktur.
+  - **Verifikasi**: `flutter analyze` **0 issues**, **160/160 unit & widget tests lulus**, build APK rilis split-per-ABI + obfuscated.
+
+## Versi 1.0.64
 
 - **Transformasi Arsitektur 100% Native Flutter & WebView Khusus Cloudflare Turnstile**:
   - **Tahap 1 — Cloudflare-Only Gatekeeper (`CloudflareClearanceModal`) & Native Login/OTP**:

@@ -1,28 +1,66 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../../../core/constants/api_constants.dart';
 import '../../../../core/network/cloudflare_clearance_modal.dart';
+import '../../../../core/widgets/liquid_glass.dart';
+import '../../../../core/widgets/the_pams_loading.dart';
 import '../../../../theme/app_theme.dart';
 import '../../../ai_assistant/presentation/providers/ai_provider.dart';
 import '../../domain/models/mentari_interactive_models.dart';
 import '../../domain/models/mentari_module_model.dart';
 import '../providers/mentari_provider.dart';
 
+import 'package:unpam_mobile/core/widgets/the_pams_toast.dart';
 class MentariNativeQuizScreen extends StatefulWidget {
   final MentariModuleModel module;
   final String courseTitle;
   final String sectionTitle;
+  final bool autoStartAiSolve;
 
   const MentariNativeQuizScreen({
     super.key,
     required this.module,
     required this.courseTitle,
     required this.sectionTitle,
+    this.autoStartAiSolve = false,
   });
 
+  /// Mencocokkan jawaban AI ke soal secara ketat berdasarkan ID unik soal, lalu
+  /// nomor soal asli (`question.number`), lalu posisi eksak `results[position]`.
+  /// Menghindari bug off-by-one (`idx == position`) yang menggeser Soal #2..#N.
+  static Map<String, dynamic>? matchSolutionForQuestion({
+    required MentariQuizQuestionModel question,
+    required int position,
+    required List<Map<String, dynamic>> results,
+  }) {
+    if (results.isEmpty) return null;
+    for (final r in results) {
+      final rid = r['id']?.toString();
+      if (rid != null && rid.isNotEmpty && rid == question.id) {
+        return r;
+      }
+    }
+    if (position >= 0 && position < results.length) {
+      final positional = results[position];
+      final posIdx = (positional['index'] as num?)?.toInt();
+      if (posIdx == null || posIdx == question.number || posIdx == position + 1) {
+        return positional;
+      }
+    }
+    for (final r in results) {
+      final idx = (r['index'] as num?)?.toInt();
+      if (idx != null && idx == question.number) {
+        return r;
+      }
+    }
+    return position >= 0 && position < results.length ? results[position] : null;
+  }
+
   @override
-  State<MentariNativeQuizScreen> createState() => _MentariNativeQuizScreenState();
+  State<MentariNativeQuizScreen> createState() =>
+      _MentariNativeQuizScreenState();
 }
 
 class _MentariNativeQuizScreenState extends State<MentariNativeQuizScreen> {
@@ -31,13 +69,20 @@ class _MentariNativeQuizScreenState extends State<MentariNativeQuizScreen> {
   bool _isLoading = true;
   bool _isSolvingWithAi = false;
   bool _isSubmitting = false;
+  bool _isSavingAnswer = false;
+  bool _isAlreadyFinished = false;
+  double? _existingGrade;
+  String? _blockMessage;
+  String? _lastSaveStatus;
+  String? _lastSolvedAiName;
   Timer? _timer;
-  late int _remainingSeconds;
+  int _remainingSeconds = 0;
 
   @override
   void initState() {
     super.initState();
-    _remainingSeconds = widget.module.quizDurationMinutes * 60;
+    _remainingSeconds =
+        (widget.module.quizDurationMinutes * 60).clamp(0, 86400);
     _loadQuestions();
   }
 
@@ -49,6 +94,7 @@ class _MentariNativeQuizScreenState extends State<MentariNativeQuizScreen> {
 
   void _startTimer() {
     _timer?.cancel();
+    if (_remainingSeconds <= 0) return;
     _timer = Timer.periodic(const Duration(seconds: 1), (t) {
       if (!mounted) {
         t.cancel();
@@ -63,20 +109,31 @@ class _MentariNativeQuizScreenState extends State<MentariNativeQuizScreen> {
   }
 
   Future<void> _loadQuestions() async {
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _blockMessage = null;
+      _isAlreadyFinished = false;
+    });
     try {
       final provider = context.read<MentariProvider>();
-      final loaded = await provider.service.fetchQuizQuestions(
-        widget.module,
-        courseTitle: widget.courseTitle,
-        sectionTitle: widget.sectionTitle,
-      );
+      final bundle = await provider.service.loadQuizSession(widget.module);
       if (!mounted) return;
+
       setState(() {
-        _questions = loaded;
+        _questions = bundle.questions;
+        _remainingSeconds = bundle.timeLeftSeconds.clamp(0, 86400);
+        _isAlreadyFinished = bundle.isAlreadyFinished;
+        _existingGrade = bundle.existingGrade;
+        _blockMessage = bundle.blockMessage;
         _isLoading = false;
       });
-      _startTimer();
+
+      if (_questions.isNotEmpty) {
+        _startTimer();
+        if (widget.autoStartAiSolve && mounted) {
+          await _autoSolveAndSubmitWithAi();
+        }
+      }
     } on CloudflareChallengeException catch (e) {
       if (!mounted) return;
       setState(() => _isLoading = false);
@@ -86,102 +143,283 @@ class _MentariNativeQuizScreenState extends State<MentariNativeQuizScreen> {
         portalTitle: 'Mentari LMS',
       );
       if (cleared == true && mounted) {
+        context.read<MentariProvider>().service.webFetcher?.resetSession();
         await _loadQuestions();
       }
-    } catch (_) {
-      if (mounted) setState(() => _isLoading = false);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _blockMessage = e.toString().replaceFirst('Exception: ', '');
+      });
     }
   }
 
-  void _selectOption(int questionIndex, String optionId) {
+  Future<void> _selectOption(int questionIndex, String optionId) async {
     if (questionIndex < 0 || questionIndex >= _questions.length) return;
+    final question = _questions[questionIndex];
+    String? optionText;
+    for (final opt in question.options) {
+      if (opt.id == optionId) {
+        optionText = opt.text;
+        break;
+      }
+    }
     setState(() {
-      _questions[questionIndex] = _questions[questionIndex].copyWith(
-        selectedOptionId: optionId,
-      );
+      _questions[questionIndex] = question.copyWith(selectedOptionId: optionId);
+      _isSavingAnswer = true;
+      _lastSaveStatus = 'Menyimpan ke Mentari...';
     });
+
+    try {
+      final saved =
+          await context.read<MentariProvider>().service.saveSingleQuizAnswer(
+                quizUserSoalId: question.id,
+                optionId: optionId,
+                questionText: question.questionText,
+                optionText: optionText,
+              );
+      if (!mounted) return;
+      setState(() {
+        _isSavingAnswer = false;
+        _lastSaveStatus = saved
+            ? 'Tersimpan ke server Mentari'
+            : 'Belum tersinkron (akan dikirim saat submit)';
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isSavingAnswer = false;
+        _lastSaveStatus =
+            'Gagal sinkron otomatis (akan dikirim ulang saat submit)';
+      });
+    }
   }
 
-  Future<void> _solveWithAi() async {
-    if (_questions.isEmpty || _isSolvingWithAi) return;
+  Future<void> _copyCurrentQuestion() async {
+    if (_questions.isEmpty) return;
+    final q = _questions[_currentIndex];
+    final buf = StringBuffer()
+      ..writeln('${q.number}. ${q.questionText}')
+      ..writeln();
+    for (final opt in q.options) {
+      buf.writeln('${opt.label}. ${opt.text}');
+    }
+    await Clipboard.setData(ClipboardData(text: buf.toString().trim()));
+    if (!mounted) return;
+    ThePamsToast.success(context, 'Soal & opsi jawaban berhasil disalin.');
+  }
+
+  Future<({int solvedCount, int failedCount, String? firstError})> _solveWithAi({
+    bool bypassCache = false,
+  }) async {
+    if (_questions.isEmpty || _isSolvingWithAi) {
+      return (solvedCount: 0, failedCount: 0, firstError: null);
+    }
     setState(() => _isSolvingWithAi = true);
+
+    var solvedCount = 0;
+    var failedCount = 0;
+    String? firstError;
 
     try {
       final aiProv = context.read<AiProvider>();
       final payload = _questions.map((q) {
         return {
+          'id': q.id,
           'index': q.number,
           'question': q.questionText,
-          'options': q.options.map((o) => '${o.label}. ${o.text}').toList(),
+          'options': q.options.map((o) => o.text).toList(),
         };
       }).toList();
 
       final results = await aiProv.solveQuizQuestions(
         questions: payload,
         courseName: widget.courseTitle,
+        sectionTitle: widget.sectionTitle,
+        bypassCache: bypassCache,
       );
 
-      if (!mounted) return;
+      if (!mounted) {
+        return (solvedCount: 0, failedCount: 0, firstError: null);
+      }
 
+      final toSave = <(String, String, String, String)>[];
       setState(() {
         for (var i = 0; i < _questions.length; i++) {
           final q = _questions[i];
-          Map<String, dynamic>? match;
-          for (final r in results) {
-            final idx = (r['index'] as num?)?.toInt();
-            if (idx == q.number || idx == i + 1 || idx == i) {
-              match = r;
-              break;
-            }
-          }
-          if (match == null && i < results.length) {
-            match = results[i];
-          }
-          if (match != null) {
-            final bestIndex = (match['bestOptionIndex'] as num?)?.toInt() ?? 0;
-            final clamped = bestIndex.clamp(0, q.options.length - 1);
-            final recommendedId = q.options.isNotEmpty ? q.options[clamped].id : 'A';
-            final reason = (match['reason'] ?? match['explanation'] ?? 'Direkomendasikan berdasarkan analisis materi perkuliahan.').toString();
+          final match = MentariNativeQuizScreen.matchSolutionForQuestion(
+            question: q,
+            position: i,
+            results: results,
+          );
+          if (match != null && q.options.isNotEmpty) {
+            final isFallback = match['isFallback'] == true;
+            final rawBestIndex = (match['bestOptionIndex'] as num?)?.toInt();
+            final sourceLabel = (match['sourceLabel'] ?? '').toString().trim();
+            final confidence = (match['confidence'] as num?)?.toInt();
+            final reason = (match['reason'] ??
+                    match['explanation'] ??
+                    'Direkomendasikan berdasarkan analisis materi perkuliahan.')
+                .toString();
 
+            if (isFallback || rawBestIndex == null || rawBestIndex < 0) {
+              failedCount++;
+              firstError ??=
+                  (match['errorDetail'] ?? reason).toString().trim();
+              _questions[i] = q.copyWith(
+                aiSourceLabel:
+                    sourceLabel.isNotEmpty ? sourceLabel : 'AI belum merespons',
+                aiConfidence: 0,
+                aiExplanation: reason,
+              );
+              continue;
+            }
+
+            final clamped = rawBestIndex.clamp(0, q.options.length - 1);
+            final recommendedOpt = q.options[clamped];
+            final recommendedId = recommendedOpt.id;
+
+            solvedCount++;
+            if (sourceLabel.isNotEmpty) {
+              _lastSolvedAiName = sourceLabel;
+            }
             _questions[i] = q.copyWith(
               aiRecommendedOptionId: recommendedId,
-              selectedOptionId: q.selectedOptionId ?? recommendedId,
+              selectedOptionId: recommendedId,
+              aiSourceLabel: sourceLabel.isNotEmpty ? sourceLabel : null,
+              aiConfidence: confidence,
               aiExplanation: reason,
             );
+            toSave.add((
+              q.id,
+              recommendedId,
+              q.questionText,
+              recommendedOpt.text,
+            ));
           }
         }
       });
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('The PAMs AI telah menganalisis soal dan menandai rekomendasi jawaban.'),
-          backgroundColor: AppTheme.successGreen,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+      final mentariService = context.read<MentariProvider>().service;
+      for (var idx = 0; idx < toSave.length; idx++) {
+        final item = toSave[idx];
+        if (mounted) {
+          setState(() {
+            _isSavingAnswer = true;
+            _lastSaveStatus =
+                'Menyimpan jawaban AI (${idx + 1}/${toSave.length}) ke Mentari...';
+          });
+        }
+        await mentariService.saveSingleQuizAnswer(
+          quizUserSoalId: item.$1,
+          optionId: item.$2,
+          questionText: item.$3,
+          optionText: item.$4,
+        );
+      }
+
+      if (!mounted) {
+        return (
+          solvedCount: solvedCount,
+          failedCount: failedCount,
+          firstError: firstError,
+        );
+      }
+      setState(() {
+        _isSavingAnswer = false;
+        _lastSaveStatus = failedCount == 0
+            ? 'Seluruh $solvedCount jawaban AI berhasil disimpan ke Mentari.'
+            : '$solvedCount soal terjawab, $failedCount soal belum terjawab oleh AI.';
+      });
+
+      if (failedCount > 0) {
+        ThePamsToast.error(context, firstError ??
+                  'Sebagian soal belum bisa dijawab AI. Periksa koneksi internet atau pengaturan kunci AI Anda.');
+      } else {
+        ThePamsToast.success(context, bypassCache
+                  ? 'AI selesai menganalisis ulang seluruh soal dari awal.'
+                  : 'The PAMs AI selesai menganalisis soal & menyimpan pilihan ke Mentari.');
+      }
     } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Gagal menganalisis dengan AI: $e'),
-          backgroundColor: AppTheme.dangerRed,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+      failedCount = _questions.length;
+      const errMsg = 'AI sedang tidak dapat dihubungi. Coba lagi sebentar.';
+      firstError = errMsg;
+      if (!mounted) {
+        return (
+          solvedCount: solvedCount,
+          failedCount: failedCount,
+          firstError: firstError,
+        );
+      }
+      ThePamsToast.error(context, errMsg);
     } finally {
       if (mounted) setState(() => _isSolvingWithAi = false);
+    }
+
+    return (
+      solvedCount: solvedCount,
+      failedCount: failedCount,
+      firstError: firstError,
+    );
+  }
+
+  Future<void> _autoSolveAndSubmitWithAi() async {
+    if (_questions.isEmpty || _isSolvingWithAi || _isSubmitting) return;
+    final outcome = await _solveWithAi();
+    if (!mounted) return;
+    // Jangan kirim otomatis bila ada soal yang gagal dijawab AI agar nilai tidak hancur!
+    if (outcome.failedCount > 0) {
+      ThePamsToast.error(context, 'Pengiriman otomatis dibatalkan karena sebagian soal belum terjawab AI. Silakan periksa terlebih dahulu.');
+      return;
+    }
+    final answeredCount =
+        _questions.where((q) => q.selectedOptionId != null).length;
+    if (answeredCount == 0) return;
+
+    setState(() => _isSubmitting = true);
+    try {
+      final answers = <String, String>{};
+      for (final q in _questions) {
+        if (q.selectedOptionId != null) {
+          answers[q.id] = q.selectedOptionId!;
+        }
+      }
+      final provider = context.read<MentariProvider>();
+      final grade = await provider.service.submitQuizAndFetchGrade(
+        widget.module,
+        answers,
+        submittedQuestions: _questions,
+      );
+      provider.markModuleCompleted(widget.module.id);
+
+      if (!mounted) return;
+      _timer?.cancel();
+      ThePamsToast.success(context, grade != null
+                ? '${widget.module.name} selesai otomatis! Nilai Anda: ${grade.toStringAsFixed(0)}'
+                : '${widget.module.name} berhasil diselesaikan & dikirim otomatis oleh AI!', assetPath: ThePamsLottieAssets.submit);
+      Navigator.pop(context, true);
+    } catch (e) {
+      if (!mounted) return;
+      ThePamsToast.error(context, 'Gagal memfinalisasi kuis otomatis: $e');
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
     }
   }
 
   Future<void> _submitQuiz() async {
-    final answeredCount = _questions.where((q) => q.selectedOptionId != null).length;
+    final answeredCount =
+        _questions.where((q) => q.selectedOptionId != null).length;
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text('Kirim Jawaban Kuis?', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+        title: const Text(
+          'Kirim Jawaban Kuis?',
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+        ),
         content: Text(
-          'Anda telah menjawab $answeredCount dari ${_questions.length} soal pada ${widget.module.name}.\n\nKirim dan simpan hasil pengerjaan sekarang?',
+          'Anda telah menjawab $answeredCount dari ${_questions.length} soal pada ${widget.module.name}.\n\nKirim permanen ke server Mentari sekarang?',
           style: const TextStyle(fontSize: 13.5, height: 1.4),
         ),
         actions: [
@@ -195,7 +433,7 @@ class _MentariNativeQuizScreenState extends State<MentariNativeQuizScreen> {
               foregroundColor: Colors.white,
             ),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Kirim Jawaban'),
+            child: const Text('Kirim Sekarang'),
           ),
         ],
       ),
@@ -213,43 +451,109 @@ class _MentariNativeQuizScreenState extends State<MentariNativeQuizScreen> {
       }
 
       final provider = context.read<MentariProvider>();
-      await provider.service.submitQuizAnswers(widget.module, answers);
+      final grade = await provider.service.submitQuizAndFetchGrade(
+        widget.module,
+        answers,
+        submittedQuestions: _questions,
+      );
       provider.markModuleCompleted(widget.module.id);
 
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('${widget.module.name} berhasil dikirim dan diselesaikan!'),
-          backgroundColor: AppTheme.successGreen,
-          behavior: SnackBarBehavior.floating,
+      _timer?.cancel();
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => AlertDialog(
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          title: const Row(
+            children: [
+              Icon(Icons.check_circle_rounded, color: AppTheme.successGreen),
+              SizedBox(width: 8),
+              Text('Kuis Terkirim!', style: TextStyle(fontSize: 17)),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '${widget.module.name} berhasil disubmit ke server Mentari.',
+                style: const TextStyle(fontSize: 13.5),
+              ),
+              if (grade != null) ...[
+                const SizedBox(height: 16),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: AppTheme.successGreen.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Column(
+                    children: [
+                      const Text(
+                        'Nilai Akhir Anda',
+                        style: TextStyle(
+                            fontSize: 12, fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        grade.toStringAsFixed(grade % 1 == 0 ? 0 : 1),
+                        style: const TextStyle(
+                          fontSize: 34,
+                          fontWeight: FontWeight.w900,
+                          color: AppTheme.successGreen,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            ElevatedButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Selesai'),
+            ),
+          ],
         ),
       );
-      Navigator.pop(context, true);
+      if (mounted) Navigator.pop(context, true);
+    } catch (e) {
+      if (!mounted) return;
+      ThePamsToast.error(context, 'Gagal mengirim kuis: $e');
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
   }
 
   String _formatTimer(int totalSeconds) {
-    final m = (totalSeconds ~/ 60).toString().padLeft(2, '0');
-    final s = (totalSeconds % 60).toString().padLeft(2, '0');
+    final safe = totalSeconds < 0 ? 0 : totalSeconds;
+    final m = (safe ~/ 60).toString().padLeft(2, '0');
+    final s = (safe % 60).toString().padLeft(2, '0');
     return '$m:$s';
   }
 
   @override
   Widget build(BuildContext context) {
-    final currentQuestion = _questions.isNotEmpty ? _questions[_currentIndex] : null;
-    final answeredCount = _questions.where((q) => q.selectedOptionId != null).length;
+    final colors = context.appColors;
+    final selectedAiName = context.watch<AiProvider>().activeModel.shortName;
+    final aiModelName = _lastSolvedAiName ?? selectedAiName;
+    final currentQuestion =
+        _questions.isNotEmpty ? _questions[_currentIndex] : null;
+    final answeredCount =
+        _questions.where((q) => q.selectedOptionId != null).length;
 
-    return Scaffold(
-      backgroundColor: AppTheme.bgGrey,
+    return LiquidGlassScaffold(
       appBar: AppBar(
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
               widget.module.name,
-              style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.bold),
+              style:
+                  const TextStyle(fontSize: 15.5, fontWeight: FontWeight.bold),
             ),
             Text(
               '${widget.sectionTitle} • ${widget.courseTitle}',
@@ -258,376 +562,570 @@ class _MentariNativeQuizScreenState extends State<MentariNativeQuizScreen> {
           ],
         ),
         actions: [
-          Container(
-            margin: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.16),
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Row(
-              children: [
-                const Icon(Icons.timer_outlined, size: 15, color: AppTheme.accentGold),
-                const SizedBox(width: 4),
-                Text(
-                  _formatTimer(_remainingSeconds),
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
+          if (_questions.isNotEmpty)
+            Container(
+              margin: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: _remainingSeconds < 60
+                    ? AppTheme.dangerRed
+                    : Colors.white.withValues(alpha: 0.18),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.timer_outlined,
+                    size: 15,
                     color: Colors.white,
                   ),
-                ),
-              ],
+                  const SizedBox(width: 4),
+                  Text(
+                    _formatTimer(_remainingSeconds),
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
           IconButton(
             tooltip: 'Verifikasi Cloudflare',
             icon: const Icon(Icons.verified_user_outlined, size: 20),
-            onPressed: () {
-              CloudflareClearanceModal.show(
+            onPressed: () async {
+              final mentariService = context.read<MentariProvider>().service;
+              final cleared = await CloudflareClearanceModal.show(
                 context,
                 targetUrl: ApiConstants.mentariBaseUrl,
                 portalTitle: 'Mentari LMS',
               );
+              if (cleared == true && mounted) {
+                mentariService.webFetcher?.resetSession();
+                await _loadQuestions();
+              }
             },
           ),
         ],
       ),
-      body: _isLoading
-          ? const Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  CircularProgressIndicator(color: AppTheme.primaryBlue),
-                  SizedBox(height: 12),
-                  Text('Memuat lembar soal kuis native...', style: TextStyle(color: AppTheme.textMuted)),
-                ],
-              ),
-            )
-          : Column(
+      body: Stack(
+        children: [
+          _buildBody(colors, aiModelName, currentQuestion, answeredCount),
+          if (_isSolvingWithAi)
+            ThePamsAiThinkingOverlay(
+              title: '$selectedAiName sedang menganalisis ${widget.module.name}...',
+              subtitle:
+                  'Menyusun jawaban terbaik untuk ${_questions.length} soal. Mohon tunggu sebentar.',
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBody(
+    AppColorTokens colors,
+    String aiModelName,
+    MentariQuizQuestionModel? currentQuestion,
+    int answeredCount,
+  ) {
+    if (_isLoading) {
+      return const ThePamsLottieLoader(
+        message: 'Memuat soal kuis dari Mentari...',
+        size: 148,
+      );
+    }
+
+    if (_isAlreadyFinished) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Container(
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              color: colors.surface,
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(color: colors.border),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                // Baris Navigasi Nomor Soal & Tombol AI Solver
-                Container(
-                  color: Colors.white,
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-                  child: Column(
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              'Terjawab: $answeredCount / ${_questions.length} Soal',
-                              style: const TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.bold,
-                                color: AppTheme.textDark,
-                              ),
-                            ),
-                          ),
-                          ElevatedButton.icon(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: AppTheme.accentGold,
-                              foregroundColor: Colors.white,
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                              visualDensity: VisualDensity.compact,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                            ),
-                            onPressed: _isSolvingWithAi ? null : _solveWithAi,
-                            icon: _isSolvingWithAi
-                                ? const SizedBox(
-                                    width: 14,
-                                    height: 14,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color: Colors.white,
-                                    ),
-                                  )
-                                : const Icon(Icons.auto_awesome_rounded, size: 16),
-                            label: Text(
-                              _isSolvingWithAi ? 'Menganalisis...' : 'AI Quiz Solver',
-                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      SizedBox(
-                        height: 36,
-                        child: ListView.separated(
-                          scrollDirection: Axis.horizontal,
-                          itemCount: _questions.length,
-                          separatorBuilder: (_, __) => const SizedBox(width: 8),
-                          itemBuilder: (ctx, idx) {
-                            final q = _questions[idx];
-                            final isCurrent = idx == _currentIndex;
-                            final isAnswered = q.selectedOptionId != null;
-                            return InkWell(
-                              borderRadius: BorderRadius.circular(10),
-                              onTap: () => setState(() => _currentIndex = idx),
-                              child: Container(
-                                width: 38,
-                                alignment: Alignment.center,
-                                decoration: BoxDecoration(
-                                  color: isCurrent
-                                      ? AppTheme.primaryBlue
-                                      : (isAnswered
-                                          ? AppTheme.successGreen.withOpacity(0.15)
-                                          : AppTheme.bgGrey),
-                                  borderRadius: BorderRadius.circular(10),
-                                  border: Border.all(
-                                    color: isCurrent
-                                        ? AppTheme.primaryBlue
-                                        : (isAnswered ? AppTheme.successGreen : AppTheme.cardBorder),
-                                  ),
-                                ),
-                                child: Text(
-                                  '${idx + 1}',
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.bold,
-                                    color: isCurrent
-                                        ? Colors.white
-                                        : (isAnswered ? AppTheme.successGreen : AppTheme.textDark),
-                                  ),
-                                ),
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-                    ],
+                ThePamsLottie(
+                  assetPath: (_existingGrade != null && _existingGrade! >= 80)
+                      ? ThePamsLottieAssets.celebration
+                      : ThePamsLottieAssets.checkBlue,
+                  size: (_existingGrade != null && _existingGrade! >= 80)
+                      ? 136
+                      : 108,
+                  repeat: false,
+                  fallbackIcon: Icons.verified_rounded,
+                  fallbackColor: AppTheme.successGreen,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  '${widget.module.name} Sudah Selesai',
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                    color: colors.textPrimary,
                   ),
                 ),
-                const Divider(height: 1, color: AppTheme.cardBorder),
-
-                // Isi Soal & Pilihan Jawaban
-                if (currentQuestion != null)
-                  Expanded(
-                    child: ListView(
-                      padding: const EdgeInsets.all(16),
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(18),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: AppTheme.cardBorder),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                decoration: BoxDecoration(
-                                  color: AppTheme.primaryBlue.withOpacity(0.1),
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: Text(
-                                  'Pertanyaan ${currentQuestion.number}',
-                                  style: const TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.bold,
-                                    color: AppTheme.primaryBlue,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 12),
-                              Text(
-                                currentQuestion.questionText,
-                                style: const TextStyle(
-                                  fontSize: 14.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppTheme.textDark,
-                                  height: 1.45,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-
-                        // Daftar Pilihan Ganda
-                        ...currentQuestion.options.map((opt) {
-                          final isSelected = currentQuestion.selectedOptionId == opt.id;
-                          final isAiRecommended = currentQuestion.aiRecommendedOptionId == opt.id;
-
-                          return Container(
-                            margin: const EdgeInsets.only(bottom: 10),
-                            decoration: BoxDecoration(
-                              color: isSelected
-                                  ? AppTheme.primaryBlue.withOpacity(0.08)
-                                  : Colors.white,
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(
-                                color: isSelected
-                                    ? AppTheme.primaryBlue
-                                    : (isAiRecommended ? AppTheme.accentGold : AppTheme.cardBorder),
-                                width: isSelected || isAiRecommended ? 1.6 : 1.0,
-                              ),
-                            ),
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(14),
-                              onTap: () => _selectOption(_currentIndex, opt.id),
-                              child: Padding(
-                                padding: const EdgeInsets.all(14),
-                                child: Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Container(
-                                      width: 30,
-                                      height: 30,
-                                      alignment: Alignment.center,
-                                      decoration: BoxDecoration(
-                                        color: isSelected
-                                            ? AppTheme.primaryBlue
-                                            : AppTheme.bgGrey,
-                                        shape: BoxShape.circle,
-                                      ),
-                                      child: Text(
-                                        opt.label,
-                                        style: TextStyle(
-                                          fontSize: 12.5,
-                                          fontWeight: FontWeight.bold,
-                                          color: isSelected ? Colors.white : AppTheme.textDark,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            opt.text,
-                                            style: TextStyle(
-                                              fontSize: 13.5,
-                                              height: 1.35,
-                                              fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
-                                              color: AppTheme.textDark,
-                                            ),
-                                          ),
-                                          if (isAiRecommended) ...[
-                                            const SizedBox(height: 6),
-                                            Container(
-                                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
-                                              decoration: BoxDecoration(
-                                                color: AppTheme.accentGold.withOpacity(0.15),
-                                                borderRadius: BorderRadius.circular(6),
-                                              ),
-                                              child: const Row(
-                                                mainAxisSize: MainAxisSize.min,
-                                                children: [
-                                                  Icon(Icons.auto_awesome, size: 12, color: AppTheme.accentGold),
-                                                  SizedBox(width: 4),
-                                                  Text(
-                                                    'Rekomendasi The PAMs AI',
-                                                    style: TextStyle(
-                                                      fontSize: 10.5,
-                                                      fontWeight: FontWeight.bold,
-                                                      color: AppTheme.accentGold,
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                          ],
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          );
-                        }),
-
-                        if (currentQuestion.aiExplanation != null &&
-                            currentQuestion.aiExplanation!.isNotEmpty) ...[
-                          const SizedBox(height: 6),
-                          Container(
-                            padding: const EdgeInsets.all(14),
-                            decoration: BoxDecoration(
-                              color: AppTheme.accentGold.withOpacity(0.1),
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(color: AppTheme.accentGold.withOpacity(0.35)),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const Row(
-                                  children: [
-                                    Icon(Icons.psychology_rounded, color: AppTheme.accentGold, size: 18),
-                                    SizedBox(width: 6),
-                                    Text(
-                                      'Pembahasan The PAMs AI',
-                                      style: TextStyle(
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.bold,
-                                        color: AppTheme.textDark,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  currentQuestion.aiExplanation!,
-                                  style: const TextStyle(
-                                    fontSize: 12.5,
-                                    color: AppTheme.textDark,
-                                    height: 1.4,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ],
+                if (_existingGrade != null) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    'Nilai Anda: ${_existingGrade!.toStringAsFixed(_existingGrade! % 1 == 0 ? 0 : 1)} / 100',
+                    style: const TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w900,
+                      color: AppTheme.successGreen,
                     ),
                   ),
-
-                // Bottom Bar Navigasi Soal & Submit
-                Container(
-                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
-                  decoration: const BoxDecoration(
-                    color: Colors.white,
-                    border: Border(top: BorderSide(color: AppTheme.cardBorder)),
-                  ),
-                  child: Row(
-                    children: [
-                      if (_currentIndex > 0)
-                        OutlinedButton.icon(
-                          onPressed: () => setState(() => _currentIndex--),
-                          icon: const Icon(Icons.chevron_left_rounded, size: 18),
-                          label: const Text('Sebelumnya'),
-                        ),
-                      const Spacer(),
-                      if (_currentIndex < _questions.length - 1)
-                        ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppTheme.primaryBlue,
-                            foregroundColor: Colors.white,
-                          ),
-                          onPressed: () => setState(() => _currentIndex++),
-                          icon: const Icon(Icons.chevron_right_rounded, size: 18),
-                          label: const Text('Selanjutnya'),
-                        )
-                      else
-                        ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppTheme.successGreen,
-                            foregroundColor: Colors.white,
-                          ),
-                          onPressed: _isSubmitting ? null : _submitQuiz,
-                          icon: const Icon(Icons.check_circle_outline_rounded, size: 18),
-                          label: Text(_isSubmitting ? 'Mengirim...' : 'Kirim Jawaban'),
-                        ),
-                    ],
-                  ),
+                ],
+                const SizedBox(height: 18),
+                ElevatedButton(
+                  onPressed: () => Navigator.pop(context, true),
+                  child: const Text('Kembali ke Mata Kuliah'),
                 ),
               ],
             ),
+          ),
+        ),
+      );
+    }
+
+    if (_blockMessage != null || _questions.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Container(
+            padding: const EdgeInsets.all(22),
+            decoration: BoxDecoration(
+              color: colors.surface,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: colors.border),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.info_outline_rounded,
+                  size: 46,
+                  color: AppTheme.accentGold,
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  _blockMessage ?? 'Belum ada soal tersedia pada kuis ini.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: colors.textPrimary,
+                    height: 1.4,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                ElevatedButton.icon(
+                  onPressed: _loadQuestions,
+                  icon: const Icon(Icons.refresh_rounded, size: 18),
+                  label: const Text('Coba Muat Ulang'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      children: [
+        // Top question pill navigator + inline AI bar
+        Container(
+          color: colors.surface,
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          child: Column(
+            children: [
+              SizedBox(
+                height: 36,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: _questions.length,
+                  separatorBuilder: (_, __) => const SizedBox(width: 8),
+                  itemBuilder: (ctx, idx) {
+                    final q = _questions[idx];
+                    final isCurrent = idx == _currentIndex;
+                    final isAnswered = q.selectedOptionId != null;
+                    return InkWell(
+                      borderRadius: BorderRadius.circular(18),
+                      onTap: () => setState(() => _currentIndex = idx),
+                      child: Container(
+                        width: 36,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: isCurrent
+                              ? AppTheme.primaryLight
+                              : (isAnswered
+                                  ? AppTheme.successGreen
+                                      .withValues(alpha: 0.16)
+                                  : colors.surfaceAlt),
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: isCurrent
+                                ? AppTheme.primaryLight
+                                : (isAnswered
+                                    ? AppTheme.successGreen
+                                    : colors.border),
+                          ),
+                        ),
+                        child: Text(
+                          '${idx + 1}',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.bold,
+                            color: isCurrent
+                                ? Colors.white
+                                : (isAnswered
+                                    ? AppTheme.successGreen
+                                    : colors.textPrimary),
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: colors.surfaceAlt,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: colors.border),
+                      ),
+                      child: Text(
+                        '$answeredCount/${_questions.length} • $aiModelName',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: colors.textMuted,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  TextButton(
+                    onPressed: _copyCurrentQuestion,
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                    ),
+                    child: const Text(
+                      'Salin',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Analisis Ulang dari Awal',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: (_isSolvingWithAi || _isSubmitting)
+                        ? null
+                        : () => _solveWithAi(bypassCache: true),
+                    icon: Icon(
+                      Icons.refresh_rounded,
+                      size: 19,
+                      color: colors.accent,
+                    ),
+                  ),
+                  ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppTheme.primaryLight,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 8,
+                      ),
+                      visualDensity: VisualDensity.compact,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                    ),
+                    onPressed: (_isSolvingWithAi || _isSubmitting)
+                        ? null
+                        : () => _solveWithAi(),
+                    icon: _isSolvingWithAi
+                        ? const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: ThePamsMiniLoader(size: 36, assetPath: ThePamsLottieAssets.aiThinking),
+                          )
+                        : const Icon(Icons.auto_awesome_rounded, size: 15),
+                    label: Text(
+                      _isSolvingWithAi
+                          ? 'Menganalisis...'
+                          : 'Jawab Otomatis (AI)',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              if (_lastSaveStatus != null) ...[
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Icon(
+                      _isSavingAnswer
+                          ? Icons.sync_rounded
+                          : Icons.cloud_done_outlined,
+                      size: 13,
+                      color: _isSavingAnswer
+                          ? AppTheme.accentGold
+                          : AppTheme.successGreen,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      _lastSaveStatus!,
+                      style: TextStyle(fontSize: 11, color: colors.textMuted),
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+        Divider(height: 1, color: colors.border),
+
+        if (currentQuestion != null)
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    color: colors.surface,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: colors.border),
+                  ),
+                  child: Text(
+                    currentQuestion.questionText,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: colors.textPrimary,
+                      height: 1.45,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                ...currentQuestion.options.map((opt) {
+                  final isSelected = currentQuestion.selectedOptionId == opt.id;
+                  final isAiRec =
+                      currentQuestion.aiRecommendedOptionId == opt.id;
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(16),
+                      onTap: () => _selectOption(_currentIndex, opt.id),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 160),
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: isSelected
+                              ? AppTheme.primaryLight
+                              : colors.surface,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: isSelected
+                                ? AppTheme.primaryLight
+                                : (isAiRec
+                                    ? AppTheme.accentGold
+                                    : colors.border),
+                            width: isSelected || isAiRec ? 1.6 : 1,
+                          ),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Container(
+                              width: 28,
+                              height: 28,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: isSelected
+                                    ? Colors.white.withValues(alpha: 0.22)
+                                    : colors.surfaceAlt,
+                                shape: BoxShape.circle,
+                              ),
+                              child: Text(
+                                opt.label,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w800,
+                                  color:
+                                      isSelected ? Colors.white : colors.accent,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                opt.text,
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  height: 1.4,
+                                  color: isSelected
+                                      ? Colors.white
+                                      : colors.textPrimary,
+                                  fontWeight: isSelected
+                                      ? FontWeight.w600
+                                      : FontWeight.w400,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                }),
+                if (currentQuestion.aiExplanation != null) ...[
+                  const SizedBox(height: 6),
+                  Builder(
+                    builder: (_) {
+                      final isFailed = (currentQuestion.aiConfidence ?? 100) == 0;
+                      final accentColor = isFailed
+                          ? AppTheme.dangerRed
+                          : AppTheme.accentGold;
+                      final sourceText = currentQuestion.aiSourceLabel;
+                      final conf = currentQuestion.aiConfidence;
+                      return Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: accentColor.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: accentColor.withValues(alpha: 0.45),
+                          ),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (sourceText != null &&
+                                sourceText.isNotEmpty) ...[
+                              Row(
+                                children: [
+                                  Icon(
+                                    isFailed
+                                        ? Icons.warning_amber_rounded
+                                        : Icons.auto_awesome_rounded,
+                                    size: 16,
+                                    color: accentColor,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    conf != null && conf > 0
+                                        ? '$sourceText • Yakin $conf%'
+                                        : sourceText,
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: accentColor,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                            ],
+                            Text(
+                              currentQuestion.aiExplanation!,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: colors.textPrimary,
+                                height: 1.4,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ],
+              ],
+            ),
+          ),
+
+        // Bottom Prev / Next / Submit bar
+        Container(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+          decoration: BoxDecoration(
+            color: colors.surface,
+            border: Border(top: BorderSide(color: colors.border)),
+          ),
+          child: SafeArea(
+            top: false,
+            child: Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: _currentIndex > 0
+                        ? () => setState(() => _currentIndex--)
+                        : null,
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    child: const Text('Sebelumnya'),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _currentIndex < _questions.length - 1
+                      ? ElevatedButton(
+                          onPressed: () => setState(() => _currentIndex++),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppTheme.primaryLight,
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          child: const Text('Berikutnya'),
+                        )
+                      : ElevatedButton(
+                          onPressed: _isSubmitting ? null : _submitQuiz,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppTheme.successGreen,
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          child: _isSubmitting
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: ThePamsMiniLoader(size: 36, assetPath: ThePamsLottieAssets.submit),
+                                )
+                              : const Text('Kirim Kuis'),
+                        ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

@@ -98,6 +98,23 @@ class BiometricAuthService {
     }
   }
 
+  /// Membaca kredensial tersimpan dari Secure Storage untuk prefill sesi login aktif
+  Future<Map<String, String>?> readStoredCredentials() async {
+    try {
+      final nim = await _secureStorage.read(key: ApiConstants.secureNimKey);
+      final pass = await _secureStorage.read(key: ApiConstants.securePasswordKey);
+      if (nim == null || pass == null || nim.isEmpty || pass.isEmpty) {
+        return null;
+      }
+      return {
+        'nim': nim,
+        'password': pass,
+      };
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Mengambil kredensial setelah lolos otentikasi biometrik
   Future<Map<String, String>?> getCredentialsWithBiometric({
     String reason = 'Otentikasi sidik jari untuk login otomatis ke portal Mentari.',

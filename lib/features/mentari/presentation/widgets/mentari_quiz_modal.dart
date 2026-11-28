@@ -5,7 +5,8 @@ import 'package:webview_flutter/webview_flutter.dart';
 import '../../../../theme/app_theme.dart';
 import '../../../../core/constants/api_constants.dart';
 import '../../../../core/services/storage_service.dart';
-
+
+import 'package:unpam_mobile/core/utils/app_logger.dart';
 class MentariQuizModal extends StatefulWidget {
   final String title;
   final String url;
@@ -118,7 +119,9 @@ class _MentariQuizModalState extends State<MentariQuizModal> {
   } catch (e) {}
 })(${jsonEncode(token)});
 ''');
-    } catch (_) {}
+    } catch (err) {
+      AppLogger.warn('MentariQuizModal', err);
+    }
   }
 
   Future<void> _injectAutoNavigator() async {
@@ -158,7 +161,9 @@ class _MentariQuizModalState extends State<MentariQuizModal> {
   } catch (e) {}
 })(${jsonEncode(secId)}, ${jsonEncode(actName)});
 ''');
-    } catch (_) {}
+    } catch (err) {
+      AppLogger.warn('MentariQuizModal', err);
+    }
   }
 
   Future<bool> _onWillPop() async {

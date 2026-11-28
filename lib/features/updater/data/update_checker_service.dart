@@ -10,6 +10,7 @@ import 'package:unpam_mobile/core/services/notification_service.dart';
 import 'package:unpam_mobile/features/updater/domain/models/app_update_info.dart';
 import 'package:unpam_mobile/features/updater/domain/models/github_release.dart';
 
+import 'package:unpam_mobile/core/utils/app_logger.dart';
 class UpdateCheckerService {
   final Dio _dio = Dio();
   static const String _repoOwner = 'codewithtama';
@@ -51,7 +52,9 @@ class UpdateCheckerService {
               fallbackResp.data!.isNotEmpty) {
             data = fallbackResp.data!.first as Map<String, dynamic>;
           }
-        } catch (_) {}
+        } catch (err) {
+          AppLogger.warn('UpdateCheckerService', err);
+        }
       }
 
       if (data != null) {
@@ -125,7 +128,9 @@ class UpdateCheckerService {
               );
             }
           }
-        } catch (_) {}
+        } catch (err) {
+          AppLogger.warn('UpdateCheckerService', err);
+        }
       }
     } catch (_) {
       // Offline atau repository belum memiliki rilis
@@ -149,7 +154,9 @@ class UpdateCheckerService {
         // agar canonical path dikenali oleh open_filex sebagai app-specific dir
         // dan tidak memicu penolakan izin MANAGE_EXTERNAL_STORAGE pada Android 11+ (API 30+)
         targetDir = await getExternalStorageDirectory();
-      } catch (_) {}
+      } catch (err) {
+        AppLogger.warn('UpdateCheckerService', err);
+      }
     }
     targetDir ??= await getApplicationSupportDirectory();
 
@@ -163,7 +170,9 @@ class UpdateCheckerService {
     if (await finalFile.exists()) {
       try {
         await finalFile.delete();
-      } catch (_) {}
+      } catch (err) {
+        AppLogger.warn('UpdateCheckerService', err);
+      }
     }
 
     final notifService = NotificationService();
@@ -305,7 +314,9 @@ class UpdateCheckerService {
           try {
             await sink.flush();
             await sink.close();
-          } catch (_) {}
+          } catch (err) {
+            AppLogger.warn('UpdateCheckerService', err);
+          }
           sink = null;
         }
 
@@ -365,7 +376,9 @@ class UpdateCheckerService {
       try {
         final info = await DeviceInfoPlugin().androidInfo;
         return info.supportedAbis;
-      } catch (_) {}
+      } catch (err) {
+        AppLogger.warn('UpdateCheckerService', err);
+      }
     }
     return const [];
   }
@@ -403,7 +416,9 @@ class UpdateCheckerService {
         try {
           final jsonString = jsonEncode(releases.map((e) => e.toJson()).toList());
           await prefs.setString(cacheKey, jsonString);
-        } catch (_) {}
+        } catch (err) {
+          AppLogger.warn('UpdateCheckerService', err);
+        }
 
         return releases;
       }
@@ -419,60 +434,12 @@ class UpdateCheckerService {
         final List<dynamic> list = jsonDecode(cached) as List<dynamic>;
         final releases = list.map((e) => GitHubRelease.fromJson(e as Map<String, dynamic>, supportedAbis: deviceAbis)).toList();
         if (releases.isNotEmpty) return releases;
-      } catch (_) {}
+      } catch (err) {
+        AppLogger.warn('UpdateCheckerService', err);
+      }
     }
 
-    // 3. Fallback: Data riwayat bawaan aplikasi (offline fallback)
-    return _getOfflineFallbackReleases();
-  }
-
-  /// Data riwayat rilis bawaan aplikasi agar selalu tersedia secara offline
-  List<GitHubRelease> _getOfflineFallbackReleases() {
-    return [
-      GitHubRelease(
-        id: 1048,
-        tagName: 'v1.0.48',
-        name: 'Pembaruan The PAMs v1.0.48',
-        body: '''- Navigasi Deadline In-App Terintegrasi: Mengetuk deadline dari daftar Jadwal & Deadline langsung membuka WebView Mentari LMS di tab utama tanpa keluar ke browser eksternal.
-- Push Notifikasi Terpadu: Mengetuk notifikasi pengingat deadline otomatis berpindah ke tab Mentari LMS dan memuat halaman tugas/kuis terkait.
-- Transisi Halus: Dialog jadwal otomatis tertutup secara mulus sebelum halaman target perkuliahan dibuka.''',
-        publishedAt: DateTime(2026, 10, 29, 14, 15),
-        htmlUrl: 'https://github.com/$_repoOwner/$_repoName/releases/tag/v1.0.48',
-        apkDownloadUrl: 'https://github.com/$_repoOwner/$_repoName/releases/download/v1.0.48/app-arm64-v8a-release.apk',
-      ),
-      GitHubRelease(
-        id: 1047,
-        tagName: 'v1.0.47',
-        name: 'Pembaruan The PAMs v1.0.47',
-        body: '''- Optimasi Ekstrem Performa Mentari Sync (Zero-Framedrop & 60-120 FPS): Eliminasi total DOM reflow di WebView menggunakan parser string murni stripHtmlTags.
-- Debounce & Diff-Guard Penjadwalan Alarm: Validasi _areDeadlinesEqual untuk mencegah penulisan disk berlebih dan debounce AlarmManager 2000 ms.
-- Throttling Evaluasi JS: Pemindaian tugas dilakukan 1 kali per navigasi dengan hash caching payload.''',
-        publishedAt: DateTime(2026, 10, 29, 13, 0),
-        htmlUrl: 'https://github.com/$_repoOwner/$_repoName/releases/tag/v1.0.47',
-        apkDownloadUrl: 'https://github.com/$_repoOwner/$_repoName/releases/download/v1.0.47/app-arm64-v8a-release.apk',
-      ),
-      GitHubRelease(
-        id: 1046,
-        tagName: 'v1.0.46',
-        name: 'Pembaruan The PAMs v1.0.46',
-        body: '''- Optimasi Notifikasi Sinkronisasi Deadline (Anti-Spam & Single-Alert): Notifikasi SnackBar pembaruan deadline dibatasi maksimal 1 kali per sesi perkuliahan.
-- Debounce Agregasi Multi-Course: Seluruh tugas dari berbagai mata kuliah diagregasikan ke dalam 1 pesan ringkasan terpadu.
-- Anti-Tumpuk: Memanggil hideCurrentSnackBar() untuk mencegah penumpukan popup berturut-turut di layar.''',
-        publishedAt: DateTime(2026, 10, 29, 11, 30),
-        htmlUrl: 'https://github.com/$_repoOwner/$_repoName/releases/tag/v1.0.46',
-        apkDownloadUrl: 'https://github.com/$_repoOwner/$_repoName/releases/download/v1.0.46/app-arm64-v8a-release.apk',
-      ),
-      GitHubRelease(
-        id: 1045,
-        tagName: 'v1.0.45',
-        name: 'Pembaruan The PAMs v1.0.45',
-        body: '''- Ekstraksi Sempurna Accordion Pertemuan Mentari LMS & Proactive Multi-Course Sync: Mendukung slot aktivitas Pretest, Posttest, Penugasan Terstruktur, dan Forum Diskusi (Pertemuan 1-21).
-- Proactive Background Sync: Memindai kartu mata kuliah dari dashboard Mentari dan mengekstrak tugas secara terotentikasi di background.
-- Smart Due Date & Pembersihan Judul: Menghitung tenggat waktu jatuh tempo mingguan dan membersihkan kode kelas dari nama mata kuliah.''',
-        publishedAt: DateTime(2026, 10, 29, 9, 0),
-        htmlUrl: 'https://github.com/$_repoOwner/$_repoName/releases/tag/v1.0.45',
-        apkDownloadUrl: 'https://github.com/$_repoOwner/$_repoName/releases/download/v1.0.45/app-arm64-v8a-release.apk',
-      ),
-    ];
+    // 3. Jika offline dan belum ada riwayat rilis asli tersimpan, kembalikan daftar kosong (tanpa data palsu)
+    return const [];
   }
 }

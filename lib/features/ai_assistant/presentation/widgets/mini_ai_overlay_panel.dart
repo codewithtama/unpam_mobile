@@ -8,6 +8,8 @@ import 'package:unpam_mobile/features/ai_assistant/presentation/providers/ai_pro
 import 'package:unpam_mobile/theme/app_theme.dart';
 import 'package:unpam_mobile/features/portal/presentation/widgets/in_page_quick_action_pill.dart';
 
+import 'package:unpam_mobile/core/widgets/the_pams_toast.dart';
+import 'package:unpam_mobile/core/widgets/the_pams_loading.dart';
 class MiniAiOverlayPanel extends StatefulWidget {
   final String activePortalName;
   final String activePageTitle;
@@ -96,9 +98,7 @@ class _MiniAiOverlayPanelState extends State<MiniAiOverlayPanel> {
       }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Gagal memilih gambar: $e')),
-      );
+      ThePamsToast.error(context, 'Gagal memilih gambar: $e');
     }
   }
 
@@ -109,14 +109,7 @@ class _MiniAiOverlayPanelState extends State<MiniAiOverlayPanel> {
       final selected = await widget.onExtractSelectedText();
       if (!mounted) return;
       if (selected.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Blok/sorot teks pada halaman web di atas terlebih dahulu, lalu ketuk tombol ini.',
-            ),
-            duration: Duration(seconds: 2),
-          ),
-        );
+        ThePamsToast.info(context, 'Blok/sorot teks pada halaman web di atas terlebih dahulu, lalu ketuk tombol ini.');
         return;
       }
 
@@ -368,10 +361,7 @@ class _MiniAiOverlayPanelState extends State<MiniAiOverlayPanel> {
                     SizedBox(
                       width: 14,
                       height: 14,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: AppTheme.primaryBlue,
-                      ),
+                      child: ThePamsMiniLoader(size: 14, assetPath: ThePamsLottieAssets.aiThinking),
                     ),
                     SizedBox(width: 8),
                     Expanded(
@@ -811,19 +801,9 @@ class _MiniAiOverlayPanelState extends State<MiniAiOverlayPanel> {
                         msg.content,
                       );
                       if (!context.mounted) return;
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            injected
+                      ThePamsToast.success(context, injected
                                 ? 'Jawaban AI berhasil disematkan ke kolom editor halaman web!'
-                                : 'Teks disalin ke clipboard (tidak ditemukan kolom input aktif di halaman).',
-                          ),
-                          backgroundColor: injected
-                              ? AppTheme.successGreen
-                              : AppTheme.textDark,
-                          duration: const Duration(seconds: 2),
-                        ),
-                      );
+                                : 'Teks disalin ke clipboard (tidak ditemukan kolom input aktif di halaman).');
                     },
                     child: Container(
                       padding: const EdgeInsets.symmetric(
@@ -861,12 +841,7 @@ class _MiniAiOverlayPanelState extends State<MiniAiOverlayPanel> {
                   borderRadius: BorderRadius.circular(6),
                   onTap: () {
                     Clipboard.setData(ClipboardData(text: msg.content));
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Jawaban disalin ke clipboard.'),
-                        duration: Duration(seconds: 1),
-                      ),
-                    );
+                    ThePamsToast.info(context, 'Jawaban disalin ke clipboard.');
                   },
                   child: const Padding(
                     padding: EdgeInsets.all(3),

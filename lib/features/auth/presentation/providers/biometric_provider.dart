@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../data/biometric_auth_service.dart';
 
+import 'package:unpam_mobile/core/utils/app_logger.dart';
 class BiometricProvider extends ChangeNotifier {
   final BiometricAuthService _service;
 
@@ -64,6 +65,25 @@ class BiometricProvider extends ChangeNotifier {
 
   Future<Map<String, String>?> getCredentialsForLogin() async {
     return await _service.getCredentialsWithBiometric();
+  }
+
+  /// Membaca kredensial tersimpan di Secure Storage untuk auto-prefill modal login
+  Future<Map<String, String>?> readStoredCredentials() async {
+    return await _service.readStoredCredentials();
+  }
+
+  /// Menyimpan kredensial ke Secure Storage saat user menekan tombol Masuk
+  Future<void> cacheCredentialsSilently({
+    required String nim,
+    required String password,
+  }) async {
+    if (nim.trim().isEmpty || password.isEmpty) return;
+    try {
+      await _service.saveCredentials(nim: nim, password: password);
+      await _init();
+    } catch (err) {
+      AppLogger.warn('BiometricProvider', err);
+    }
   }
 
   Future<void> clearCredentials() async {

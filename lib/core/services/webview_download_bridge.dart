@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'file_download_service.dart';
 
+import 'package:unpam_mobile/core/utils/app_logger.dart';
 /// Representasi transaksi aktif pengunduhan berkas via browser Chromium
 class _ActiveDownload {
   final String id;
@@ -362,7 +363,9 @@ class WebViewDownloadBridge {
       download.timeoutTimer?.cancel();
       try {
         await download.sink.close();
-      } catch (_) {}
+      } catch (err) {
+        AppLogger.warn('WebviewDownloadBridge', err);
+      }
       await _safeDeleteFile(download.tempFile);
     }
   }
@@ -386,6 +389,8 @@ class WebViewDownloadBridge {
       if (await file.exists()) {
         await file.delete();
       }
-    } catch (_) {}
+    } catch (err) {
+      AppLogger.warn('WebviewDownloadBridge', err);
+    }
   }
 }

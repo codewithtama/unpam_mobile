@@ -5,15 +5,68 @@ class MentariScripts {
   static const String fetchChannel = 'MentariFetchChannel';
   static const String statusChannel = 'MentariStatusChannel';
 
+  /// Ekspresi JS terpadu untuk mengekstrak JWT Mentari LMS dari:
+  /// 1. `localStorage.getItem('access')` -> JSON array `[{"token":"eyJ..."}]` atau objek `{"token":"eyJ..."}`
+  /// 2. `localStorage.getItem('mentari_auth_token')`, `access_token`, `token`, `jwt`
+  /// 3. Seluruh key di `localStorage` dan `sessionStorage` yang mengandung pola JWT `eyJ...`
+  static const String extractStoredJwtJs = r'''
+(function() {
+  var jwtRegex = /eyJ[\w-]+\.[\w-]+\.[\w-]+/;
+  function extractFromRaw(val) {
+    if (!val || typeof val !== 'string') return '';
+    var cleaned = val.trim().replace(/^__q_strn\|/, '').replace(/^Bearer\s+/i, '');
+    var directMatch = cleaned.match(jwtRegex);
+    if (directMatch && directMatch[0].length > 20) return directMatch[0];
+    if (cleaned.indexOf('{') !== -1 || cleaned.indexOf('[') !== -1) {
+      try {
+        var parsed = JSON.parse(cleaned);
+        if (Array.isArray(parsed) && parsed.length > 0 && parsed[0]) {
+          var first = parsed[0];
+          var cand = first.token || first.access_token || first.jwt || '';
+          if (typeof cand === 'string' && cand.length > 20) return cand.replace(/^Bearer\s+/i, '').trim();
+        } else if (parsed && typeof parsed === 'object') {
+          var objCand = parsed.token || parsed.access_token || parsed.jwt || '';
+          if (typeof objCand === 'string' && objCand.length > 20) return objCand.replace(/^Bearer\s+/i, '').trim();
+        }
+      } catch (e) {}
+    }
+    return '';
+  }
+  try {
+    var priorityKeys = ['access', 'mentari_auth_token', 'access_token', 'token', 'jwt', 'user', 'auth'];
+    for (var i = 0; i < priorityKeys.length; i++) {
+      var found = extractFromRaw(localStorage.getItem(priorityKeys[i])) ||
+                  extractFromRaw(sessionStorage.getItem(priorityKeys[i]));
+      if (found) return found;
+    }
+    for (var j = 0; j < localStorage.length; j++) {
+      var k = localStorage.key(j);
+      var f1 = extractFromRaw(localStorage.getItem(k));
+      if (f1) return f1;
+    }
+    for (var m = 0; m < sessionStorage.length; m++) {
+      var sk = sessionStorage.key(m);
+      var f2 = extractFromRaw(sessionStorage.getItem(sk));
+      if (f2) return f2;
+    }
+  } catch (e) {}
+  return '';
+})()
+''';
+
   static const String tokenSniffer = r'''
 (function() {
-  if (window.__mentariTokenSnifferAttached) return;
-  window.__mentariTokenSnifferAttached = true;
+  if (window.__mentariTokenSniffer) {
+    window.__mentariTokenSniffer();
+    return;
+  }
 
+  var lastReported = '';
   function report(token) {
     if (!token) return;
-    token = token.toString().trim().replace(/^Bearer\s+/i, '').replace(/["']/g, '');
-    if (token.length <= 15 || !window.MentariTokenChannel) return;
+    token = token.toString().trim().replace(/^__q_strn\|/, '').replace(/^Bearer\s+/i, '').replace(/["']/g, '');
+    if (token.length <= 20 || token === lastReported || !window.MentariTokenChannel) return;
+    lastReported = token;
     try {
       window.MentariTokenChannel.postMessage(JSON.stringify({
         host: location.hostname,
@@ -28,15 +81,17 @@ class MentariScripts {
   function inspect(val) {
     if (!val || typeof val !== 'string') return;
     var match = val.match(jwtPattern);
-    if (match) {
+    if (match && match[0].length > 20) {
       report(match[0]);
       return;
     }
-    // Cek jika val adalah JSON yang berisi token
-    if (val.indexOf('{') !== -1 && (val.indexOf('token') !== -1 || val.indexOf('jwt') !== -1)) {
+    if ((val.indexOf('{') !== -1 || val.indexOf('[') !== -1) &&
+        (val.indexOf('token') !== -1 || val.indexOf('jwt') !== -1)) {
       try {
         var obj = JSON.parse(val);
-        if (obj && (obj.token || obj.access_token || obj.jwt)) {
+        if (Array.isArray(obj) && obj.length > 0 && obj[0]) {
+          report(obj[0].token || obj[0].access_token || obj[0].jwt);
+        } else if (obj && (obj.token || obj.access_token || obj.jwt)) {
           report(obj.token || obj.access_token || obj.jwt);
         }
       } catch (e) {}
@@ -45,6 +100,8 @@ class MentariScripts {
 
   function scanStorage() {
     try {
+      inspect(localStorage.getItem('access'));
+      inspect(localStorage.getItem('mentari_auth_token'));
       inspect(localStorage.getItem('access_token'));
       inspect(localStorage.getItem('token'));
       inspect(localStorage.getItem('jwt'));
@@ -59,6 +116,8 @@ class MentariScripts {
       }
     } catch (e) {}
   }
+
+  window.__mentariTokenSniffer = scanStorage;
 
   try {
     var setItem = Storage.prototype.setItem;
@@ -87,71 +146,132 @@ class MentariScripts {
         else if (h) auth = h['Authorization'] || h['authorization'];
         if (auth) inspect(String(auth));
       } catch (e) {}
-      return origFetch.apply(this, arguments);
+      return origFetch.apply(this, arguments).then(function(response) {
+        try {
+          var clone = response.clone();
+          clone.text().then(function(bodyText) {
+            if (bodyText && (bodyText.indexOf('eyJ') !== -1 || bodyText.indexOf('"token"') !== -1)) {
+              inspect(bodyText);
+            }
+          }).catch(function() {});
+        } catch (e) {}
+        return response;
+      });
     };
   } catch (e) {}
 
   scanStorage();
-  setInterval(scanStorage, 1500);
+  setInterval(scanStorage, 1200);
 })();
 ''';
 
-  static String fillLogin(String nim, String password) => '''
-(function(nim, pass) {
+  static String fillLogin(String nim, String password, {bool autoSubmit = true}) => '''
+(function(nim, pass, shouldSubmit) {
   if (!nim) return;
+  if (window.__mentariFillTimer) {
+    clearInterval(window.__mentariFillTimer);
+    window.__mentariFillTimer = null;
+  }
 
   function setValue(input, val) {
-    if (!input || !val) return;
+    if (!input || val === undefined || val === null) return;
     try { input.focus(); } catch (e) {}
-    var desc = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), 'value') ||
+    var proto = Object.getPrototypeOf(input);
+    var desc = (proto && Object.getOwnPropertyDescriptor(proto, 'value')) ||
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
     var prev = input.value;
-    if (desc && desc.set) desc.set.call(input, val); else input.value = val;
-    if (input._valueTracker) input._valueTracker.setValue(prev + '_sync');
+    if (desc && desc.set) {
+      desc.set.call(input, val);
+    } else {
+      input.value = val;
+    }
+    if (input._valueTracker) {
+      try { input._valueTracker.setValue(prev === val ? '' : prev); } catch (e) {}
+    }
     ['input', 'change', 'blur'].forEach(function(type) {
       input.dispatchEvent(new Event(type, { bubbles: true, composed: true }));
     });
+    try {
+      var rk = Object.keys(input).find(function(k) {
+        return k.indexOf('__reactProps\$') === 0 || k.indexOf('__reactEventHandlers\$') === 0;
+      });
+      if (rk && input[rk] && typeof input[rk].onChange === 'function') {
+        input[rk].onChange({ target: input, currentTarget: input });
+      }
+    } catch (e) {}
   }
 
-  function findUser() {
-    return document.querySelector('input[name="username"], input#username, input[name="nim"], input#nim, input[autocomplete="username"], input[name="identity"], input[type="text"]');
+  function findUser(passInput) {
+    var direct = document.querySelector(
+      'input[name="username"], input#username, input[id\$=":r2:"], input[aria-label*="Username" i], input[aria-label*="NIM" i], input[name="nim"], input#nim, input[autocomplete="username"], input[name="identity"], input[placeholder*="NIM" i], input[placeholder*="Username" i]'
+    );
+    if (direct) return direct;
+    var scope = (passInput && passInput.closest('form')) || document;
+    return Array.from(scope.querySelectorAll('input[type="text"], input[type="email"], input[type="number"], input:not([type])'))
+      .find(function(el) {
+        return !/search|csrf|token|captcha|turnstile/i.test((el.name || '') + (el.id || '') + (el.className || ''));
+      });
   }
 
   function findPass() {
-    return document.querySelector('input[type="password"], input[name="password"], input#password');
+    return document.querySelector(
+      'input[type="password"], input[name="password"], input#password, input[id\$=":r3:"], input[aria-label*="Password" i], input[aria-label*="Kata Sandi" i]'
+    );
   }
 
-  function findSubmit() {
+  function findSubmit(passInput) {
+    var scope = (passInput && passInput.closest('form')) || document;
+    var submitBtn = scope.querySelector('button[type="submit"], input[type="submit"]');
+    if (submitBtn) return submitBtn;
     var buttons = Array.from(document.querySelectorAll('button, input[type="submit"], input[type="button"], [role="button"]'));
     return buttons.find(function(b) {
-      var t = (b.textContent || b.value || '').trim().toLowerCase();
-      return t === 'masuk' || t === 'login' || t === 'sign in' || t === 'log in';
+      var t = (b.innerText || b.textContent || b.value || '').trim().toLowerCase();
+      return t === 'masuk' || t === 'login' || t === 'sign in' || t === 'log in' || t.indexOf('masuk') !== -1 || t.indexOf('login') !== -1;
     });
   }
 
-  var userInput = findUser();
-  var passInput = findPass();
-  if (userInput && userInput.value !== nim) setValue(userInput, nim);
-  if (passInput && pass && passInput.value !== pass) setValue(passInput, pass);
-  if (!pass || window.__mentariAutoSubmitted) return;
-
   var attempts = 0;
-  var timer = setInterval(function() {
+  window.__mentariFillTimer = setInterval(function() {
     attempts++;
+    if (attempts > 45) {
+      clearInterval(window.__mentariFillTimer);
+      window.__mentariFillTimer = null;
+      return;
+    }
+
+    var passInput = findPass();
+    var userInput = findUser(passInput);
+    if (!passInput || !userInput) return;
+
+    if (userInput.value !== nim) setValue(userInput, nim);
+    if (pass && passInput.value !== pass) setValue(passInput, pass);
+
+    if (!shouldSubmit || !pass || window.__mentariAutoSubmitted) {
+      clearInterval(window.__mentariFillTimer);
+      window.__mentariFillTimer = null;
+      return;
+    }
+
     var turnstile = document.querySelector('input[name="cf-turnstile-response"]');
     var hasWidget = !!(turnstile || document.querySelector('.cf-turnstile, iframe[src*="challenges.cloudflare.com"]'));
     var solved = turnstile && turnstile.value && turnstile.value.length > 10;
-    if ((hasWidget && !solved) && attempts < 40) return;
-    clearInterval(timer);
+    if (hasWidget && !solved && attempts < 35) return;
     if (hasWidget && !solved) return;
-    if (window.__mentariAutoSubmitted) return;
-    var btn = findSubmit();
+
+    var btn = findSubmit(passInput);
     if (!btn || btn.disabled) return;
+
+    clearInterval(window.__mentariFillTimer);
+    window.__mentariFillTimer = null;
     window.__mentariAutoSubmitted = true;
     if (window.MentariStatusChannel) window.MentariStatusChannel.postMessage('auto_submitted');
     btn.click();
-  }, 500);
-})(${jsonEncode(nim)}, ${jsonEncode(password)});
+    var form = passInput.closest('form');
+    if (form && typeof form.requestSubmit === 'function') {
+      try { form.requestSubmit(); } catch (e) {}
+    }
+  }, 350);
+})(${jsonEncode(nim)}, ${jsonEncode(password)}, ${autoSubmit ? 'true' : 'false'});
 ''';
 
   static const String scrapeCoursesFromDom = r'''
@@ -209,4 +329,3 @@ class MentariScripts {
 })();
 ''';
 }
-

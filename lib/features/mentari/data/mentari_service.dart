@@ -1,17 +1,21 @@
 import 'dart:convert';
+import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:html/parser.dart' as html_parser;
+import 'package:path/path.dart' as p;
 import 'package:webview_flutter/webview_flutter.dart';
 import '../../../../core/constants/api_constants.dart';
 import '../../../../core/network/cloudflare_clearance_modal.dart';
 import '../../../../core/services/storage_service.dart';
+import '../../../../core/utils/portal_token_utils.dart';
 import '../domain/models/mentari_course_model.dart';
 import '../domain/models/mentari_interactive_models.dart';
 import '../domain/models/mentari_section_model.dart';
 import '../domain/models/mentari_module_model.dart';
 import 'mentari_web_fetcher.dart';
 
+import 'package:unpam_mobile/core/utils/app_logger.dart';
 class MentariAuthException implements Exception {
   final String message;
   const MentariAuthException([
@@ -25,9 +29,14 @@ class MentariService {
   final StorageService _storage;
   final Dio _dio;
   MentariWebFetcher? webFetcher;
+  Future<bool> Function({bool force})? silentSsoRefresher;
 
-  MentariService(this._storage, {Dio? dio, this.webFetcher})
-      : _dio = dio ??
+  MentariService(
+    this._storage, {
+    Dio? dio,
+    this.webFetcher,
+    this.silentSsoRefresher,
+  }) : _dio = dio ??
             Dio(
               BaseOptions(
                 baseUrl: ApiConstants.mentariBaseUrl,
@@ -36,20 +45,41 @@ class MentariService {
                 validateStatus: (status) => status != null && status < 500,
                 headers: {
                   'Accept': 'application/json, text/html, */*',
-                  'User-Agent': ApiConstants.webViewUserAgent,
+                  'User-Agent': _storage.getRuntimeUserAgent() ??
+                      ApiConstants.webViewUserAgent,
                 },
               ),
             );
 
-  bool get hasActiveSession {
+  String? get _validMentariToken {
     final token = _storage.getMentariToken();
+    if (token == null ||
+        !PortalTokenUtils.isValidMentariToken(token) ||
+        !PortalTokenUtils.isTokenFresh(token)) {
+      return null;
+    }
+    return token;
+  }
+
+  bool get hasActiveSession {
     final sesskey = _storage.getMentariSesskey();
     final cookies = _storage.getMentariCookies();
     final cached = _storage.getMentariCachedCourses();
-    return (token != null && token.isNotEmpty) ||
+    return _validMentariToken != null ||
         (sesskey != null && sesskey.isNotEmpty) ||
         (cookies != null && cookies.isNotEmpty) ||
         (cached != null && cached.isNotEmpty);
+  }
+
+  Future<bool> _trySilentSsoHandoff({bool force = false}) async {
+    final refresher = silentSsoRefresher;
+    if (refresher == null) return false;
+    try {
+      return await refresher(force: force);
+    } catch (e) {
+      debugPrint('[MentariService] silentSsoRefresher error: $e');
+      return false;
+    }
   }
 
   Future<Map<String, String>> _buildHeaders() async {
@@ -65,16 +95,25 @@ class MentariService {
           cookies = webCookies.map((c) => '${c.name}=${c.value}').join('; ');
           await _storage.saveMentariCookies(cookies);
         }
-      } catch (_) {}
+      } catch (err) {
+        AppLogger.warn('MentariService', err);
+      }
     }
 
     if (cookies != null && cookies.isNotEmpty) {
       headers['Cookie'] = cookies;
     }
 
-    final token = _storage.getMentariToken();
+    // Hanya gunakan JWT khusus Mentari LMS (HS256, masa aktif 90 hari).
+    // Jangan pernah mengirim JWT RS256 My UNPAM ke server Mentari karena pasti ditolak 401/403.
+    final token = _validMentariToken;
     if (token != null && token.isNotEmpty) {
       headers['Authorization'] = 'Bearer $token';
+    }
+
+    final runtimeUa = _storage.getRuntimeUserAgent();
+    if (runtimeUa != null && runtimeUa.isNotEmpty) {
+      headers['User-Agent'] = runtimeUa;
     }
 
     return headers;
@@ -132,31 +171,27 @@ class MentariService {
       }
     }
 
-    // ── Strategi 0: Headless Background Web Fetcher ──
-    if (webFetcher != null) {
-      try {
-        final fetchedCourses = await webFetcher!.fetchCoursesDirectly();
-        if (fetchedCourses.isNotEmpty) {
-          await _storage.saveMentariCachedCourses(
-            jsonEncode(fetchedCourses.map((c) => c.toJson()).toList()),
-          );
-          return fetchedCourses;
-        }
-      } on CloudflareChallengeException {
-        rethrow;
-      } catch (e) {
-        debugPrint('[MentariService] WebFetcher fetch courses error: $e');
-      }
+    if (_validMentariToken == null) {
+      await _trySilentSsoHandoff();
     }
 
-    final headers = await _buildHeaders();
+    var headers = await _buildHeaders();
 
-    // ── Strategi 1: Direct Mentari REST API (/api/user-course) ──
+    // ── Strategi 1 (Utama / Dio-First): Direct Mentari REST API (/api/user-course) ──
+    // Menghemat 80–150 MB RAM karena tidak menyalakan Headless Chromium WebView saat normal.
     try {
-      final res = await _dio.get(
+      var res = await _dio.get<dynamic>(
         '/api/user-course?page=1&limit=100',
         options: Options(headers: headers),
       );
+
+      if (res.statusCode == 401 && await _trySilentSsoHandoff(force: true)) {
+        headers = await _buildHeaders();
+        res = await _dio.get<dynamic>(
+          '/api/user-course?page=1&limit=100',
+          options: Options(headers: headers),
+        );
+      }
 
       if (res.statusCode == 200 && res.data != null) {
         final rawData = res.data is String ? jsonDecode(res.data) : res.data;
@@ -195,7 +230,9 @@ class MentariService {
           _tryExtractAndSaveSesskey(homeRes.data as String);
           sesskey = _storage.getMentariSesskey();
         }
-      } catch (_) {}
+      } catch (err) {
+        AppLogger.warn('MentariService', err);
+      }
     }
 
     if (sesskey != null && sesskey.isNotEmpty) {
@@ -264,6 +301,23 @@ class MentariService {
       debugPrint('[MentariService] Scrape dashboard error: $e');
     }
 
+    // ── Strategi 4 (Fallback): Headless WebFetcher hanya jika Dio gagal / terkena Cloudflare ──
+    if (webFetcher != null) {
+      try {
+        final fetchedCourses = await webFetcher!.fetchCoursesDirectly();
+        if (fetchedCourses.isNotEmpty) {
+          await _storage.saveMentariCachedCourses(
+            jsonEncode(fetchedCourses.map((c) => c.toJson()).toList()),
+          );
+          return fetchedCourses;
+        }
+      } on CloudflareChallengeException {
+        rethrow;
+      } catch (e) {
+        debugPrint('[MentariService] WebFetcher fallback fetch courses error: $e');
+      }
+    }
+
     final cachedJson = _storage.getMentariCachedCourses();
     if (cachedJson != null && cachedJson.isNotEmpty) {
       final list = jsonDecode(cachedJson) as List<dynamic>;
@@ -326,31 +380,9 @@ class MentariService {
 
     final identifier = (courseCode != null && courseCode.isNotEmpty) ? courseCode : '$courseId';
 
-    if (webFetcher != null) {
-      try {
-        final bundle = await webFetcher!.fetchCourseDetailBundleDirectly(identifier);
-        if (bundle.$1.isNotEmpty) {
-          await _storage.saveMentariCachedCourseDetail(
-            courseId,
-            jsonEncode(bundle.$1.map((s) => s.toJson()).toList()),
-          );
-          if (bundle.$2.isNotEmpty) {
-            await _storage.saveCachedJson(
-              participantCacheKey,
-              jsonEncode(bundle.$2.map((p) => p.toJson()).toList()),
-            );
-          }
-          return bundle;
-        }
-      } on CloudflareChallengeException {
-        rethrow;
-      } catch (e) {
-        debugPrint('[MentariService] WebFetcher fetch detail error: $e');
-      }
-    }
-
     final headers = await _buildHeaders();
 
+    // ── Strategi 1 (Utama / Dio-First): Direct Mentari REST API (/api/user-course/$identifier) ──
     try {
       final res = await _dio.get(
         '/api/user-course/$identifier',
@@ -422,6 +454,31 @@ class MentariService {
       }
     }
 
+    // ── Strategi 3 (Fallback): Headless WebFetcher hanya jika Dio gagal / terkena Cloudflare ──
+    if (webFetcher != null) {
+      try {
+        final bundle =
+            await webFetcher!.fetchCourseDetailBundleDirectly(identifier);
+        if (bundle.$1.isNotEmpty) {
+          await _storage.saveMentariCachedCourseDetail(
+            courseId,
+            jsonEncode(bundle.$1.map((s) => s.toJson()).toList()),
+          );
+          if (bundle.$2.isNotEmpty) {
+            await _storage.saveCachedJson(
+              participantCacheKey,
+              jsonEncode(bundle.$2.map((p) => p.toJson()).toList()),
+            );
+          }
+          return bundle;
+        }
+      } on CloudflareChallengeException {
+        rethrow;
+      } catch (e) {
+        debugPrint('[MentariService] WebFetcher fallback fetch detail error: $e');
+      }
+    }
+
     final cachedJson = _storage.getMentariCachedCourseDetail(courseId);
     if (cachedJson != null && cachedJson.isNotEmpty) {
       final list = jsonDecode(cachedJson) as List<dynamic>;
@@ -436,215 +493,1434 @@ class MentariService {
   }
 
   // ──────────────────────────────────────────────────────────────────────────
-  // 3. Native Interactive Modules (Quiz, Forum, Assignment)
+  // 3. Native Interactive Modules (100% Real Mentari REST API — Direct Dio + Session Bridge)
   // ──────────────────────────────────────────────────────────────────────────
 
-  Future<List<MentariQuizQuestionModel>> fetchQuizQuestions(
-    MentariModuleModel module, {
-    required String courseTitle,
-    required String sectionTitle,
-  }) async {
-    final cacheKey = 'mentari_quiz_questions_${module.id}';
-
-    if (webFetcher != null && module.rawId.isNotEmpty) {
-      final remote = await webFetcher!.fetchQuizQuestionsDirectly(module.rawId);
-      if (remote.isNotEmpty) {
-        await _storage.saveCachedJson(
-          cacheKey,
-          jsonEncode(remote.map((q) => q.toJson()).toList()),
-        );
-        return remote;
-      }
-    }
-
-    final cached = _storage.getCachedJson(cacheKey);
-    if (cached != null && cached.isNotEmpty) {
-      try {
-        final list = jsonDecode(cached) as List<dynamic>;
-        final parsed = <MentariQuizQuestionModel>[];
-        for (var i = 0; i < list.length; i++) {
-          final item = list[i];
-          if (item is Map<String, dynamic>) {
-            parsed.add(MentariQuizQuestionModel.fromJson(item, index: i));
+  MentariQuizSessionBundle _hydrateCachedAnswers(
+    MentariQuizSessionBundle bundle,
+  ) {
+    if (bundle.questions.isEmpty) return bundle;
+    final hydrated = bundle.questions.map((q) {
+      final cachedOptText = _storage.getCachedQuizAnswer(q.questionText);
+      if (cachedOptText != null && cachedOptText.isNotEmpty) {
+        final normCached = cachedOptText.trim().toLowerCase();
+        for (final opt in q.options) {
+          if (opt.text.trim().toLowerCase() == normCached) {
+            return q.copyWith(
+              aiRecommendedOptionId: opt.id,
+              selectedOptionId: q.selectedOptionId ?? opt.id,
+              aiSourceLabel: 'Dari kuis sebelumnya',
+              aiConfidence: 99,
+              aiExplanation:
+                  'Menggunakan jawaban benar yang tersimpan dari kuis sebelumnya.',
+            );
           }
         }
-        if (parsed.isNotEmpty) return parsed;
-      } catch (_) {}
-    }
+      }
+      return q;
+    }).toList();
 
-    // Buat daftar soal latihan terstruktur berbasis topik pertemuan & mata kuliah
-    final cleanTopic = MentariQuizQuestionModel.stripHtml(
-      (module.description != null &&
-              module.description!.trim().isNotEmpty &&
-              module.description!.trim().toUpperCase() != '<P>QUIZ</P>' &&
-              module.description!.trim().toUpperCase() != 'QUIZ')
-          ? module.description!
-          : '$sectionTitle - $courseTitle',
+    return MentariQuizSessionBundle(
+      questions: hydrated,
+      timeLeftSeconds: bundle.timeLeftSeconds,
+      durationMinutes: bundle.durationMinutes,
+      existingGrade: bundle.existingGrade,
+      isAlreadyFinished: bundle.isAlreadyFinished,
+      blockMessage: bundle.blockMessage,
     );
-
-    return [
-      MentariQuizQuestionModel(
-        id: '${module.id}_q1',
-        number: 1,
-        questionText:
-            'Dalam konteks mata kuliah $courseTitle ($sectionTitle), manakah pernyataan yang paling tepat mengenai konsep utama dari "$cleanTopic"?',
-        options: const [
-          MentariQuizOptionModel(
-            id: 'A',
-            label: 'A',
-            text: 'Penerapan arsitektur terstruktur untuk meningkatkan efisiensi dan modularitas sistem.',
-          ),
-          MentariQuizOptionModel(
-            id: 'B',
-            label: 'B',
-            text: 'Penggunaan metode analisis sistematis sesuai standar rekayasa perangkat lunak modern.',
-          ),
-          MentariQuizOptionModel(
-            id: 'C',
-            label: 'C',
-            text: 'Integrasi komponen data dan logika proses untuk menjamin validitas hasil pengolahan.',
-          ),
-          MentariQuizOptionModel(
-            id: 'D',
-            label: 'D',
-            text: 'Seluruh jawaban A, B, dan C saling melengkapi dalam implementasi praktis.',
-          ),
-        ],
-      ),
-      MentariQuizQuestionModel(
-        id: '${module.id}_q2',
-        number: 2,
-        questionText:
-            'Apa tujuan utama dari evaluasi ${module.name} pada $sectionTitle di mata kuliah $courseTitle?',
-        options: const [
-          MentariQuizOptionModel(
-            id: 'A',
-            label: 'A',
-            text: 'Mengukur pemahaman konsep fundamental sebelum/sesudah mempelajari materi pertemuan.',
-          ),
-          MentariQuizOptionModel(
-            id: 'B',
-            label: 'B',
-            text: 'Menguji kemampuan analisis studi kasus dan pemecahan masalah teknis.',
-          ),
-          MentariQuizOptionModel(
-            id: 'C',
-            label: 'C',
-            text: 'Memvalidasi kesiapan mahasiswa dalam mengimplementasikan teori ke dalam proyek.',
-          ),
-          MentariQuizOptionModel(
-            id: 'D',
-            label: 'D',
-            text: 'Menyusun dokumentasi teknis yang terstandarisasi.',
-          ),
-        ],
-      ),
-      MentariQuizQuestionModel(
-        id: '${module.id}_q3',
-        number: 3,
-        questionText:
-            'Manakah langkah terbaik saat melakukan analisis dan implementasi materi $sectionTitle pada $courseTitle?',
-        options: const [
-          MentariQuizOptionModel(
-            id: 'A',
-            label: 'A',
-            text: 'Mengidentifikasi kebutuhan, merancang solusi terstruktur, lalu melakukan pengujian.',
-          ),
-          MentariQuizOptionModel(
-            id: 'B',
-            label: 'B',
-            text: 'Melewati tahap perancangan dan langsung melakukan deployment ke produksi.',
-          ),
-          MentariQuizOptionModel(
-            id: 'C',
-            label: 'C',
-            text: 'Mengabaikan validasi input dan penanganan error pada sistem.',
-          ),
-          MentariQuizOptionModel(
-            id: 'D',
-            label: 'D',
-            text: 'Menggunakan pendekatan tanpa dokumentasi dan tanpa evaluasi metrik.',
-          ),
-        ],
-      ),
-    ];
   }
 
-  Future<bool> submitQuizAnswers(
-    MentariModuleModel module,
-    Map<String, String> answers,
+  Future<({bool isFinished, double? grade})> _fetchQuizStatusViaDio(
+    String subSectionId,
+    Map<String, String> headers,
   ) async {
-    final cacheKey = 'mentari_quiz_submitted_${module.id}';
-    await _storage.saveCachedJson(cacheKey, jsonEncode(answers));
-
-    if (webFetcher != null && module.rawId.isNotEmpty) {
-      try {
-        await webFetcher!.submitQuizDirectly(module.rawId, answers);
-      } catch (_) {}
+    try {
+      final res = await _dio.get(
+        '/api/quiz/peserta/$subSectionId',
+        options: Options(headers: headers),
+      );
+      if (res.statusCode == 200 && res.data != null) {
+        final raw = res.data is String ? jsonDecode(res.data) : res.data;
+        if (raw is Map && raw['quiz'] is Map) {
+          final quiz = raw['quiz'] as Map;
+          final endAt = quiz['end_at'];
+          final grade = (quiz['grade'] as num?)?.toDouble();
+          return (
+            isFinished: endAt != null && endAt.toString().isNotEmpty,
+            grade: grade,
+          );
+        }
+      }
+    } catch (err) {
+      AppLogger.warn('MentariService', err);
     }
-    return true;
+    return (isFinished: false, grade: null);
   }
 
-  Future<List<MentariForumPostModel>> fetchForumPosts(MentariModuleModel module) async {
-    final cacheKey = 'mentari_forum_posts_${module.id}';
-    final result = <MentariForumPostModel>[];
-
-    if (webFetcher != null && module.rawId.isNotEmpty) {
-      try {
-        final remote = await webFetcher!.fetchForumPostsDirectly(module.rawId);
-        if (remote.isNotEmpty) {
-          result.addAll(remote);
-        }
-      } catch (_) {}
+  /// Mengambil rekapitulasi peserta kuis (Sudah/Belum mengerjakan, nilai & durasi)
+  /// dari endpoint resmi `GET /api/quiz/peserta/{subSectionId}`.
+  Future<MentariQuizRecapModel> fetchQuizRecap(
+    MentariModuleModel module, {
+    String fallbackSection = '',
+  }) async {
+    final subSectionId = module.rawId;
+    if (subSectionId.isEmpty) {
+      throw const MentariAuthException('ID kuis tidak valid.');
     }
 
-    final cached = _storage.getCachedJson(cacheKey);
-    if (cached != null && cached.isNotEmpty) {
-      try {
-        final list = jsonDecode(cached) as List<dynamic>;
-        for (final item in list) {
-          if (item is Map<String, dynamic>) {
-            final post = MentariForumPostModel.fromJson(item);
-            if (!result.any((r) => r.id == post.id)) {
-              result.add(post);
+    try {
+      final headers = await _buildHeaders();
+      if (headers.containsKey('Authorization') ||
+          headers.containsKey('Cookie')) {
+        final res = await _dio.get(
+          '/api/quiz/peserta/$subSectionId',
+          options: Options(headers: headers),
+        );
+        if (res.statusCode == 200 && res.data != null) {
+          final raw = res.data is String ? jsonDecode(res.data) : res.data;
+          if (raw is Map) {
+            return MentariQuizRecapModel.fromJson(
+              Map<String, dynamic>.from(raw),
+              fallbackTitle: module.name,
+              fallbackSection: fallbackSection,
+            );
+          }
+        }
+      }
+    } catch (e) {
+      debugPrint('[MentariService] Direct Dio fetchQuizRecap fallback: $e');
+    }
+
+    if (webFetcher != null) {
+      final recap = await webFetcher!.fetchQuizRecapDirectly(
+        subSectionId,
+        fallbackTitle: module.name,
+        fallbackSection: fallbackSection,
+      );
+      if (recap != null) return recap;
+    }
+
+    throw const MentariAuthException(
+      'Gagal memuat rekapitulasi kuis. Pastikan sesi Mentari aktif lalu coba lagi.',
+    );
+  }
+
+  Future<MentariQuizSessionBundle> loadQuizSession(
+    MentariModuleModel module,
+  ) async {
+    final subSectionId = module.rawId;
+    if (subSectionId.isEmpty) {
+      return const MentariQuizSessionBundle(
+        blockMessage: 'ID kuis tidak valid. Silakan muat ulang mata kuliah.',
+      );
+    }
+
+    // 1. Direct Native Dio REST Client
+    try {
+      final headers = await _buildHeaders();
+      if (headers.containsKey('Authorization') ||
+          headers.containsKey('Cookie')) {
+        final statusInfo = await _fetchQuizStatusViaDio(subSectionId, headers);
+        if (statusInfo.isFinished) {
+          return MentariQuizSessionBundle(
+            isAlreadyFinished: true,
+            existingGrade: statusInfo.grade,
+          );
+        }
+
+        var soalRes = await _dio.get(
+          '/api/quiz/soal/$subSectionId',
+          options: Options(headers: headers),
+        );
+        if (soalRes.statusCode == 404) {
+          final startRes = await _dio.put(
+            '/api/quiz/start/$subSectionId',
+            data: jsonEncode({
+              'id_trx_course_sub_section': subSectionId,
+              'reset': true,
+            }),
+            options: Options(
+              headers: headers,
+              contentType: 'application/json',
+            ),
+          );
+          if (startRes.statusCode == 200 || startRes.statusCode == 201) {
+            soalRes = await _dio.get(
+              '/api/quiz/soal/$subSectionId',
+              options: Options(headers: headers),
+            );
+          }
+        }
+
+        if (soalRes.statusCode == 200 && soalRes.data != null) {
+          final raw =
+              soalRes.data is String ? jsonDecode(soalRes.data) : soalRes.data;
+          if (raw is Map) {
+            final duration = (raw['duration'] as num?)?.toInt() ?? 5;
+            final rawTimeLeft = (raw['time_left'] as num?)?.toInt();
+            final timeLeft = (rawTimeLeft != null && rawTimeLeft >= 0)
+                ? rawTimeLeft
+                : duration * 60;
+            final qList = raw['data'] is List ? raw['data'] as List : const [];
+            final parsed = <MentariQuizQuestionModel>[];
+            for (var i = 0; i < qList.length; i++) {
+              final item = qList[i];
+              if (item is Map<String, dynamic>) {
+                parsed.add(MentariQuizQuestionModel.fromJson(item, index: i));
+              }
+            }
+            parsed.sort((a, b) => a.number.compareTo(b.number));
+            if (parsed.isNotEmpty) {
+              return _hydrateCachedAnswers(
+                MentariQuizSessionBundle(
+                  questions: parsed,
+                  timeLeftSeconds: timeLeft,
+                  durationMinutes: duration,
+                ),
+              );
             }
           }
         }
-      } catch (_) {}
+      }
+    } catch (e) {
+      debugPrint('[MentariService] Direct Dio loadQuizSession fallback: $e');
     }
 
-    return result;
+    // 2. Fallback via Background Session Bridge
+    if (webFetcher == null) {
+      throw const MentariAuthException('Sesi Mentari LMS belum siap.');
+    }
+    final bundle = await webFetcher!.fetchOrStartQuizDirectly(subSectionId);
+    return _hydrateCachedAnswers(bundle);
+  }
+
+  Future<bool> saveSingleQuizAnswer({
+    required String quizUserSoalId,
+    String? optionId,
+    String? essayAnswer,
+    String? questionText,
+    String? optionText,
+  }) async {
+    if (quizUserSoalId.isEmpty) return false;
+
+    // Jangan simpan ke memori jawaban sebelum nilai akhir kuis diketahui
+    // agar jawaban yang salah tidak terbawa ke Posttest.
+
+    // 1. Direct Native Dio REST Client
+    try {
+      final headers = await _buildHeaders();
+      if (headers.containsKey('Authorization') ||
+          headers.containsKey('Cookie')) {
+        final res = await _dio.put(
+          '/api/quiz/jawab',
+          data: jsonEncode({
+            'id_trx_quiz_user_soal': quizUserSoalId,
+            'id_jawaban': optionId,
+            'jawaban': essayAnswer,
+          }),
+          options: Options(
+            headers: headers,
+            contentType: 'application/json',
+          ),
+        );
+        if (res.statusCode == 200 || res.statusCode == 201) {
+          return true;
+        }
+      }
+    } catch (e) {
+      debugPrint('[MentariService] Direct Dio saveSingleQuizAnswer error: $e');
+    }
+
+    if (webFetcher == null) return false;
+    return webFetcher!.saveQuizAnswerDirectly(
+      quizUserSoalId: quizUserSoalId,
+      optionId: optionId,
+      essayAnswer: essayAnswer,
+    );
+  }
+
+  Future<void> _syncQuizCacheWithGrade(
+    double? grade,
+    List<MentariQuizQuestionModel>? submittedQuestions,
+  ) async {
+    if (grade == null || submittedQuestions == null || submittedQuestions.isEmpty) {
+      return;
+    }
+    for (final q in submittedQuestions) {
+      if (grade >= 80) {
+        final selectedId = q.selectedOptionId;
+        if (selectedId == null || selectedId.isEmpty) continue;
+        for (final opt in q.options) {
+          if (opt.id == selectedId && opt.text.trim().isNotEmpty) {
+            await _storage.saveCachedQuizAnswer(
+              questionText: q.questionText,
+              optionText: opt.text.trim(),
+            );
+            break;
+          }
+        }
+      } else {
+        // Nilai rendah (< 80): hapus jawaban soal ini dari memori agar jawaban salah
+        // tidak dipakai ulang saat Posttest.
+        await _storage.removeCachedQuizAnswer(q.questionText);
+      }
+    }
+  }
+
+  /// Kirim semua jawaban yang belum tersimpan lalu finalisasi kuis via PUT /api/quiz/end
+  /// dan ambil nilai asli dari GET /api/quiz/peserta/{id}.
+  Future<double?> submitQuizAndFetchGrade(
+    MentariModuleModel module,
+    Map<String, String> answers, {
+    List<MentariQuizQuestionModel>? submittedQuestions,
+  }) async {
+    if (module.rawId.isEmpty) {
+      throw const MentariAuthException('ID Kuis Mentari tidak valid.');
+    }
+
+    for (final entry in answers.entries) {
+      final ok = await saveSingleQuizAnswer(
+        quizUserSoalId: entry.key,
+        optionId: entry.value,
+      );
+      if (!ok) {
+        throw const MentariAuthException(
+          'Gagal menyimpan salah satu jawaban ke server Mentari. Coba lagi.',
+        );
+      }
+    }
+
+    bool ended = false;
+    final headers = await _buildHeaders();
+    try {
+      if (headers.containsKey('Authorization') ||
+          headers.containsKey('Cookie')) {
+        final endRes = await _dio.put(
+          '/api/quiz/end',
+          data: jsonEncode({'id_trx_course_sub_section': module.rawId}),
+          options: Options(
+            headers: headers,
+            contentType: 'application/json',
+          ),
+        );
+        if (endRes.statusCode == 200 || endRes.statusCode == 201) {
+          ended = true;
+          final status = await _fetchQuizStatusViaDio(module.rawId, headers);
+          if (status.grade != null) {
+            await _syncQuizCacheWithGrade(status.grade, submittedQuestions);
+            return status.grade;
+          }
+        }
+      }
+    } catch (err) {
+      AppLogger.warn('MentariService', err);
+    }
+
+    if (!ended && webFetcher != null) {
+      ended = await webFetcher!.finishQuizDirectly(module.rawId);
+    }
+    if (!ended) {
+      throw const MentariAuthException(
+        'Gagal memfinalisasi submit kuis di server Mentari. Coba lagi.',
+      );
+    }
+
+    if (webFetcher != null) {
+      final status = await webFetcher!.fetchQuizStatusDirectly(module.rawId);
+      await _syncQuizCacheWithGrade(status.grade, submittedQuestions);
+      return status.grade;
+    }
+    return null;
+  }
+
+  /// Helper murni untuk mem-parse seluruh topik & memilih topik aktif.
+  static ({
+    List<MentariForumTopicSummary> topics,
+    Map<String, dynamic>? activeTopicMap,
+  }) parseForumTopics(
+    dynamic rawTopicsList, {
+    String? selectedTopicId,
+  }) {
+    if (rawTopicsList is! List) {
+      return (topics: const [], activeTopicMap: null);
+    }
+    final topicMaps = rawTopicsList
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+    if (topicMaps.isEmpty) {
+      return (topics: const [], activeTopicMap: null);
+    }
+    final parsed = <MentariForumTopicSummary>[
+      for (int i = 0; i < topicMaps.length; i++)
+        MentariForumTopicSummary.fromJson(topicMaps[i], index: i),
+    ];
+    final wanted = selectedTopicId?.trim() ?? '';
+    Map<String, dynamic> active = topicMaps.first;
+    if (wanted.isNotEmpty) {
+      for (final t in topicMaps) {
+        if ((t['id'] ?? '').toString().trim() == wanted) {
+          active = t;
+          break;
+        }
+      }
+    }
+    return (topics: List.unmodifiable(parsed), activeTopicMap: active);
+  }
+
+  Future<MentariForumThreadBundle> loadForumThread(
+    MentariModuleModel module, {
+    String? selectedTopicId,
+  }) async {
+    final subSectionId = module.rawId;
+    if (subSectionId.isEmpty) {
+      return MentariForumThreadBundle(
+        topicId: '${module.id}',
+        topicTitle: module.name,
+        topicContent: MentariQuizQuestionModel.stripHtml(
+          module.description ?? 'Topik Forum Diskusi Perkuliahan',
+        ),
+        replies: const [],
+      );
+    }
+
+    // 1. Direct Dio REST Client
+    try {
+      final headers = await _buildHeaders();
+      if (headers.containsKey('Authorization') ||
+          headers.containsKey('Cookie')) {
+        final topicRes = await _dio.get(
+          '/api/forum/topic/$subSectionId',
+          options: Options(headers: headers),
+        );
+        if (topicRes.statusCode == 200 && topicRes.data != null) {
+          final rawTopic = topicRes.data is String
+              ? jsonDecode(topicRes.data)
+              : topicRes.data;
+          if (rawTopic is Map) {
+            final parsedTopics = parseForumTopics(
+              rawTopic['topics'],
+              selectedTopicId: selectedTopicId,
+            );
+            final activeTopic = parsedTopics.activeTopicMap;
+            if (activeTopic != null) {
+              final topicId = (activeTopic['id'] ?? '').toString();
+              var topicTitle =
+                  (activeTopic['judul'] ?? 'Topik Diskusi').toString();
+              var topicContent = MentariQuizQuestionModel.stripHtml(
+                (activeTopic['konten'] ?? '').toString(),
+              );
+              var lecturerName = 'Dosen Pengampu';
+              final topicDate = DateTime.tryParse(
+                (activeTopic['createdAt'] ?? '').toString(),
+              )?.toLocal();
+              final topicAttachments = <String>[];
+              final replies = <MentariForumPostModel>[];
+
+              if (topicId.isNotEmpty) {
+                final replyRes = await _dio.get(
+                  '/api/forum/reply/$topicId',
+                  options: Options(headers: headers),
+                );
+                if (replyRes.statusCode == 200 && replyRes.data != null) {
+                  final rMap = replyRes.data is String
+                      ? jsonDecode(replyRes.data)
+                      : replyRes.data;
+                  if (rMap is Map) {
+                    if (rMap['dosen'] is Map) {
+                      final d = rMap['dosen'] as Map;
+                      lecturerName = (d['nama_gelar'] ??
+                              d['nama_dosen'] ??
+                              lecturerName)
+                          .toString();
+                    }
+                    if (rMap['judul'] != null &&
+                        rMap['judul'].toString().isNotEmpty) {
+                      topicTitle = rMap['judul'].toString();
+                    }
+                    if (rMap['konten'] != null &&
+                        rMap['konten'].toString().isNotEmpty) {
+                      topicContent = MentariQuizQuestionModel.stripHtml(
+                        rMap['konten'].toString(),
+                      );
+                    }
+                    if (rMap['files'] is List) {
+                      for (final f in rMap['files'] as List) {
+                        if (f is String && f.trim().isNotEmpty) {
+                          final url = MentariModuleModel.resolveSakuraUrl(f) ??
+                              f.trim();
+                          topicAttachments.add(url);
+                        } else if (f is Map) {
+                          final rawUrl =
+                              (f['url'] ?? f['file'] ?? f['path'] ?? '')
+                                  .toString();
+                          final url =
+                              MentariModuleModel.resolveSakuraUrl(rawUrl);
+                          if (url != null && url.isNotEmpty) {
+                            topicAttachments.add(url);
+                          }
+                        }
+                      }
+                    }
+                    if (rMap['data'] is List) {
+                      for (final item in rMap['data'] as List) {
+                        if (item is Map<String, dynamic>) {
+                          replies.add(MentariForumPostModel.fromJson(item));
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+
+              return MentariForumThreadBundle(
+                topicId: topicId,
+                topicTitle: topicTitle,
+                topicContent: topicContent,
+                lecturerName: lecturerName,
+                topicCreatedAt: topicDate,
+                topicAttachmentUrls: topicAttachments,
+                replies: replies,
+                topics: parsedTopics.topics,
+              );
+            }
+          }
+        }
+      }
+    } catch (e) {
+      debugPrint('[MentariService] Direct Dio loadForumThread fallback: $e');
+    }
+
+    if (webFetcher != null) {
+      try {
+        final thread = await webFetcher!.fetchForumThreadDirectly(
+          subSectionId,
+          selectedTopicId: selectedTopicId,
+        );
+        if (thread != null) {
+          return thread;
+        }
+      } catch (e) {
+        debugPrint('[MentariService] webFetcher loadForumThread fallback: $e');
+      }
+    }
+
+    return MentariForumThreadBundle(
+      topicId: subSectionId,
+      topicTitle: module.name,
+      topicContent: MentariQuizQuestionModel.stripHtml(
+        module.description ??
+            'Diskusikan konsep utama dan studi kasus pada pertemuan ini.',
+      ),
+      replies: const [],
+    );
+  }
+
+  static const int maxForumAttachments = 3;
+  static const int maxForumAttachmentBytes = 10 * 1024 * 1024; // 10 MB
+
+  static String mimeTypeForExtension(String fileName) {
+    final ext = p.extension(fileName).toLowerCase().replaceFirst('.', '');
+    switch (ext) {
+      case 'pdf':
+        return 'application/pdf';
+      case 'doc':
+        return 'application/msword';
+      case 'docx':
+        return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+      case 'xls':
+        return 'application/vnd.ms-excel';
+      case 'xlsx':
+        return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+      case 'ppt':
+        return 'application/vnd.ms-powerpoint';
+      case 'pptx':
+        return 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+      case 'zip':
+        return 'application/zip';
+      case 'png':
+        return 'image/png';
+      case 'jpg':
+      case 'jpeg':
+        return 'image/jpeg';
+      case 'webp':
+        return 'image/webp';
+      case 'txt':
+        return 'text/plain';
+      default:
+        return 'application/octet-stream';
+    }
+  }
+
+  static String formatFileSize(int bytes) {
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(2)} MB';
+  }
+
+  static String? validateForumAttachment({
+    required int currentCount,
+    required int fileSizeBytes,
+  }) {
+    if (currentCount >= maxForumAttachments) {
+      return 'Maksimal $maxForumAttachments lampiran per komentar.';
+    }
+    if (fileSizeBytes <= 0) {
+      return 'Berkas kosong atau tidak dapat dibaca.';
+    }
+    if (fileSizeBytes > maxForumAttachmentBytes) {
+      return 'Ukuran berkas melebihi batas maksimal 10 MB.';
+    }
+    return null;
+  }
+
+  static String _escapeHtml(String input) {
+    return input
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;');
+  }
+
+  /// Ekstrak path `/api/file/<uuid>` dari respons `POST /api/file` Mentari
+  /// sesuai kontrak `uploadfile.har.json` (entry [4] -> entry [2]).
+  static String? extractUploadedFilePath(dynamic rawResponse) {
+    dynamic data = rawResponse;
+    if (data is String) {
+      final trimmed = data.trim();
+      if (trimmed.isEmpty) return null;
+      if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+        try {
+          data = jsonDecode(trimmed);
+        } catch (err) {
+          AppLogger.warn('MentariService', err);
+        }
+      } else {
+        return _normalizeMentariFilePath(trimmed);
+      }
+    }
+
+    if (data is Map) {
+      for (final key in const ['url', 'path', 'file', 'file_url', 'link']) {
+        final v = data[key]?.toString().trim() ?? '';
+        if (v.isNotEmpty) return _normalizeMentariFilePath(v);
+      }
+      final directId = (data['id'] ?? data['uuid'] ?? data['file_id'])
+              ?.toString()
+              .trim() ??
+          '';
+      if (directId.isNotEmpty) return _normalizeMentariFilePath(directId);
+      if (data['data'] != null) {
+        return extractUploadedFilePath(data['data']);
+      }
+    }
+    return null;
+  }
+
+  static String _normalizeMentariFilePath(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.startsWith('https://mentari.unpam.ac.id/api/file/')) {
+      return trimmed.substring('https://mentari.unpam.ac.id'.length);
+    }
+    if (trimmed.startsWith('/api/file/')) return trimmed;
+    if (trimmed.startsWith('api/file/')) return '/$trimmed';
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+      return trimmed;
+    }
+    return '/api/file/$trimmed';
+  }
+
+  static bool _isInlineImageFileName(String fileName) {
+    final lower = fileName.trim().toLowerCase();
+    return lower.endsWith('.png') ||
+        lower.endsWith('.jpg') ||
+        lower.endsWith('.jpeg') ||
+        lower.endsWith('.webp') ||
+        lower.endsWith('.gif');
+  }
+
+  /// Susun HTML `konten` balasan forum dengan tautan berkas terunggah.
+  /// Saat [embedImagesInline] aktif, berkas gambar (PNG/JPG/WEBP/GIF) disisipkan
+  /// sebagai `<img>` agar tampil langsung sebagai gambar di Forum Mentari.
+  static String buildForumContentWithAttachments({
+    required String plainText,
+    required List<({String filePath, String fileName})> uploadedFiles,
+    bool embedImagesInline = false,
+  }) {
+    final buf = StringBuffer();
+    final trimmed = plainText.trim();
+    if (trimmed.isNotEmpty) {
+      final paragraphs = trimmed
+          .split(RegExp(r'\n{2,}'))
+          .map((p) => p.trim())
+          .where((p) => p.isNotEmpty);
+      for (final para in paragraphs) {
+        buf.write('<p>${_escapeHtml(para).replaceAll('\n', '<br>')}</p>');
+      }
+    }
+    for (final file in uploadedFiles) {
+      final safeHref = _escapeHtml(file.filePath);
+      final safeName = _escapeHtml(file.fileName);
+      if (embedImagesInline && _isInlineImageFileName(file.fileName)) {
+        buf.write(
+          '<p><img src="$safeHref" alt="$safeName" style="max-width:100%;border-radius:10px;" /></p>',
+        );
+      } else {
+        buf.write('<p><a href="$safeHref">$safeName</a></p>');
+      }
+    }
+    return buf.toString();
+  }
+
+  /// Langkah 1 upload lampiran forum: `POST /api/file` (`multipart/form-data`, field `upload`).
+  Future<({String filePath, String fileName})> uploadForumFile(
+    File file,
+  ) async {
+    final name = p.basename(file.path);
+    final mime = mimeTypeForExtension(name);
+    final headers = await _buildHeaders();
+
+    if (headers.containsKey('Authorization') || headers.containsKey('Cookie')) {
+      try {
+        final formData = FormData.fromMap({
+          'upload': await MultipartFile.fromFile(
+            file.path,
+            filename: name,
+            contentType: DioMediaType.parse(mime),
+          ),
+        });
+        final uploadHeaders = Map<String, dynamic>.from(headers)
+          ..remove('Content-Type')
+          ..remove('content-type');
+        final res = await _dio.post(
+          '/api/file',
+          data: formData,
+          options: Options(
+            headers: uploadHeaders,
+            sendTimeout: const Duration(seconds: 60),
+            receiveTimeout: const Duration(seconds: 60),
+          ),
+        );
+        debugPrint(
+          '[MentariService] Official Dio POST /api/file ($name) -> HTTP ${res.statusCode}',
+        );
+        if (res.statusCode == 200 || res.statusCode == 201) {
+          final uploadedPath = extractUploadedFilePath(res.data);
+          if (uploadedPath != null && uploadedPath.isNotEmpty) {
+            return (filePath: uploadedPath, fileName: name);
+          }
+        } else if (res.statusCode == 400 || res.statusCode == 415) {
+          throw MentariAuthException(
+            'Format berkas "$name" tidak didukung oleh Mentari (gunakan PDF, DOCX, PPTX, XLSX, atau gambar PNG/JPG).',
+          );
+        }
+      } on MentariAuthException {
+        rethrow;
+      } catch (e) {
+        debugPrint('[MentariService] Dio POST /api/file error: $e');
+      }
+    }
+
+    if (webFetcher != null) {
+      final webPath = await webFetcher!.uploadForumFileDirectly(file);
+      if (webPath != null && webPath.isNotEmpty) {
+        return (filePath: webPath, fileName: name);
+      }
+    }
+
+    throw MentariAuthException(
+      'Gagal mengunggah berkas "$name" ke Mentari (/api/file). Pastikan format berkas didukung dan sesi Mentari aktif.',
+    );
   }
 
   Future<MentariForumPostModel> submitForumReply(
     MentariModuleModel module, {
+    required String topicId,
+    required String topicTitle,
     required String authorName,
     required String authorNim,
     required String content,
+    String? courseCode,
+    String? parentPostId,
+    int replyLevel = 1,
+    List<String> attachmentPaths = const [],
   }) async {
-    final cacheKey = 'mentari_forum_posts_${module.id}';
-    final existing = await fetchForumPosts(module);
+    final subSectionId =
+        module.rawId.isNotEmpty ? module.rawId : '${module.id}';
+    var resolvedTopicId = topicId.trim();
+    var resolvedTopicTitle = topicTitle.trim();
 
-    final newPost = MentariForumPostModel(
+    final validFiles = <File>[];
+    for (final rawPath in attachmentPaths) {
+      final cleanPath = rawPath.trim();
+      if (cleanPath.isEmpty) continue;
+      final file = File(cleanPath);
+      if (!file.existsSync()) continue;
+      final size = file.lengthSync();
+      final err = validateForumAttachment(
+        currentCount: validFiles.length,
+        fileSizeBytes: size,
+      );
+      if (err != null) {
+        throw MentariAuthException(err);
+      }
+      validFiles.add(file);
+    }
+
+    // 1. Jika ada lampiran, unggah dulu via POST /api/file (field `upload`) -> dapat `/api/file/<uuid>`
+    final uploadedFiles = <({String filePath, String fileName})>[];
+    for (final file in validFiles) {
+      uploadedFiles.add(await uploadForumFile(file));
+    }
+
+    final headers = await _buildHeaders();
+
+    // 2. Jika topicId kosong, ambil dulu dari GET /api/forum/topic/{subSectionId}
+    if (resolvedTopicId.isEmpty &&
+        (headers.containsKey('Authorization') ||
+            headers.containsKey('Cookie'))) {
+      try {
+        final topicRes = await _dio.get(
+          '/api/forum/topic/$subSectionId',
+          options: Options(headers: headers),
+        );
+        if (topicRes.statusCode == 200 && topicRes.data != null) {
+          final rawTopic = topicRes.data is String
+              ? jsonDecode(topicRes.data)
+              : topicRes.data;
+          if (rawTopic is Map && rawTopic['topics'] is List) {
+            final topics = rawTopic['topics'] as List;
+            if (topics.isNotEmpty && topics.first is Map) {
+              final firstTopic = topics.first as Map;
+              resolvedTopicId = (firstTopic['id'] ?? '').toString().trim();
+              if (resolvedTopicTitle.isEmpty) {
+                resolvedTopicTitle =
+                    (firstTopic['judul'] ?? 'Topik Diskusi').toString().trim();
+              }
+            }
+          }
+        }
+      } catch (err) {
+        AppLogger.warn('MentariService', err);
+      }
+    }
+
+    final cleanTitle = resolvedTopicTitle.startsWith('RE ')
+        ? resolvedTopicTitle
+        : 'RE ${resolvedTopicTitle.isEmpty ? "Diskusi" : resolvedTopicTitle}';
+    final effectiveTopicId =
+        resolvedTopicId.isNotEmpty ? resolvedTopicId : subSectionId;
+    final cleanParentId = parentPostId?.trim() ?? '';
+    final isNestedReply =
+        cleanParentId.isNotEmpty && cleanParentId != effectiveTopicId;
+    final effectiveParentId = isNestedReply ? cleanParentId : effectiveTopicId;
+    final effectiveReplyLevel =
+        isNestedReply ? (replyLevel >= 2 ? replyLevel : 2) : replyLevel;
+
+    // Jika ada file terunggah, sisipkan <img> untuk gambar atau <a> untuk dokumen ke `konten`
+    final finalKonten = uploadedFiles.isNotEmpty
+        ? buildForumContentWithAttachments(
+            plainText: content,
+            uploadedFiles: uploadedFiles,
+            embedImagesInline: true,
+          )
+        : content.trim();
+
+    // Payload resmi HAR V2 & uploadfile.har.json: POST /api/forum/reply (JSON) -> HTTP 201
+    final officialPayload = <String, dynamic>{
+      'id_topic': effectiveTopicId,
+      'id_post': effectiveParentId,
+      'konten': finalKonten,
+      'judul': cleanTitle,
+    };
+
+    bool ok = false;
+
+    // 3. Jalur utama resmi: Dio JSON POST /api/forum/reply
+    if (headers.containsKey('Authorization') || headers.containsKey('Cookie')) {
+      try {
+        final res = await _dio.post(
+          '/api/forum/reply',
+          data: jsonEncode(officialPayload),
+          options: Options(
+            headers: headers,
+            contentType: 'application/json',
+          ),
+        );
+        debugPrint(
+          '[MentariService] Official Dio POST /api/forum/reply -> HTTP ${res.statusCode}',
+        );
+        if (res.statusCode == 200 || res.statusCode == 201) {
+          ok = true;
+        }
+      } catch (e) {
+        debugPrint(
+          '[MentariService] Official Dio POST /api/forum/reply error: $e',
+        );
+      }
+    }
+
+    // 4. Jika jalur langsung belum diterima, kirim melalui halaman Mentari di latar belakang
+    if (!ok && webFetcher != null) {
+      try {
+        ok = await webFetcher!.postForumReplyDirectly(
+          subSectionId: subSectionId,
+          topicId: resolvedTopicId,
+          topicTitle: resolvedTopicTitle,
+          content: finalKonten,
+          courseCode: courseCode,
+          parentPostId: effectiveParentId,
+          replyLevel: effectiveReplyLevel,
+        );
+      } catch (e) {
+        debugPrint('[MentariService] webFetcher postForumReplyDirectly: $e');
+      }
+    }
+
+    // 4. Jujur kepada pengguna: JANGAN pernah simpan lokal palsu jika Mentari belum menerima balasan!
+    if (!ok) {
+      throw const MentariAuthException(
+        'Komentar belum berhasil masuk ke Mentari. Silakan periksa koneksi internet atau masuk ulang ke akun Mentari lalu coba kirim lagi.',
+      );
+    }
+
+    return MentariForumPostModel(
       id: 'post_${DateTime.now().millisecondsSinceEpoch}',
       authorName: authorName.isNotEmpty ? authorName : 'Mahasiswa UNPAM',
       authorNim: authorNim,
       content: content.trim(),
       createdAt: DateTime.now(),
+      parentId: effectiveParentId,
+      topicId: effectiveTopicId,
+      subSectionId: subSectionId,
+      replyLevel: effectiveReplyLevel,
     );
+  }
 
-    if (webFetcher != null && module.rawId.isNotEmpty) {
-      try {
-        await webFetcher!.postForumReplyDirectly(module.rawId, content);
-      } catch (_) {}
+  /// Susun payload resmi `PATCH /api/forum/reply` sesuai `suntingdanhapus.har.json` entry [4].
+  static Map<String, dynamic> buildEditReplyPayload({
+    required String postId,
+    required String content,
+    String? topicTitle,
+  }) {
+    final rawTitle = topicTitle?.trim() ?? '';
+    final cleanTitle = rawTitle.isEmpty
+        ? 'RE Diskusi'
+        : (rawTitle.startsWith('RE ') ? rawTitle : 'RE $rawTitle');
+    return <String, dynamic>{
+      'id': postId.trim(),
+      'konten': content.trim(),
+      'judul': cleanTitle,
+    };
+  }
+
+  /// Path resmi `POST /api/forum/delete-reply/{postId}` sesuai `suntingdanhapus.har.json` entry [1].
+  static String deleteReplyPath(String postId) =>
+      '/api/forum/delete-reply/${postId.trim()}';
+
+  /// Sunting balasan diskusi forum milik sendiri di server Mentari (Dio-First + WebFetcher fallback)
+  Future<void> editForumReply(
+    MentariModuleModel module, {
+    required String postId,
+    required String topicId,
+    required String content,
+    String? topicTitle,
+  }) async {
+    final cleanId = postId.trim();
+    final cleanContent = content.trim();
+    if (cleanId.isEmpty || cleanContent.isEmpty) {
+      throw const MentariAuthException('ID balasan atau isi komentar tidak valid.');
     }
 
-    final updated = [...existing, newPost];
-    await _storage.saveCachedJson(
-      cacheKey,
-      jsonEncode(updated.map((p) => p.toJson()).toList()),
+    final headers = await _buildHeaders();
+    final officialPayload = buildEditReplyPayload(
+      postId: cleanId,
+      content: cleanContent,
+      topicTitle: topicTitle,
     );
-    return newPost;
+
+    bool ok = false;
+    if (headers.containsKey('Authorization') || headers.containsKey('Cookie')) {
+      for (final attempt in [
+        ('PATCH', '/api/forum/reply'),
+        ('PUT', '/api/forum/reply/$cleanId'),
+        ('PATCH', '/api/forum/reply/$cleanId'),
+      ]) {
+        try {
+          final res = await _dio.request<dynamic>(
+            attempt.$2,
+            data: jsonEncode(officialPayload),
+            options: Options(
+              method: attempt.$1,
+              headers: headers,
+              contentType: 'application/json',
+            ),
+          );
+          debugPrint(
+            '[MentariService] ${attempt.$1} ${attempt.$2} -> HTTP ${res.statusCode}',
+          );
+          if (res.statusCode == 200 ||
+              res.statusCode == 201 ||
+              res.statusCode == 204) {
+            ok = true;
+            break;
+          }
+        } catch (e) {
+          debugPrint('[MentariService] ${attempt.$1} ${attempt.$2} error: $e');
+        }
+      }
+    }
+
+    if (!ok && webFetcher != null) {
+      try {
+        ok = await webFetcher!.editForumReplyDirectly(
+          postId: cleanId,
+          topicId: topicId,
+          content: cleanContent,
+          topicTitle: topicTitle,
+        );
+      } catch (e) {
+        debugPrint('[MentariService] webFetcher editForumReplyDirectly: $e');
+      }
+    }
+
+    if (!ok) {
+      throw const MentariAuthException(
+        'Gagal menyunting komentar di Mentari. Pastikan komentar masih dalam batas waktu edit atau coba masuk ulang.',
+      );
+    }
+  }
+
+  /// Hapus balasan diskusi forum milik sendiri di server Mentari (Dio-First + WebFetcher fallback)
+  Future<void> deleteForumReply(
+    MentariModuleModel module, {
+    required String postId,
+  }) async {
+    final cleanId = postId.trim();
+    if (cleanId.isEmpty) {
+      throw const MentariAuthException('ID balasan tidak valid.');
+    }
+
+    final headers = await _buildHeaders();
+    bool ok = false;
+    if (headers.containsKey('Authorization') || headers.containsKey('Cookie')) {
+      for (final attempt in [
+        ('POST', deleteReplyPath(cleanId)),
+        ('DELETE', '/api/forum/reply/$cleanId'),
+      ]) {
+        try {
+          final res = await _dio.request<dynamic>(
+            attempt.$2,
+            options: Options(
+              method: attempt.$1,
+              headers: headers,
+            ),
+          );
+          debugPrint(
+            '[MentariService] ${attempt.$1} ${attempt.$2} -> HTTP ${res.statusCode}',
+          );
+          if (res.statusCode == 200 ||
+              res.statusCode == 201 ||
+              res.statusCode == 204) {
+            ok = true;
+            break;
+          }
+        } catch (e) {
+          debugPrint('[MentariService] ${attempt.$1} ${attempt.$2} error: $e');
+        }
+      }
+    }
+
+    if (!ok && webFetcher != null) {
+      try {
+        ok = await webFetcher!.deleteForumReplyDirectly(postId: cleanId);
+      } catch (e) {
+        debugPrint('[MentariService] webFetcher deleteForumReplyDirectly: $e');
+      }
+    }
+
+    if (!ok) {
+      throw const MentariAuthException(
+        'Gagal menghapus komentar di Mentari. Pastikan koneksi stabil atau masuk ulang ke akun Mentari.',
+      );
+    }
+  }
+
+  /// Mengecek apakah `FORUM_DISKUSI` pada pertemuan ini sudah diisi topik diskusi oleh dosen
+  /// (`GET /api/forum/topic/{subSectionId}` -> `topics.where(t.id_trx_course_sub_section == subSectionId).isNotEmpty`)
+  /// Persis `loadAllTopicsAsync` di `token.js` & `taskSnapshot.js`.
+  Future<List<Map<String, dynamic>>> fetchRawForumTopics(
+    String subSectionId, {
+    bool allowWebFallback = true,
+  }) async {
+    if (subSectionId.isEmpty) return const [];
+    try {
+      final headers = await _buildHeaders();
+      if (headers.containsKey('Authorization') ||
+          headers.containsKey('Cookie')) {
+        final res = await _dio.get(
+          '/api/forum/topic/$subSectionId',
+          options: Options(headers: headers),
+        );
+        final bodyStr = res.data is String ? res.data as String : '';
+        if (CloudflareClearanceModal.isCloudflareChallenge(
+          statusCode: res.statusCode,
+          body: bodyStr,
+          headers: res.headers.map,
+        )) {
+          throw const CloudflareChallengeException(
+            targetUrl: ApiConstants.mentariBaseUrl,
+            message: 'Mentari LMS meminta pemeriksaan keamanan.',
+          );
+        }
+        if (res.statusCode == 200 && res.data != null) {
+          final raw = res.data is String ? jsonDecode(res.data) : res.data;
+          if (raw is Map && raw['topics'] is List) {
+            return (raw['topics'] as List)
+                .whereType<Map<String, dynamic>>()
+                .where((t) =>
+                    (t['id_trx_course_sub_section'] ?? subSectionId)
+                        .toString() ==
+                    subSectionId)
+                .toList();
+          }
+        }
+      }
+    } on CloudflareChallengeException {
+      rethrow;
+    } catch (err) {
+      AppLogger.warn('MentariService', err);
+    }
+
+    if (allowWebFallback && webFetcher != null) {
+      try {
+        final res = await webFetcher!.get('/api/forum/topic/$subSectionId', null);
+        if (res.statusCode == 200 && res.data is Map) {
+          final raw = res.data as Map;
+          if (raw['topics'] is List) {
+            return (raw['topics'] as List)
+                .whereType<Map<String, dynamic>>()
+                .where((t) =>
+                    (t['id_trx_course_sub_section'] ?? subSectionId)
+                        .toString() ==
+                    subSectionId)
+                .toList();
+          }
+        }
+      } on CloudflareChallengeException {
+        rethrow;
+      } catch (err) {
+        AppLogger.warn('MentariService', err);
+      }
+    }
+    return const [];
+  }
+
+  /// Mengambil daftar pengumuman dari server The PAMs (`https://dimasalfapratama.cloud/api/notice`) seperti `notice.js`
+  Future<List<ThePamsNoticeModel>> fetchThePamsNotices({
+    String? nim,
+    String? fullname,
+  }) async {
+    try {
+      final headers = <String, String>{
+        'Accept': 'application/json',
+      };
+      if (nim != null && nim.isNotEmpty) {
+        headers['X-User-Info'] = Uri.encodeComponent(
+          jsonEncode({'nim': nim, 'username': fullname ?? 'Mahasiswa UNPAM'}),
+        );
+      }
+      final res = await Dio().get<dynamic>(
+        'https://dimasalfapratama.cloud/api/notice',
+        options: Options(
+          headers: headers,
+          sendTimeout: const Duration(seconds: 8),
+          receiveTimeout: const Duration(seconds: 10),
+        ),
+      );
+      if (res.statusCode == 200 && res.data != null) {
+        final raw = res.data is String ? jsonDecode(res.data) : res.data;
+        if (raw is Map && raw['ok'] == true && raw['notices'] is List) {
+          return (raw['notices'] as List)
+              .whereType<Map<String, dynamic>>()
+              .map(ThePamsNoticeModel.fromJson)
+              .toList();
+        }
+      }
+    } catch (err) {
+      AppLogger.warn('MentariService', err);
+    }
+    return const [];
+  }
+
+  /// Normalisasi kode section resmi Mentari (`PERTEMUAN_18`, `UTS`, `UAS`, `GENERAL`)
+  static String resolveKodeSection({
+    String? kodeSection,
+    required String sectionTitle,
+  }) {
+    final direct = kodeSection?.trim().toUpperCase() ?? '';
+    if (direct.isNotEmpty) return direct;
+    final lower = sectionTitle.trim().toLowerCase();
+    if (lower.contains('uts')) return 'UTS';
+    if (lower.contains('uas')) return 'UAS';
+    final match = RegExp(r'(?:pertemuan|sesi|minggu)\s*(\d+)', caseSensitive: false)
+        .firstMatch(sectionTitle);
+    if (match != null) {
+      return 'PERTEMUAN_${match.group(1)}';
+    }
+    return '';
+  }
+
+  Future<MentariQuestionnaireBundle> loadQuestionnaire(
+    MentariModuleModel module, {
+    required String sectionTitle,
+    required String courseTitle,
+    String? courseCode,
+    String? kodeSection,
+  }) async {
+    final subSectionId = module.rawId;
+    final cleanCourse = courseCode?.trim() ?? '';
+    final resolvedKodeSection = resolveKodeSection(
+      kodeSection: kodeSection,
+      sectionTitle: sectionTitle,
+    );
+
+    final endpoints = <String>[
+      if (cleanCourse.isNotEmpty && resolvedKodeSection.isNotEmpty)
+        '/api/kuesioner/$cleanCourse/$resolvedKodeSection',
+      if (subSectionId.isNotEmpty) '/api/kuesioner/$subSectionId',
+    ];
+
+    if (endpoints.isNotEmpty) {
+      try {
+        final headers = await _buildHeaders();
+        for (final endpoint in endpoints) {
+          final res = await _dio.get(
+            endpoint,
+            options: Options(headers: headers),
+          );
+          if (res.statusCode == 200 && res.data != null) {
+            final raw = res.data is String ? jsonDecode(res.data) : res.data;
+            List<dynamic>? list;
+            if (raw is List) {
+              list = raw;
+            } else if (raw is Map && raw['kuesioner'] is List) {
+              list = raw['kuesioner'] as List;
+            } else if (raw is Map && raw['data'] is List) {
+              list = raw['data'] as List;
+            }
+            if (list != null && list.isNotEmpty) {
+              final items = <MentariQuestionnaireItemModel>[];
+              for (var i = 0; i < list.length; i++) {
+                final item = list[i];
+                if (item is Map<String, dynamic>) {
+                  items.add(
+                    MentariQuestionnaireItemModel.fromJson(item, index: i),
+                  );
+                }
+              }
+              if (items.isNotEmpty) {
+                final allAnswered = items.every((it) => it.isAnswered);
+                return MentariQuestionnaireBundle(
+                  items: items,
+                  isCompleted: module.isCompleted || allAnswered,
+                );
+              }
+            }
+          }
+        }
+      } catch (err) {
+        AppLogger.warn('MentariService', err);
+      }
+
+      if (webFetcher != null) {
+        final fetched = await webFetcher!.fetchQuestionnaireDirectly(
+          subSectionId,
+          courseCode: cleanCourse.isNotEmpty ? cleanCourse : null,
+          kodeSection: resolvedKodeSection.isNotEmpty ? resolvedKodeSection : null,
+        );
+        if (fetched != null && fetched.items.isNotEmpty) {
+          return fetched;
+        }
+      }
+    }
+
+    return MentariQuestionnaireBundle(
+      items: const [],
+      isCompleted: module.isCompleted,
+    );
+  }
+
+  Future<bool> submitQuestionnaire(
+    MentariModuleModel module, {
+    String? courseCode,
+    String? kodeSection,
+    String sectionTitle = '',
+    required Map<String, String> answers,
+    String feedbackNote = '',
+  }) async {
+    final subSectionId = module.rawId;
+    final cleanCourse = courseCode?.trim() ?? '';
+    final resolvedKodeSection = resolveKodeSection(
+      kodeSection: kodeSection,
+      sectionTitle: sectionTitle,
+    );
+
+    // 1. Jalur resmi HAR V2: POST /api/kuesioner/submit -> HTTP 201 {"message":"Kuesioner berhasil disubmit"}
+    if (cleanCourse.isNotEmpty && resolvedKodeSection.isNotEmpty) {
+      final officialPayload = <String, dynamic>{
+        'kode_section': resolvedKodeSection,
+        'kode_course': cleanCourse,
+        'kuesioner': answers.entries
+            .map((e) => {
+                  'id_kuesioner': e.key,
+                  'jawaban': int.tryParse(e.value) ?? 1,
+                })
+            .toList(),
+      };
+      try {
+        final headers = await _buildHeaders();
+        final postRes = await _dio.post(
+          '/api/kuesioner/submit',
+          data: jsonEncode(officialPayload),
+          options: Options(
+            headers: headers,
+            contentType: 'application/json',
+          ),
+        );
+        debugPrint(
+          '[MentariService] Official Dio POST /api/kuesioner/submit -> HTTP ${postRes.statusCode}',
+        );
+        if (postRes.statusCode == 200 || postRes.statusCode == 201) {
+          return true;
+        }
+      } catch (e) {
+        debugPrint('[MentariService] Official POST /api/kuesioner/submit error: $e');
+      }
+    }
+
+    // 2. Fallback melalui WebFetcher (sesi browser Mentari)
+    if (webFetcher != null &&
+        (subSectionId.isNotEmpty ||
+            (cleanCourse.isNotEmpty && resolvedKodeSection.isNotEmpty))) {
+      final ok = await webFetcher!.submitQuestionnaireDirectly(
+        subSectionId: subSectionId,
+        courseCode: cleanCourse.isNotEmpty ? cleanCourse : null,
+        kodeSection: resolvedKodeSection.isNotEmpty ? resolvedKodeSection : null,
+        answers: answers,
+        feedbackNote: feedbackNote,
+      );
+      if (ok) return true;
+    }
+
+    throw const MentariAuthException(
+      'Kuesioner belum berhasil dikirim ke Mentari. Silakan periksa koneksi atau masuk ulang ke akun Mentari lalu coba lagi.',
+    );
+  }
+
+  static String _wrapAssignmentHtml(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return '';
+    if (trimmed.startsWith('<')) return trimmed;
+    final escaped = trimmed
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('\n', '<br>');
+    return '<p>$escaped</p>';
+  }
+
+  Future<bool> submitAssignment(
+    MentariModuleModel module, {
+    required String content,
+    String? title,
+    List<String> fileIds = const [],
+    String? fileLink,
+    String? fileName,
+  }) async {
+    final subSectionId = module.rawId;
+    final cleanTitle = (title != null && title.trim().isNotEmpty)
+        ? title.trim()
+        : 'Jawaban ${module.name}';
+    final htmlContent = _wrapAssignmentHtml(content);
+
+    // Payload resmi Mentari UNPAM (terverifikasi dari myprofil.har.json -> POST /api/assigment HTTP 201)
+    final officialPayload = <String, dynamic>{
+      'id_trx_course_sub_section': subSectionId,
+      'judul': cleanTitle,
+      'konten': htmlContent,
+      'files': fileIds,
+      if (fileLink != null && fileLink.trim().isNotEmpty)
+        'link': fileLink.trim(),
+    };
+
+    final legacyPayload = <String, dynamic>{
+      'id_trx_course_sub_section': subSectionId,
+      'id_sub_section': subSectionId,
+      'judul': cleanTitle,
+      'konten': htmlContent,
+      'jawaban': content.trim(),
+      if (fileIds.isNotEmpty) 'files': fileIds,
+      if (fileLink != null && fileLink.trim().isNotEmpty)
+        'link': fileLink.trim(),
+      if (fileName != null && fileName.trim().isNotEmpty)
+        'file_name': fileName.trim(),
+    };
+
+    if (subSectionId.isNotEmpty) {
+      try {
+        final headers = await _buildHeaders();
+        // 1. Jalur utama resmi: POST /api/assigment (ejaan asli server UNPAM)
+        final officialRes = await _dio.post(
+          '/api/assigment',
+          data: jsonEncode(officialPayload),
+          options: Options(
+            headers: headers,
+            contentType: 'application/json',
+          ),
+        );
+        if (officialRes.statusCode == 200 || officialRes.statusCode == 201) {
+          return true;
+        }
+
+        // 2. Fallback endpoint alternatif jika server berubah
+        for (final endpoint in [
+          '/api/assignment',
+          '/api/assignment/$subSectionId',
+          '/api/tugas',
+        ]) {
+          final postRes = await _dio.post(
+            endpoint,
+            data: jsonEncode(legacyPayload),
+            options: Options(
+              headers: headers,
+              contentType: 'application/json',
+            ),
+          );
+          if (postRes.statusCode == 200 || postRes.statusCode == 201) {
+            return true;
+          }
+        }
+      } catch (err) {
+        AppLogger.warn('MentariService', err);
+      }
+
+      if (webFetcher != null) {
+        final ok = await webFetcher!.submitAssignmentDirectly(
+          subSectionId: subSectionId,
+          title: cleanTitle,
+          content: htmlContent,
+          fileIds: fileIds,
+          fileLink: fileLink,
+          fileName: fileName,
+        );
+        if (ok) return true;
+      }
+    }
+
+    throw const MentariAuthException(
+      'Tugas belum berhasil dikirim ke Mentari. Silakan periksa koneksi atau masuk ulang ke akun Mentari lalu coba lagi.',
+    );
   }
 
   // ──────────────────────────────────────────────────────────────────────────

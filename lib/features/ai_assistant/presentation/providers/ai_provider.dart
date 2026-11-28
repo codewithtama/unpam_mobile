@@ -27,6 +27,8 @@ class AiProvider extends ChangeNotifier {
   AiModelOption get activeModel =>
       AiModelOption.getById(_storage.getActiveAiModelId());
 
+  String get lastUsedAiLabel => _aiService.lastUsedAiLabel;
+
   List<AiModelOption> get availableModels => AiModelOption.availableModels;
 
   bool get hasKeyForActiveModel {
@@ -188,13 +190,45 @@ class AiProvider extends ChangeNotifier {
     );
   }
 
+  Future<List<String>> generateForumQuestions({
+    required String topic,
+    String? courseName,
+  }) async {
+    return await _aiService.generateForumQuestions(
+      topic: topic,
+      courseName: courseName ?? _selectedCourseName,
+    );
+  }
+
+  Future<String> generatePeerReply({
+    required String mainTopic,
+    required String peerName,
+    required String peerContent,
+    required String toneInstruction,
+    String? courseName,
+  }) async {
+    return await _aiService.generatePeerReply(
+      mainTopic: mainTopic,
+      peerName: peerName,
+      peerContent: peerContent,
+      toneInstruction: toneInstruction,
+      courseName: courseName ?? _selectedCourseName,
+    );
+  }
+
+  List<String> get lastAiErrors => _aiService.lastProviderErrors;
+
   Future<List<Map<String, dynamic>>> solveQuizQuestions({
     required List<Map<String, dynamic>> questions,
     String? courseName,
+    String? sectionTitle,
+    bool bypassCache = false,
   }) async {
     return await _aiService.solveQuizQuestions(
       questions: questions,
       courseName: courseName ?? _selectedCourseName,
+      sectionTitle: sectionTitle,
+      bypassCache: bypassCache,
     );
   }
 
@@ -221,6 +255,24 @@ class AiProvider extends ChangeNotifier {
       mode: mode,
       includeCitationAdvice: includeCitationAdvice,
       courseName: courseName ?? _selectedCourseName,
+    );
+  }
+
+  Future<String> askQuickCodeHelp({
+    required String prompt,
+    required String languageLabel,
+  }) async {
+    final systemPrompt =
+        'Anda adalah asisten pemrograman senior untuk mahasiswa Ilmu Komputer & Sistem Informasi Universitas Pamulang. '
+        'Jawab ringkas, jelas, dan akurat dalam Bahasa Indonesia. '
+        'Setiap kali Anda membuat atau memperbaiki kode $languageLabel, WAJIB sertakan kode lengkap yang langsung bisa dijalankan '
+        'di dalam SATU blok kode Markdown ```...``` tanpa menghilangkan bagian penting.';
+    return await _aiService.askRawLlm(
+      systemPrompt: systemPrompt,
+      userPrompt: prompt,
+      temperature: 0.2,
+      maxOutputTokens: 2400,
+      thinkingBudget: 0,
     );
   }
 

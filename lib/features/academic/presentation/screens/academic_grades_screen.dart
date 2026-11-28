@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../../domain/models/academic_grades_model.dart';
-import '../providers/academic_portal_provider.dart';
+import '../../../../core/widgets/liquid_glass.dart';
 import '../../../../theme/app_theme.dart';
 import '../../data/portal_ai_text.dart';
-import '../widgets/portal_state_views.dart';
+import '../../domain/models/academic_grades_model.dart';
+import '../providers/academic_portal_provider.dart';
+import '../widgets/gpa_chart_card.dart';
 import '../widgets/portal_ai_assist.dart';
+import '../widgets/portal_state_views.dart';
 
 class AcademicGradesScreen extends StatefulWidget {
   const AcademicGradesScreen({super.key});
@@ -36,14 +38,13 @@ class _AcademicGradesScreenState extends State<AcademicGradesScreen> {
     super.dispose();
   }
 
-  Color _getGradeColor(String grade) {
+  Color _getGradeColor(String grade, AppColorTokens colors) {
     final g = grade.toUpperCase().trim();
     if (g.startsWith('A')) return AppTheme.successGreen;
-    if (g.startsWith('B')) return AppTheme.primaryLight;
+    if (g.startsWith('B')) return colors.accent;
     if (g.startsWith('C')) return AppTheme.accentGold;
-    if (g.startsWith('D')) return AppTheme.dangerRed;
-    if (g.startsWith('E')) return AppTheme.dangerRed;
-    return AppTheme.textMuted;
+    if (g.startsWith('D') || g.startsWith('E')) return AppTheme.dangerRed;
+    return colors.textMuted;
   }
 
   @override
@@ -53,9 +54,21 @@ class _AcademicGradesScreenState extends State<AcademicGradesScreen> {
 
     return PortalPageScaffold(
       title: 'Rangkuman Nilai',
+      subtitle: 'Transkrip akademik & perkembangan IPK',
       isLoading: resource.isLoading,
       onRefresh: () => provider.fetchGrades(forceRefresh: true),
-      body: _buildBody(provider, resource),
+      extraActions: [
+        IconButton(
+          tooltip: 'Unduh PDF Rangkuman Nilai',
+          onPressed: () => downloadAndOpenPortalPdf(
+            context,
+            download: provider.downloadTranscriptPdf,
+            label: 'Rangkuman Nilai',
+          ),
+          icon: const Icon(Icons.picture_as_pdf_rounded),
+        ),
+      ],
+      body: _buildBody(context, provider, resource),
       aiContext: PortalAiContext(
         pageTitle: 'Rangkuman Nilai',
         label: 'Nilai',
@@ -64,7 +77,12 @@ class _AcademicGradesScreenState extends State<AcademicGradesScreen> {
     );
   }
 
-  Widget _buildBody(AcademicPortalProvider provider, PortalResource<AcademicGradesResponse> resource) {
+  Widget _buildBody(
+    BuildContext context,
+    AcademicPortalProvider provider,
+    PortalResource<AcademicGradesResponse> resource,
+  ) {
+    final colors = context.appColors;
     final data = resource.data;
     Future<void> retry() => provider.fetchGrades(forceRefresh: true);
 
@@ -79,7 +97,6 @@ class _AcademicGradesScreenState extends State<AcademicGradesScreen> {
         onRetry: retry,
       );
     }
-
 
     final grouped = data.groupedBySemester;
     final availableSemesters = grouped.keys.toList()..sort();
@@ -109,17 +126,28 @@ class _AcademicGradesScreenState extends State<AcademicGradesScreen> {
             delegate: SliverChildListDelegate.fixed([
               if (resource.error != null)
                 PortalSyncBanner(message: resource.error!, onRetry: retry),
-              _buildHeroGpaCard(data),
+              _buildHeroGpaCard(context, data),
+              const SizedBox(height: 14),
+              GpaChartCard(
+                grades: data,
+                isLoading: resource.isLoading,
+                errorMessage: resource.error,
+                onRefresh: retry,
+              ),
               const SizedBox(height: 16),
-              _buildSearchField(),
+              _buildSearchField(colors),
               const SizedBox(height: 12),
-              _buildSemesterFilterChips(availableSemesters),
+              _buildSemesterFilterChips(availableSemesters, colors),
               const SizedBox(height: 16),
               if (_selectedSemesterFilter > 0)
-                _buildSemesterPerformanceCard(data, _selectedSemesterFilter),
-              _buildCourseListHeader(displayCourses.length),
+                _buildSemesterPerformanceCard(
+                  data,
+                  _selectedSemesterFilter,
+                  colors,
+                ),
+              _buildCourseListHeader(displayCourses.length, colors),
               const SizedBox(height: 10),
-              if (displayCourses.isEmpty) _buildEmptyResults(),
+              if (displayCourses.isEmpty) _buildEmptyResults(colors),
             ]),
           ),
         ),
@@ -129,17 +157,18 @@ class _AcademicGradesScreenState extends State<AcademicGradesScreen> {
             sliver: SliverList.builder(
               itemCount: displayCourses.length,
               itemBuilder: (context, index) =>
-                  _buildCourseCard(displayCourses[index]),
+                  _buildCourseCard(displayCourses[index], colors),
             ),
           ),
         const SliverToBoxAdapter(
-          child: SizedBox(height: 24),
+          child: SizedBox(height: 28),
         ),
       ],
     );
   }
 
-  Widget _buildHeroGpaCard(AcademicGradesResponse data) {
+  Widget _buildHeroGpaCard(BuildContext context, AcademicGradesResponse data) {
+    final isDark = context.isDarkMode;
     final sksLulus = data.mutu?.totalSksPassed ?? 0;
     final sksAmbil = data.mutu?.totalSksTaken ?? 0;
     final totalMutu = data.mutu?.totalMutuPassed ?? 0.0;
@@ -147,17 +176,19 @@ class _AcademicGradesScreenState extends State<AcademicGradesScreen> {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [AppTheme.primaryDark, AppTheme.primaryBlue],
+        gradient: LinearGradient(
+          colors: isDark
+              ? const [Color(0xFF1A2D6B), Color(0xFF2845C7)]
+              : const [Color(0xFF355CEB), Color(0xFF2845C7)],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(18),
         boxShadow: [
           BoxShadow(
-            color: AppTheme.primaryBlue.withOpacity(0.28),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
+            color: AppTheme.primaryBlue.withValues(alpha: isDark ? 0.28 : 0.24),
+            blurRadius: 16,
+            offset: const Offset(0, 6),
           ),
         ],
       ),
@@ -172,7 +203,7 @@ class _AcademicGradesScreenState extends State<AcademicGradesScreen> {
                   Text(
                     'Indeks Prestasi Kumulatif',
                     style: TextStyle(
-                      color: Colors.white.withOpacity(0.85),
+                      color: Colors.white.withValues(alpha: 0.85),
                       fontSize: 12.5,
                       fontWeight: FontWeight.w500,
                     ),
@@ -187,7 +218,7 @@ class _AcademicGradesScreenState extends State<AcademicGradesScreen> {
                         style: const TextStyle(
                           color: Colors.white,
                           fontSize: 34,
-                          fontWeight: FontWeight.bold,
+                          fontWeight: FontWeight.w800,
                           letterSpacing: -0.5,
                         ),
                       ),
@@ -195,9 +226,9 @@ class _AcademicGradesScreenState extends State<AcademicGradesScreen> {
                       Text(
                         '/ 4.00',
                         style: TextStyle(
-                          color: Colors.white.withOpacity(0.7),
+                          color: Colors.white.withValues(alpha: 0.72),
                           fontSize: 14,
-                          fontWeight: FontWeight.w500,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ],
@@ -207,13 +238,13 @@ class _AcademicGradesScreenState extends State<AcademicGradesScreen> {
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.15),
+                  color: Colors.white.withValues(alpha: 0.16),
                   shape: BoxShape.circle,
                 ),
                 child: const Icon(
                   Icons.stars_rounded,
-                  size: 36,
-                  color: AppTheme.accentGold,
+                  size: 34,
+                  color: Colors.white,
                 ),
               ),
             ],
@@ -222,16 +253,24 @@ class _AcademicGradesScreenState extends State<AcademicGradesScreen> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.12),
-              borderRadius: BorderRadius.circular(10),
+              color: Colors.black.withValues(alpha: 0.16),
+              borderRadius: BorderRadius.circular(12),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
                 _buildGpaMetric('SKS Lulus', '$sksLulus SKS'),
-                Container(height: 22, width: 1, color: Colors.white.withOpacity(0.2)),
+                Container(
+                  height: 22,
+                  width: 1,
+                  color: Colors.white.withValues(alpha: 0.2),
+                ),
                 _buildGpaMetric('SKS Diambil', '$sksAmbil SKS'),
-                Container(height: 22, width: 1, color: Colors.white.withOpacity(0.2)),
+                Container(
+                  height: 22,
+                  width: 1,
+                  color: Colors.white.withValues(alpha: 0.2),
+                ),
                 _buildGpaMetric('Total Mutu', totalMutu.toStringAsFixed(2)),
               ],
             ),
@@ -249,14 +288,14 @@ class _AcademicGradesScreenState extends State<AcademicGradesScreen> {
           style: const TextStyle(
             color: Colors.white,
             fontSize: 13.5,
-            fontWeight: FontWeight.bold,
+            fontWeight: FontWeight.w800,
           ),
         ),
         const SizedBox(height: 2),
         Text(
           label,
           style: TextStyle(
-            color: Colors.white.withOpacity(0.75),
+            color: Colors.white.withValues(alpha: 0.78),
             fontSize: 10.5,
           ),
         ),
@@ -264,50 +303,51 @@ class _AcademicGradesScreenState extends State<AcademicGradesScreen> {
     );
   }
 
-  Widget _buildSearchField() {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppTheme.cardBorder),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.02),
-            blurRadius: 4,
-            offset: const Offset(0, 1),
-          ),
-        ],
-      ),
+  Widget _buildSearchField(AppColorTokens colors) {
+    return LiquidGlassSurface(
+      borderRadius: 16,
       child: TextField(
         controller: _searchController,
-        onChanged: (val) {
-          setState(() {
-            _searchQuery = val;
-          });
-        },
+        style: TextStyle(color: colors.textPrimary, fontSize: 13.5),
+        onChanged: (val) => setState(() => _searchQuery = val),
         decoration: InputDecoration(
           hintText: 'Cari mata kuliah atau kode...',
-          hintStyle: const TextStyle(fontSize: 13, color: AppTheme.textMuted),
-          prefixIcon: const Icon(Icons.search_rounded, size: 20, color: AppTheme.textMuted),
+          hintStyle: TextStyle(fontSize: 13, color: colors.textMuted),
+          prefixIcon: Icon(
+            Icons.search_rounded,
+            size: 20,
+            color: colors.textMuted,
+          ),
           suffixIcon: _searchQuery.isNotEmpty
               ? IconButton(
-                  icon: const Icon(Icons.clear_rounded, size: 18),
+                  icon: Icon(
+                    Icons.clear_rounded,
+                    size: 18,
+                    color: colors.textMuted,
+                  ),
                   onPressed: () {
                     _searchController.clear();
-                    setState(() {
-                      _searchQuery = '';
-                    });
+                    setState(() => _searchQuery = '');
                   },
                 )
               : null,
           border: InputBorder.none,
-          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
+          filled: false,
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 14,
+            vertical: 12,
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildSemesterFilterChips(List<int> semesters) {
+  Widget _buildSemesterFilterChips(
+    List<int> semesters,
+    AppColorTokens colors,
+  ) {
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Row(
@@ -318,11 +358,19 @@ class _AcademicGradesScreenState extends State<AcademicGradesScreen> {
             onSelected: (selected) {
               if (selected) setState(() => _selectedSemesterFilter = 0);
             },
-            selectedColor: AppTheme.primaryBlue,
+            selectedColor: colors.accent,
+            backgroundColor: colors.surface,
+            side: BorderSide(
+              color: _selectedSemesterFilter == 0
+                  ? colors.accent
+                  : colors.border,
+            ),
             labelStyle: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w600,
-              color: _selectedSemesterFilter == 0 ? Colors.white : AppTheme.textDark,
+              color: _selectedSemesterFilter == 0
+                  ? Colors.white
+                  : colors.textPrimary,
             ),
           ),
           const SizedBox(width: 8),
@@ -336,11 +384,15 @@ class _AcademicGradesScreenState extends State<AcademicGradesScreen> {
                 onSelected: (selected) {
                   if (selected) setState(() => _selectedSemesterFilter = s);
                 },
-                selectedColor: AppTheme.primaryBlue,
+                selectedColor: colors.accent,
+                backgroundColor: colors.surface,
+                side: BorderSide(
+                  color: isSelected ? colors.accent : colors.border,
+                ),
                 labelStyle: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
-                  color: isSelected ? Colors.white : AppTheme.textDark,
+                  color: isSelected ? Colors.white : colors.textPrimary,
                 ),
               ),
             );
@@ -350,7 +402,11 @@ class _AcademicGradesScreenState extends State<AcademicGradesScreen> {
     );
   }
 
-  Widget _buildSemesterPerformanceCard(AcademicGradesResponse data, int semesterNum) {
+  Widget _buildSemesterPerformanceCard(
+    AcademicGradesResponse data,
+    int semesterNum,
+    AppColorTokens colors,
+  ) {
     final ips = data.calculateSemesterGpa(semesterNum);
     final sks = data.calculateSemesterSks(semesterNum);
 
@@ -358,50 +414,54 @@ class _AcademicGradesScreenState extends State<AcademicGradesScreen> {
       margin: const EdgeInsets.only(bottom: 14),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
-        color: AppTheme.primaryLight.withOpacity(0.08),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppTheme.primaryLight.withOpacity(0.25)),
+        color: colors.accentMuted,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: colors.accent.withValues(alpha: 0.25)),
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Row(
-            children: [
-              const Icon(Icons.analytics_rounded, size: 20, color: AppTheme.primaryBlue),
-              const SizedBox(width: 8),
-              Text(
-                'Indeks Prestasi Semester (IPS) $semesterNum',
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.bold,
-                  color: AppTheme.textDark,
+          Expanded(
+            child: Row(
+              children: [
+                Icon(Icons.analytics_rounded, size: 20, color: colors.accent),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    'IPS Semester $semesterNum',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: colors.textPrimary,
+                    ),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
           Row(
             children: [
               Text(
                 ips.toStringAsFixed(2),
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: AppTheme.primaryBlue,
+                  fontWeight: FontWeight.w800,
+                  color: colors.accent,
                 ),
               ),
               const SizedBox(width: 8),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                 decoration: BoxDecoration(
-                  color: AppTheme.primaryBlue.withOpacity(0.12),
-                  borderRadius: BorderRadius.circular(6),
+                  color: colors.accent.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
                   '$sks SKS',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: AppTheme.primaryBlue,
+                    fontWeight: FontWeight.w700,
+                    color: colors.accent,
                   ),
                 ),
               ),
@@ -412,40 +472,29 @@ class _AcademicGradesScreenState extends State<AcademicGradesScreen> {
     );
   }
 
-  Widget _buildCourseListHeader(int count) {
+  Widget _buildCourseListHeader(int count, AppColorTokens colors) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         Text(
           'Daftar Nilai ($count Mata Kuliah)',
-          style: const TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.bold,
-            color: AppTheme.textDark,
+          style: TextStyle(
+            fontSize: 14.5,
+            fontWeight: FontWeight.w800,
+            color: colors.textPrimary,
           ),
         ),
       ],
     );
   }
 
-  Widget _buildCourseCard(CourseGradeItem course) {
-    final gradeColor = _getGradeColor(course.fgrade);
+  Widget _buildCourseCard(CourseGradeItem course, AppColorTokens colors) {
+    final gradeColor = _getGradeColor(course.fgrade, colors);
 
-    return Container(
+    return LiquidGlassSurface(
+      borderRadius: 16,
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppTheme.cardBorder),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.02),
-            blurRadius: 4,
-            offset: const Offset(0, 1),
-          ),
-        ],
-      ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
@@ -453,16 +502,16 @@ class _AcademicGradesScreenState extends State<AcademicGradesScreen> {
             width: 48,
             height: 48,
             decoration: BoxDecoration(
-              color: gradeColor.withOpacity(0.12),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: gradeColor.withOpacity(0.3)),
+              color: gradeColor.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: gradeColor.withValues(alpha: 0.3)),
             ),
             child: Center(
               child: Text(
                 course.fgrade,
                 style: TextStyle(
                   fontSize: 18,
-                  fontWeight: FontWeight.bold,
+                  fontWeight: FontWeight.w800,
                   color: gradeColor,
                 ),
               ),
@@ -475,55 +524,48 @@ class _AcademicGradesScreenState extends State<AcademicGradesScreen> {
               children: [
                 Text(
                   course.snama,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13.5,
-                    fontWeight: FontWeight.bold,
-                    color: AppTheme.textDark,
+                    fontWeight: FontWeight.w700,
+                    color: colors.textPrimary,
                   ),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
-                const SizedBox(height: 4),
-                Row(
+                const SizedBox(height: 5),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text(
                       course.idmtk,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11.5,
                         fontFamily: 'monospace',
-                        color: AppTheme.textMuted,
+                        color: colors.textMuted,
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Container(
-                      width: 3,
-                      height: 3,
-                      decoration: const BoxDecoration(
-                        color: AppTheme.textMuted,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
                     Text(
                       'Sem ${course.isemester}',
-                      style: const TextStyle(fontSize: 11.5, color: AppTheme.textMuted),
+                      style: TextStyle(fontSize: 11.5, color: colors.textMuted),
                     ),
-                    const SizedBox(width: 8),
                     Container(
-                      width: 3,
-                      height: 3,
-                      decoration: const BoxDecoration(
-                        color: AppTheme.textMuted,
-                        shape: BoxShape.circle,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 1.5,
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      '${course.sks} SKS',
-                      style: const TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w600,
-                        color: AppTheme.textDark,
+                      decoration: BoxDecoration(
+                        color: colors.accentMuted,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        '${course.sks} SKS',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: colors.accent,
+                        ),
                       ),
                     ),
                   ],
@@ -537,18 +579,18 @@ class _AcademicGradesScreenState extends State<AcademicGradesScreen> {
             children: [
               Text(
                 'Mutu: ${course.ambilMutu}',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: AppTheme.textDark,
+                  fontWeight: FontWeight.w700,
+                  color: colors.textPrimary,
                 ),
               ),
               const SizedBox(height: 2),
               Text(
                 'Bobot: ${course.imutu}',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 11,
-                  color: AppTheme.textMuted,
+                  color: colors.textMuted,
                 ),
               ),
             ],
@@ -558,29 +600,30 @@ class _AcademicGradesScreenState extends State<AcademicGradesScreen> {
     );
   }
 
-  Widget _buildEmptyResults() {
-    return const Center(
-      child: Padding(
-        padding: EdgeInsets.symmetric(vertical: 40),
-        child: Column(
-          children: [
-            Icon(Icons.search_off_rounded, size: 48, color: AppTheme.textMuted),
-            SizedBox(height: 12),
-            Text(
-              'Tidak ada mata kuliah yang cocok',
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                color: AppTheme.textDark,
-              ),
+  Widget _buildEmptyResults(AppColorTokens colors) {
+    return LiquidGlassSurface(
+      borderRadius: 18,
+      padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 20),
+      child: Column(
+        children: [
+          Icon(Icons.search_off_rounded, size: 44, color: colors.textMuted),
+          const SizedBox(height: 12),
+          Text(
+            'Tidak ada mata kuliah yang cocok',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 14.5,
+              fontWeight: FontWeight.w700,
+              color: colors.textPrimary,
             ),
-            SizedBox(height: 4),
-            Text(
-              'Coba ubah kata kunci pencarian atau filter semester',
-              style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
-            ),
-          ],
-        ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Coba ubah kata kunci pencarian atau filter semester',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 12, color: colors.textMuted),
+          ),
+        ],
       ),
     );
   }

@@ -3,17 +3,24 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
-import 'package:url_launcher/url_launcher.dart';
-import 'package:unpam_mobile/features/ai_assistant/presentation/providers/ai_provider.dart';
+import 'package:unpam_mobile/core/widgets/campus_curved_header.dart';
+import 'package:unpam_mobile/core/widgets/liquid_glass.dart';
 import 'package:unpam_mobile/features/ai_assistant/domain/models/ai_message_model.dart';
+import 'package:unpam_mobile/features/ai_assistant/presentation/providers/ai_provider.dart';
 import 'package:unpam_mobile/theme/app_theme.dart';
+import '../widgets/ai_model_config_sheet.dart';
 import 'ai_paraphrase_screen.dart';
-import 'package:unpam_mobile/features/ai_assistant/domain/models/ai_model_config.dart';
 
+import 'package:unpam_mobile/core/widgets/the_pams_toast.dart';
 class AiAssistantScreen extends StatefulWidget {
   final String? initialPrompt;
+  final bool openModelSelectorOnStart;
 
-  const AiAssistantScreen({super.key, this.initialPrompt});
+  const AiAssistantScreen({
+    super.key,
+    this.initialPrompt,
+    this.openModelSelectorOnStart = false,
+  });
 
   @override
   State<AiAssistantScreen> createState() => _AiAssistantScreenState();
@@ -26,13 +33,17 @@ class _AiThinkingIndicator extends StatefulWidget {
   State<_AiThinkingIndicator> createState() => _AiThinkingIndicatorState();
 }
 
-class _AiThinkingIndicatorState extends State<_AiThinkingIndicator> with SingleTickerProviderStateMixin {
+class _AiThinkingIndicatorState extends State<_AiThinkingIndicator>
+    with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
 
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(vsync: this, duration: const Duration(milliseconds: 1200))..repeat();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1200),
+    )..repeat();
   }
 
   @override
@@ -48,12 +59,13 @@ class _AiThinkingIndicatorState extends State<_AiThinkingIndicator> with SingleT
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
     return RepaintBoundary(
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: const Color(0xFFF8FAFC),
+          color: colors.surface,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
+          border: Border.all(color: colors.border),
         ),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -63,16 +75,24 @@ class _AiThinkingIndicatorState extends State<_AiThinkingIndicator> with SingleT
                 width: 28,
                 height: 28,
                 decoration: BoxDecoration(
-                  color: AppTheme.primaryBlue.withOpacity(0.10),
+                  color: colors.accentMuted,
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: const Icon(Icons.psychology_alt_rounded, color: AppTheme.primaryBlue, size: 18),
+                child: Icon(
+                  Icons.psychology_alt_rounded,
+                  color: colors.accent,
+                  size: 18,
+                ),
               ),
               const SizedBox(width: 10),
-              const Expanded(
+              Expanded(
                 child: Text(
                   'The PAMs AI sedang merangkai jawaban terbaik...',
-                  style: TextStyle(fontSize: 12, color: AppTheme.textMuted, fontWeight: FontWeight.w500),
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: colors.textMuted,
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
               ),
               AnimatedBuilder(
@@ -81,11 +101,11 @@ class _AiThinkingIndicatorState extends State<_AiThinkingIndicator> with SingleT
                   final t = _controller.value;
                   return Row(
                     children: [
-                      _buildDot(_dotScale(t, 0)),
+                      _buildDot(_dotScale(t, 0), colors.accent),
                       const SizedBox(width: 4),
-                      _buildDot(_dotScale(t, math.pi / 1.9)),
+                      _buildDot(_dotScale(t, math.pi / 1.9), colors.accent),
                       const SizedBox(width: 4),
-                      _buildDot(_dotScale(t, math.pi / 0.95)),
+                      _buildDot(_dotScale(t, math.pi / 0.95), colors.accent),
                     ],
                   );
                 },
@@ -97,14 +117,14 @@ class _AiThinkingIndicatorState extends State<_AiThinkingIndicator> with SingleT
     );
   }
 
-  Widget _buildDot(double scale) {
+  Widget _buildDot(double scale, Color color) {
     return Transform.scale(
       scale: scale,
       child: Container(
         width: 7,
         height: 7,
         decoration: BoxDecoration(
-          color: AppTheme.primaryBlue,
+          color: color,
           borderRadius: BorderRadius.circular(999),
         ),
       ),
@@ -126,6 +146,10 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     if (widget.initialPrompt != null && widget.initialPrompt!.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _handleSend(widget.initialPrompt);
+      });
+    } else if (widget.openModelSelectorOnStart) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _showModelSelectorDialog(context);
       });
     }
   }
@@ -167,15 +191,14 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
       }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Gagal memilih screenshot: $e')),
-      );
+      ThePamsToast.error(context, 'Gagal memilih screenshot: $e');
     }
   }
 
   void _handleSend([String? presetText]) {
     final text = presetText ?? _textController.text.trim();
-    final hasImg = _selectedImageBytes != null && _selectedImageBytes!.isNotEmpty;
+    final hasImg =
+        _selectedImageBytes != null && _selectedImageBytes!.isNotEmpty;
     if (text.isEmpty && !hasImg) return;
 
     final selectedCourse = context.read<AiProvider>().selectedCourseName;
@@ -192,17 +215,18 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     });
 
     context.read<AiProvider>().sendMessage(
-      text,
-      availableCourses: courses,
-      imageBytes: imgBytes,
-      mimeType: imgMime,
-    );
+          text,
+          availableCourses: courses,
+          imageBytes: imgBytes,
+          mimeType: imgMime,
+        );
     _textController.clear();
     _scrollToBottom();
   }
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
     final aiProv = context.watch<AiProvider>();
     final activeFocus = aiProv.selectedCourseName;
     const commonCourses = [
@@ -221,69 +245,75 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
       ...commonCourses,
     }.toList();
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Row(
-          children: [
-            Icon(Icons.auto_awesome, color: AppTheme.accentGold, size: 22),
-            SizedBox(width: 8),
-            Text('The PAMs AI'),
-          ],
-        ),
-        actions: [
-          IconButton(
-            tooltip: 'Mode Split-Screen (Konsultasi Sambil Lihat Portal)',
-            icon: const Icon(
-              Icons.vertical_split_rounded,
-              color: AppTheme.accentGold,
-              size: 21,
-            ),
-            onPressed: () {
-              Navigator.pop(context, 'open_split_screen');
-            },
-          ),
-          IconButton(
-            tooltip: 'Ganti Model AI & Kunci API',
-            icon: const Icon(
-              Icons.tune_rounded,
-              color: Colors.white,
-              size: 20,
-            ),
-            onPressed: () => _showModelSelectorDialog(context),
-          ),
-          IconButton(
-            tooltip: 'AI Parafrase Akademik',
-            icon: const Icon(Icons.auto_fix_high_rounded, color: Colors.white, size: 20),
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const AiParaphraseScreen()),
-              );
-            },
-          ),
-          IconButton(
-            tooltip: 'Bersihkan Riwayat Chat',
-            icon: const Icon(Icons.delete_outline_rounded),
-            onPressed: () {
-              aiProv.clearChat();
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Riwayat percakapan dibersihkan.')),
-              );
-            },
-          ),
-        ],
-      ),
+    return LiquidGlassScaffold(
       body: Column(
         children: [
+          CampusCurvedHeader(
+            title: 'The PAMs AI',
+            subtitle: 'Asisten belajar, kuis, & diskusi kampus',
+            showBackButton: true,
+            actions: [
+              IconButton(
+                tooltip: 'Tanya AI Sambil Buka Halaman',
+                icon: const Icon(
+                  Icons.vertical_split_rounded,
+                  color: Colors.white,
+                  size: 20,
+                ),
+                onPressed: () {
+                  Navigator.pop(context, 'open_split_screen');
+                },
+              ),
+              IconButton(
+                tooltip: 'Pilih Pilihan AI',
+                icon: const Icon(
+                  Icons.tune_rounded,
+                  color: Colors.white,
+                  size: 20,
+                ),
+                onPressed: () => _showModelSelectorDialog(context),
+              ),
+              IconButton(
+                tooltip: 'Rapikan & Ubah Kalimat',
+                icon: const Icon(
+                  Icons.auto_fix_high_rounded,
+                  color: Colors.white,
+                  size: 20,
+                ),
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const AiParaphraseScreen(),
+                    ),
+                  );
+                },
+              ),
+              IconButton(
+                tooltip: 'Bersihkan Riwayat Chat',
+                icon: const Icon(
+                  Icons.delete_outline_rounded,
+                  color: Colors.white,
+                  size: 20,
+                ),
+                onPressed: () {
+                  aiProv.clearChat();
+                  ThePamsToast.info(context, 'Riwayat percakapan dibersihkan.');
+                },
+              ),
+            ],
+          ),
+
           // Engine Status Indicator Banner (Interactive Model Selector)
           Material(
             color: aiProv.hasKeyForActiveModel
-                ? const Color(0xFFFEF3C7)
-                : const Color(0xFFF1F5F9),
+                ? colors.accentMuted
+                : colors.surfaceAlt,
             child: InkWell(
               onTap: () => _showModelSelectorDialog(context),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                 child: Row(
                   children: [
                     Icon(
@@ -291,9 +321,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                           ? Icons.remove_red_eye_rounded
                           : Icons.psychology_rounded,
                       size: 16,
-                      color: aiProv.hasKeyForActiveModel
-                          ? const Color(0xFFD97706)
-                          : AppTheme.primaryBlue,
+                      color: colors.accent,
                     ),
                     const SizedBox(width: 8),
                     Expanded(
@@ -301,27 +329,29 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                         'Model: ${aiProv.activeModel.name}${aiProv.activeModel.supportsVision ? " (Vision OCR)" : ""}',
                         style: TextStyle(
                           fontSize: 11.5,
-                          fontWeight: FontWeight.bold,
-                          color: aiProv.hasKeyForActiveModel
-                              ? const Color(0xFF92400E)
-                              : AppTheme.textDark,
+                          fontWeight: FontWeight.w700,
+                          color: colors.textPrimary,
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                    const Row(
+                    Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
                           'Ganti',
                           style: TextStyle(
-                            fontSize: 11,
-                            color: AppTheme.primaryBlue,
-                            fontWeight: FontWeight.bold,
+                            fontSize: 11.5,
+                            color: colors.accent,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
-                        Icon(Icons.keyboard_arrow_right_rounded, size: 16, color: AppTheme.primaryBlue),
+                        Icon(
+                          Icons.keyboard_arrow_right_rounded,
+                          size: 16,
+                          color: colors.accent,
+                        ),
                       ],
                     ),
                   ],
@@ -329,22 +359,22 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
               ),
             ),
           ),
-          const Divider(height: 1, color: AppTheme.cardBorder),
+          Divider(height: 1, color: colors.border),
 
           // Course Context Selector
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            color: Colors.white,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+            color: colors.surface,
             child: Row(
               children: [
-                const Icon(Icons.school_outlined, size: 18, color: AppTheme.primaryLight),
+                Icon(Icons.school_outlined, size: 18, color: colors.accent),
                 const SizedBox(width: 8),
-                const Text(
+                Text(
                   'Fokus MK:',
                   style: TextStyle(
                     fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                    color: AppTheme.textDark,
+                    fontWeight: FontWeight.w700,
+                    color: colors.textPrimary,
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -355,58 +385,83 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                           ? aiProv.selectedCourseName
                           : null,
                       isExpanded: true,
-                      hint: const Text('Semua Mata Kuliah (Umum)', style: TextStyle(fontSize: 12)),
+                      dropdownColor: colors.surface,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: colors.textPrimary,
+                      ),
+                      hint: Text(
+                        'Semua Mata Kuliah (Umum)',
+                        style: TextStyle(fontSize: 12, color: colors.textMuted),
+                      ),
                       items: [
-                        const DropdownMenuItem<String?>(
+                        DropdownMenuItem<String?>(
                           value: null,
-                          child: Text('Semua Mata Kuliah (Umum)', style: TextStyle(fontSize: 12)),
+                          child: Text(
+                            'Semua Mata Kuliah (Umum)',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: colors.textPrimary,
+                            ),
+                          ),
                         ),
                         ...allCourses.map(
                           (c) => DropdownMenuItem<String?>(
                             value: c,
                             child: Text(
                               c,
-                              style: const TextStyle(fontSize: 12),
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: colors.textPrimary,
+                              ),
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
                         ),
                       ],
-                      onChanged: (val) {
-                        aiProv.setSelectedCourse(val);
-                      },
+                      onChanged: (val) => aiProv.setSelectedCourse(val),
                     ),
                   ),
                 ),
               ],
             ),
           ),
-          const Divider(height: 1, color: AppTheme.cardBorder),
+          Divider(height: 1, color: colors.border),
 
           // Quick Action Prompt Chips
           Container(
-            height: 48,
-            color: AppTheme.bgGrey,
+            height: 50,
+            color: colors.surfaceAlt,
             child: ListView(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               children: [
-                _buildQuickChip('📷 Tanya dari Screenshot', _pickScreenshot),
+                _buildQuickChip(
+                  '📷 Tanya dari Screenshot',
+                  _pickScreenshot,
+                  colors,
+                ),
                 _buildQuickChip('📝 Buat Kuis Latihan', () {
                   final mk = aiProv.selectedCourseName ?? 'Mata Kuliah';
-                  _handleSend('Buatkan kuis latihan 3 soal pilihan ganda untuk $mk');
-                }),
+                  _handleSend(
+                    'Buatkan kuis latihan 3 soal pilihan ganda untuk $mk',
+                  );
+                }, colors),
                 _buildQuickChip('📚 Rangkum Materi Kuliah', () {
                   final mk = aiProv.selectedCourseName ?? 'Mata Kuliah';
                   _handleSend('Rangkum materi utama untuk mata kuliah $mk');
-                }),
+                }, colors),
                 _buildQuickChip('💬 Opini Forum Diskusi', () {
                   final mk = aiProv.selectedCourseName ?? 'Mata Kuliah';
-                  _handleSend('Bantu susun pandangan atau opini akademis untuk diskusi $mk');
-                }),
+                  _handleSend(
+                    'Bantu susun pandangan atau opini akademis untuk diskusi $mk',
+                  );
+                }, colors),
                 _buildQuickChip('💡 Tips Belajar Kuis & Ujian', () {
-                  _handleSend('Berikan tips strategi belajar efektif menghadapi Pretest dan Post-test perkuliahan');
-                }),
+                  _handleSend(
+                    'Berikan tips strategi belajar efektif menghadapi Pretest dan Post-test perkuliahan',
+                  );
+                }, colors),
               ],
             ),
           ),
@@ -419,7 +474,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
               itemCount: aiProv.messages.length,
               itemBuilder: (ctx, index) {
                 final msg = aiProv.messages[index];
-                return _buildMessageItem(ctx, msg, aiProv);
+                return _buildMessageItem(ctx, msg, aiProv, colors);
               },
             ),
           ),
@@ -442,7 +497,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
           if (_selectedImageBytes != null)
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              color: const Color(0xFFF1F5F9),
+              color: colors.surfaceAlt,
               child: Row(
                 children: [
                   ClipRRect(
@@ -455,23 +510,34 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                     ),
                   ),
                   const SizedBox(width: 12),
-                  const Expanded(
+                  Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           'Screenshot Soal Terlampir',
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppTheme.textDark),
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: colors.textPrimary,
+                          ),
                         ),
                         Text(
                           'Tekan kirim agar AI membaca teks dan menjawab soal pada gambar',
-                          style: TextStyle(fontSize: 11, color: AppTheme.textMuted),
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: colors.textMuted,
+                          ),
                         ),
                       ],
                     ),
                   ),
                   IconButton(
-                    icon: const Icon(Icons.cancel_rounded, color: AppTheme.dangerRed, size: 20),
+                    icon: const Icon(
+                      Icons.cancel_rounded,
+                      color: AppTheme.dangerRed,
+                      size: 20,
+                    ),
                     tooltip: 'Hapus Screenshot',
                     onPressed: () => setState(() {
                       _selectedImageBytes = null;
@@ -484,19 +550,22 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
 
           // Bottom Input Bar
           Container(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              border: Border(top: BorderSide(color: AppTheme.cardBorder)),
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 14),
+            decoration: BoxDecoration(
+              color: colors.surface,
+              border: Border(top: BorderSide(color: colors.border)),
             ),
             child: SafeArea(
               top: false,
               child: Row(
                 children: [
-                  // Tombol lampirkan foto/screenshot
                   IconButton(
                     tooltip: 'Lampirkan Screenshot Soal',
-                    icon: const Icon(Icons.add_photo_alternate_rounded, color: AppTheme.primaryLight, size: 24),
+                    icon: Icon(
+                      Icons.add_photo_alternate_rounded,
+                      color: colors.accent,
+                      size: 24,
+                    ),
                     onPressed: aiProv.isLoading ? null : _pickScreenshot,
                   ),
                   Expanded(
@@ -506,27 +575,39 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                       maxLines: 4,
                       textInputAction: TextInputAction.send,
                       onSubmitted: (_) => _handleSend(),
+                      style: TextStyle(color: colors.textPrimary, fontSize: 14),
                       decoration: InputDecoration(
                         hintText: _selectedImageBytes != null
                             ? 'Beri pertanyaan tambahan (opsional)...'
                             : 'Tanyakan materi kuliah, kuis, atau tugas...',
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                        hintStyle: TextStyle(
+                          color: colors.textMuted,
+                          fontSize: 13,
+                        ),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
                         isDense: true,
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(24),
-                          borderSide: const BorderSide(color: AppTheme.cardBorder),
+                          borderSide: BorderSide(color: colors.border),
                         ),
                       ),
                     ),
                   ),
                   const SizedBox(width: 8),
                   Container(
-                    decoration: const BoxDecoration(
-                      color: AppTheme.primaryBlue,
+                    decoration: BoxDecoration(
+                      color: colors.accent,
                       shape: BoxShape.circle,
                     ),
                     child: IconButton(
-                      icon: const Icon(Icons.send_rounded, color: Colors.white, size: 18),
+                      icon: const Icon(
+                        Icons.send_rounded,
+                        color: Colors.white,
+                        size: 18,
+                      ),
                       onPressed: aiProv.isLoading ? null : () => _handleSend(),
                     ),
                   ),
@@ -539,27 +620,36 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     );
   }
 
-  Widget _buildQuickChip(String label, VoidCallback onTap) {
+  Widget _buildQuickChip(
+    String label,
+    VoidCallback onTap,
+    AppColorTokens colors,
+  ) {
     return Padding(
       padding: const EdgeInsets.only(right: 8),
       child: ActionChip(
         label: Text(
           label,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w600,
-            color: AppTheme.primaryLight,
+            color: colors.accent,
           ),
         ),
-        backgroundColor: Colors.white,
-        side: const BorderSide(color: AppTheme.cardBorder),
+        backgroundColor: colors.surface,
+        side: BorderSide(color: colors.border),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         onPressed: onTap,
       ),
     );
   }
 
-  Widget _buildMessageItem(BuildContext context, AiMessage msg, AiProvider aiProv) {
+  Widget _buildMessageItem(
+    BuildContext context,
+    AiMessage msg,
+    AiProvider aiProv,
+    AppColorTokens colors,
+  ) {
     if (msg.isUser) {
       return Align(
         alignment: Alignment.centerRight,
@@ -569,9 +659,9 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
           constraints: BoxConstraints(
             maxWidth: MediaQuery.of(context).size.width * 0.8,
           ),
-          decoration: const BoxDecoration(
-            color: AppTheme.primaryBlue,
-            borderRadius: BorderRadius.only(
+          decoration: BoxDecoration(
+            color: colors.accent,
+            borderRadius: const BorderRadius.only(
               topLeft: Radius.circular(16),
               topRight: Radius.circular(4),
               bottomLeft: Radius.circular(16),
@@ -612,28 +702,20 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
           maxWidth: MediaQuery.of(context).size.width * 0.88,
         ),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: colors.surface,
           borderRadius: const BorderRadius.only(
             topLeft: Radius.circular(4),
             topRight: Radius.circular(16),
             bottomLeft: Radius.circular(16),
             bottomRight: Radius.circular(16),
           ),
-          border: Border.all(color: AppTheme.cardBorder),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.02),
-              blurRadius: 4,
-              offset: const Offset(0, 2),
-            ),
-          ],
+          border: Border.all(color: colors.border),
         ),
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Header Assistant
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
@@ -642,51 +724,61 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                       Container(
                         padding: const EdgeInsets.all(4),
                         decoration: BoxDecoration(
-                          color: AppTheme.accentGold.withOpacity(0.15),
+                          color: colors.accentMuted,
                           shape: BoxShape.circle,
                         ),
-                        child: const Icon(Icons.auto_awesome, size: 14, color: AppTheme.accentGold),
+                        child: Icon(
+                          Icons.auto_awesome_rounded,
+                          size: 14,
+                          color: colors.accent,
+                        ),
                       ),
                       const SizedBox(width: 6),
-                      const Text(
+                      Text(
                         'The PAMs AI',
                         style: TextStyle(
                           fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: AppTheme.primaryLight,
+                          fontWeight: FontWeight.w800,
+                          color: colors.accent,
                         ),
                       ),
                     ],
                   ),
                   IconButton(
-                    icon: const Icon(Icons.copy_rounded, size: 16, color: AppTheme.textMuted),
+                    icon: Icon(
+                      Icons.copy_rounded,
+                      size: 16,
+                      color: colors.textMuted,
+                    ),
                     tooltip: 'Salin Jawaban',
                     padding: EdgeInsets.zero,
                     constraints: const BoxConstraints(),
                     onPressed: () {
                       Clipboard.setData(ClipboardData(text: msg.content));
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Teks berhasil disalin ke clipboard!')),
-                      );
+                      ThePamsToast.success(context, 'Teks berhasil disalin ke clipboard!');
                     },
                   ),
                 ],
               ),
               const SizedBox(height: 8),
-
-              // Content Body
               Text(
                 msg.content,
-                style: const TextStyle(fontSize: 13.5, color: AppTheme.textDark, height: 1.45),
+                style: TextStyle(
+                  fontSize: 13.5,
+                  color: colors.textPrimary,
+                  height: 1.45,
+                ),
               ),
-
-              // Interactive Quiz Cards (jika respons berisi latihan kuis)
               if (msg.quizItems != null && msg.quizItems!.isNotEmpty) ...[
                 const SizedBox(height: 12),
                 ...msg.quizItems!.asMap().entries.map((entry) {
-                  final qIdx = entry.key;
-                  final q = entry.value;
-                  return _buildQuizCard(msg.id, qIdx, q, aiProv);
+                  return _buildQuizCard(
+                    msg.id,
+                    entry.key,
+                    entry.value,
+                    aiProv,
+                    colors,
+                  );
                 }),
               ],
             ],
@@ -701,14 +793,15 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     int qIdx,
     QuizItem quiz,
     AiProvider aiProv,
+    AppColorTokens colors,
   ) {
     return Container(
       margin: const EdgeInsets.only(top: 10),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: AppTheme.bgGrey,
+        color: colors.surfaceAlt,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppTheme.cardBorder),
+        border: Border.all(color: colors.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -716,17 +809,17 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
           Row(
             children: [
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                 decoration: BoxDecoration(
-                  color: AppTheme.primaryLight,
-                  borderRadius: BorderRadius.circular(4),
+                  color: colors.accent,
+                  borderRadius: BorderRadius.circular(6),
                 ),
                 child: Text(
                   'Soal ${qIdx + 1}',
                   style: const TextStyle(
                     color: Colors.white,
                     fontSize: 11,
-                    fontWeight: FontWeight.bold,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
@@ -735,15 +828,13 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
           const SizedBox(height: 6),
           Text(
             quiz.question,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 13,
-              fontWeight: FontWeight.bold,
-              color: AppTheme.textDark,
+              fontWeight: FontWeight.w700,
+              color: colors.textPrimary,
             ),
           ),
           const SizedBox(height: 10),
-
-          // Options
           ...quiz.options.asMap().entries.map((optEntry) {
             final optIdx = optEntry.key;
             final optText = optEntry.value;
@@ -751,17 +842,17 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
             final isAnswered = quiz.isAnswered;
             final isCorrect = optIdx == quiz.correctIndex;
 
-            Color bgColor = Colors.white;
-            Color borderColor = AppTheme.cardBorder;
-            Color textColor = AppTheme.textDark;
+            Color bgColor = colors.surface;
+            Color borderColor = colors.border;
+            Color textColor = colors.textPrimary;
 
             if (isAnswered) {
               if (isCorrect) {
-                bgColor = AppTheme.successGreen.withOpacity(0.12);
+                bgColor = AppTheme.successGreen.withValues(alpha: 0.14);
                 borderColor = AppTheme.successGreen;
                 textColor = AppTheme.successGreen;
               } else if (isSelected && !isCorrect) {
-                bgColor = AppTheme.dangerRed.withOpacity(0.1);
+                bgColor = AppTheme.dangerRed.withValues(alpha: 0.12);
                 borderColor = AppTheme.dangerRed;
                 textColor = AppTheme.dangerRed;
               }
@@ -781,7 +872,8 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                       },
                 borderRadius: BorderRadius.circular(8),
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                   decoration: BoxDecoration(
                     color: bgColor,
                     borderRadius: BorderRadius.circular(8),
@@ -793,7 +885,9 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                         isAnswered
                             ? (isCorrect
                                 ? Icons.check_circle_rounded
-                                : (isSelected ? Icons.cancel_rounded : Icons.radio_button_unchecked))
+                                : (isSelected
+                                    ? Icons.cancel_rounded
+                                    : Icons.radio_button_unchecked))
                             : Icons.radio_button_unchecked,
                         size: 16,
                         color: textColor,
@@ -804,7 +898,9 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                           optText,
                           style: TextStyle(
                             fontSize: 12,
-                            fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                            fontWeight: isSelected
+                                ? FontWeight.w700
+                                : FontWeight.normal,
                             color: textColor,
                           ),
                         ),
@@ -815,19 +911,21 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
               ),
             );
           }),
-
-          // Penjelasan setelah dijawab
           if (quiz.isAnswered) ...[
             const SizedBox(height: 6),
             Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: const Color(0xFFEFF6FF),
-                borderRadius: BorderRadius.circular(6),
+                color: colors.accentMuted,
+                borderRadius: BorderRadius.circular(8),
               ),
               child: Text(
                 '💡 Pembahasan: ${quiz.explanation}',
-                style: const TextStyle(fontSize: 11, color: AppTheme.primaryLight),
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: colors.accent,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
           ],
@@ -837,460 +935,6 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
   }
 
   void _showModelSelectorDialog(BuildContext context) {
-    final aiProv = context.read<AiProvider>();
-    AiModelOption? editingOption;
-    final keyController = TextEditingController();
-    bool obscure = true;
-    bool isSaving = false;
-    String? statusMessage;
-    bool? isSuccess;
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (bottomSheetCtx) {
-        return StatefulBuilder(
-          builder: (ctx, setModalState) {
-            final activeOption = editingOption ?? aiProv.activeModel;
-            final isEditing = editingOption != null;
-
-            return Container(
-              constraints: BoxConstraints(
-                maxHeight: MediaQuery.of(ctx).size.height * 0.85,
-              ),
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    margin: const EdgeInsets.only(top: 10, bottom: 8),
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: Colors.grey.shade300,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-                    child: Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(8),
-                          decoration: BoxDecoration(
-                            color: AppTheme.primaryBlue.withOpacity(0.1),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: const Icon(Icons.psychology_alt_rounded, color: AppTheme.primaryBlue, size: 22),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                isEditing ? 'Kunci API ${activeOption.shortName}' : 'Pilih Model & Mesin AI',
-                                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppTheme.textDark),
-                              ),
-                              Text(
-                                isEditing
-                                    ? 'Kelola atau perbarui API Key untuk model ini'
-                                    : 'Gunakan Gemini, DeepSeek, Claude, Qwen, ChatGPT, atau Cloud AI',
-                                style: const TextStyle(fontSize: 11, color: AppTheme.textMuted),
-                              ),
-                            ],
-                          ),
-                        ),
-                        if (isEditing)
-                          IconButton(
-                            icon: const Icon(Icons.arrow_back_rounded),
-                            onPressed: () {
-                              setModalState(() {
-                                editingOption = null;
-                                statusMessage = null;
-                              });
-                            },
-                          )
-                        else
-                          IconButton(
-                            icon: const Icon(Icons.close_rounded),
-                            onPressed: () => Navigator.pop(ctx),
-                          ),
-                      ],
-                    ),
-                  ),
-                  const Divider(height: 1, color: AppTheme.cardBorder),
-                  Flexible(
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-                      child: isEditing
-                          ? _buildKeyConfigForm(
-                              ctx: ctx,
-                              option: activeOption,
-                              controller: keyController,
-                              obscure: obscure,
-                              isSaving: isSaving,
-                              statusMessage: statusMessage,
-                              isSuccess: isSuccess,
-                              aiProv: aiProv,
-                              onToggleObscure: () => setModalState(() => obscure = !obscure),
-                              onSave: () async {
-                                final text = keyController.text.trim();
-                                setModalState(() {
-                                  isSaving = true;
-                                  statusMessage = 'Memverifikasi API Key ke server ${activeOption.shortName}...';
-                                  isSuccess = null;
-                                });
-
-                                final ok = await aiProv.validateAndSaveProviderApiKey(
-                                  activeOption.provider,
-                                  text,
-                                );
-
-                                if (!ctx.mounted) return;
-                                setModalState(() {
-                                  isSaving = false;
-                                  if (ok) {
-                                    statusMessage = '✅ Kunci valid! Model ${activeOption.shortName} siap digunakan.';
-                                    isSuccess = true;
-                                  } else {
-                                    statusMessage = '❌ Kunci tidak valid atau server tidak merespons.';
-                                    isSuccess = false;
-                                  }
-                                });
-
-                                if (ok) {
-                                  await aiProv.setActiveModel(activeOption.id);
-                                  await Future.delayed(const Duration(milliseconds: 600));
-                                  if (ctx.mounted) {
-                                    setModalState(() => editingOption = null);
-                                  }
-                                }
-                              },
-                              onDelete: () async {
-                                setModalState(() => isSaving = true);
-                                await aiProv.removeProviderApiKey(activeOption.provider);
-                                keyController.clear();
-                                if (!ctx.mounted) return;
-                                setModalState(() {
-                                  isSaving = false;
-                                  editingOption = null;
-                                });
-                              },
-                            )
-                          : Column(
-                              children: aiProv.availableModels.map((opt) {
-                                final isSelected = opt.id == aiProv.activeModel.id;
-                                final hasKey = aiProv.hasKeyForModel(opt);
-
-                                return Card(
-                                  elevation: 0,
-                                  margin: const EdgeInsets.only(bottom: 8),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(14),
-                                    side: BorderSide(
-                                      color: isSelected
-                                          ? AppTheme.primaryBlue
-                                          : AppTheme.cardBorder,
-                                      width: isSelected ? 1.8 : 1,
-                                    ),
-                                  ),
-                                  color: isSelected
-                                      ? AppTheme.primaryBlue.withOpacity(0.04)
-                                      : Colors.white,
-                                  child: ListTile(
-                                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-                                    leading: CircleAvatar(
-                                      radius: 18,
-                                      backgroundColor: isSelected
-                                          ? AppTheme.primaryBlue
-                                          : Colors.grey.shade100,
-                                      child: Icon(
-                                        _getIconForProvider(opt.provider),
-                                        size: 18,
-                                        color: isSelected ? Colors.white : AppTheme.primaryBlue,
-                                      ),
-                                    ),
-                                    title: Row(
-                                      children: [
-                                        Expanded(
-                                          child: Text(
-                                            opt.name,
-                                            style: TextStyle(
-                                              fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
-                                              fontSize: 13,
-                                              color: isSelected ? AppTheme.primaryBlue : AppTheme.textDark,
-                                            ),
-                                          ),
-                                        ),
-                                        if (opt.supportsVision)
-                                          Container(
-                                            margin: const EdgeInsets.only(left: 4),
-                                            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-                                            decoration: BoxDecoration(
-                                              color: Colors.purple.shade50,
-                                              borderRadius: BorderRadius.circular(4),
-                                              border: Border.all(color: Colors.purple.shade200),
-                                            ),
-                                            child: const Text(
-                                              'OCR',
-                                              style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.bold, color: Colors.purple),
-                                            ),
-                                          ),
-                                      ],
-                                    ),
-                                    subtitle: Padding(
-                                      padding: const EdgeInsets.only(top: 3),
-                                      child: Text(
-                                        opt.description,
-                                        style: const TextStyle(fontSize: 11, color: AppTheme.textMuted, height: 1.3),
-                                      ),
-                                    ),
-                                    trailing: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        if (opt.provider != AiProviderType.freeCloud)
-                                          IconButton(
-                                            icon: Icon(
-                                              Icons.key_rounded,
-                                              size: 18,
-                                              color: hasKey ? AppTheme.accentGold : Colors.grey.shade400,
-                                            ),
-                                            tooltip: hasKey ? 'Edit API Key' : 'Pasang API Key',
-                                            onPressed: () {
-                                              keyController.text = aiProv.getApiKeyForProvider(opt.provider);
-                                              setModalState(() {
-                                                editingOption = opt;
-                                                statusMessage = null;
-                                                isSuccess = null;
-                                              });
-                                            },
-                                          ),
-                                        Radio<String>(
-                                          value: opt.id,
-                                          groupValue: aiProv.activeModel.id,
-                                          activeColor: AppTheme.primaryBlue,
-                                          onChanged: (val) async {
-                                            if (val != null) {
-                                              if (opt.provider != AiProviderType.freeCloud && !hasKey) {
-                                                keyController.text = aiProv.getApiKeyForProvider(opt.provider);
-                                                setModalState(() {
-                                                  editingOption = opt;
-                                                  statusMessage = null;
-                                                  isSuccess = null;
-                                                });
-                                                return;
-                                              }
-                                              await aiProv.setActiveModel(val);
-                                              if (ctx.mounted) Navigator.pop(ctx);
-                                            }
-                                          },
-                                        ),
-                                      ],
-                                    ),
-                                    onTap: () async {
-                                      if (opt.provider != AiProviderType.freeCloud && !hasKey) {
-                                        keyController.text = aiProv.getApiKeyForProvider(opt.provider);
-                                        setModalState(() {
-                                          editingOption = opt;
-                                          statusMessage = null;
-                                          isSuccess = null;
-                                        });
-                                        return;
-                                      }
-                                      await aiProv.setActiveModel(opt.id);
-                                      if (ctx.mounted) Navigator.pop(ctx);
-                                    },
-                                  ),
-                                );
-                              }).toList(),
-                            ),
-                    ),
-                  ),
-                ],
-              ),
-            );
-          },
-        );
-      },
-    );
+    AiModelConfigSheet.show(context);
   }
-
-  IconData _getIconForProvider(AiProviderType provider) {
-    switch (provider) {
-      case AiProviderType.gemini:
-        return Icons.auto_awesome;
-      case AiProviderType.deepseek:
-        return Icons.psychology_rounded;
-      case AiProviderType.claude:
-        return Icons.forum_rounded;
-      case AiProviderType.qwen:
-        return Icons.language_rounded;
-      case AiProviderType.openai:
-        return Icons.bolt_rounded;
-      case AiProviderType.openrouter:
-        return Icons.hub_rounded;
-      case AiProviderType.freeCloud:
-        return Icons.cloud_done_rounded;
-    }
-  }
-
-  Widget _buildKeyConfigForm({
-    required BuildContext ctx,
-    required AiModelOption option,
-    required TextEditingController controller,
-    required bool obscure,
-    required bool isSaving,
-    required String? statusMessage,
-    required bool? isSuccess,
-    required AiProvider aiProv,
-    required VoidCallback onToggleObscure,
-    required VoidCallback onSave,
-    required VoidCallback onDelete,
-  }) {
-    final hasKey = aiProv.hasKeyForModel(option);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: hasKey ? AppTheme.successGreen.withOpacity(0.08) : AppTheme.primaryBlue.withOpacity(0.06),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: hasKey ? AppTheme.successGreen.withOpacity(0.3) : AppTheme.primaryBlue.withOpacity(0.2),
-            ),
-          ),
-          child: Row(
-            children: [
-              Icon(
-                hasKey ? Icons.check_circle_rounded : Icons.info_outline_rounded,
-                size: 20,
-                color: hasKey ? AppTheme.successGreen : AppTheme.primaryBlue,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  hasKey
-                      ? 'Kunci API ${option.shortName} tersimpan dan siap digunakan.'
-                      : 'Masukkan API Key resmi ${option.shortName} untuk mengaktifkan model ini.',
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-        Text(
-          option.description,
-          style: const TextStyle(fontSize: 12, color: AppTheme.textMuted, height: 1.4),
-        ),
-        if (option.apiKeyDocsUrl.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          InkWell(
-            onTap: () async {
-              final uri = Uri.parse(option.apiKeyDocsUrl);
-              if (await canLaunchUrl(uri)) {
-                await launchUrl(uri, mode: LaunchMode.externalApplication);
-              }
-            },
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.open_in_new_rounded, size: 14, color: AppTheme.primaryBlue),
-                const SizedBox(width: 4),
-                Text(
-                  'Dapatkan API Key di ${option.shortName} Console',
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: AppTheme.primaryBlue,
-                    fontWeight: FontWeight.bold,
-                    decoration: TextDecoration.underline,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-        const SizedBox(height: 16),
-        TextField(
-          controller: controller,
-          obscureText: obscure,
-          style: const TextStyle(fontSize: 13),
-          decoration: InputDecoration(
-            labelText: 'Kunci API ${option.shortName}',
-            hintText: 'Tempel / paste API Key di sini...',
-            isDense: true,
-            prefixIcon: const Icon(Icons.key_outlined, size: 18),
-            suffixIcon: IconButton(
-              icon: Icon(obscure ? Icons.visibility_off : Icons.visibility, size: 18),
-              onPressed: onToggleObscure,
-            ),
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-          ),
-        ),
-        if (statusMessage != null) ...[
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              if (isSaving)
-                const SizedBox(
-                  width: 14,
-                  height: 14,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              else
-                Icon(
-                  isSuccess == true ? Icons.check_circle_rounded : Icons.error_outline_rounded,
-                  size: 16,
-                  color: isSuccess == true ? AppTheme.successGreen : AppTheme.dangerRed,
-                ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  statusMessage,
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
-                    color: isSuccess == true ? AppTheme.successGreen : AppTheme.dangerRed,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-        const SizedBox(height: 20),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.end,
-          children: [
-            if (hasKey)
-              TextButton(
-                onPressed: isSaving ? null : onDelete,
-                child: const Text('Hapus Key', style: TextStyle(color: AppTheme.dangerRed)),
-              ),
-            const SizedBox(width: 8),
-            ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppTheme.primaryBlue,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-              ),
-              onPressed: isSaving ? null : onSave,
-              icon: isSaving
-                  ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                  : const Icon(Icons.check_rounded, size: 16),
-              label: Text(isSaving ? 'Memverifikasi...' : 'Simpan & Aktifkan'),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-
 }

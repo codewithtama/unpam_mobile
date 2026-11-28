@@ -63,3 +63,7 @@ api-network-records.json
 
 # Local API documentation / dumps
 openapi-*.json
+
+# HAR JSON dumps & local reference archive
+*.har.json
+/_local_archive/

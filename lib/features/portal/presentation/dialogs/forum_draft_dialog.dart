@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../../theme/app_theme.dart';
 
+import 'package:unpam_mobile/core/widgets/the_pams_toast.dart';
+import 'package:unpam_mobile/core/widgets/the_pams_loading.dart';
 /// Dialog untuk meninjau, menyunting, menyalin, dan menyematkan draf jawaban forum diskusi Moodle.
 class ForumDraftDialog extends StatefulWidget {
   final String pageTitle;
@@ -126,12 +128,7 @@ class _ForumDraftDialogState extends State<ForumDraftDialog> {
         OutlinedButton.icon(
           onPressed: () {
             Clipboard.setData(ClipboardData(text: _draftController.text));
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('Teks draf berhasil disalin ke clipboard.'),
-                duration: Duration(seconds: 2),
-              ),
-            );
+            ThePamsToast.success(context, 'Teks draf berhasil disalin ke clipboard.');
           },
           icon: const Icon(Icons.copy_rounded, size: 16),
           label: const Text('Salin Teks'),
@@ -142,21 +139,23 @@ class _ForumDraftDialogState extends State<ForumDraftDialog> {
               : () async {
                   setState(() => _isInjecting = true);
                   final navigator = Navigator.of(context);
-                  final messenger = ScaffoldMessenger.of(context);
+                  final rootCtx = navigator.context;
                   final success = await widget.onInject(_draftController.text);
                   navigator.pop();
 
-                  messenger.showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        success
-                            ? 'Tanggapan berhasil disematkan ke kolom komentar forum.'
-                            : 'Kolom input belum terbuka di halaman. Teks telah disalin ke clipboard.',
-                      ),
-                      backgroundColor: success ? Colors.green.shade800 : Colors.black87,
-                      duration: const Duration(seconds: 4),
-                    ),
-                  );
+                  if (rootCtx.mounted) {
+                    if (success) {
+                      ThePamsToast.success(
+                        rootCtx,
+                        'Tanggapan berhasil disematkan ke kolom komentar forum.',
+                      );
+                    } else {
+                      ThePamsToast.info(
+                        rootCtx,
+                        'Kolom input belum terbuka di halaman. Teks telah disalin ke papan klip.',
+                      );
+                    }
+                  }
                 },
           style: ElevatedButton.styleFrom(
             backgroundColor: AppTheme.primaryBlue,
@@ -166,7 +165,7 @@ class _ForumDraftDialogState extends State<ForumDraftDialog> {
               ? const SizedBox(
                   width: 14,
                   height: 14,
-                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                  child: ThePamsMiniLoader(size: 14, assetPath: ThePamsLottieAssets.aiThinking),
                 )
               : const Icon(Icons.send_rounded, size: 16),
           label: const Text('Sematkan ke Kolom Komentar'),
