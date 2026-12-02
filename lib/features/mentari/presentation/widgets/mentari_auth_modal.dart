@@ -13,7 +13,6 @@ import '../../../auth/presentation/providers/biometric_provider.dart';
 import '../../../../theme/app_theme.dart';
 import '../../../academic/data/my_unpam_session.dart';
 import '../../../academic/presentation/providers/academic_portal_provider.dart';
-import '../../../academic/presentation/providers/finance_provider.dart';
 import '../../../academic/presentation/widgets/sso_auth_modal.dart';
 import '../../../schedule/presentation/providers/schedule_provider.dart';
 import '../../domain/models/mentari_course_model.dart';
@@ -354,7 +353,6 @@ class _MentariAuthModalState extends State<MentariAuthModal> {
         );
       }
       unawaited(context.read<AcademicPortalProvider>().refreshAll());
-      unawaited(context.read<FinanceProvider>().refresh());
       unawaited(
         context.read<ScheduleProvider>().syncScheduleWithPortal(
           forceRefresh: true,

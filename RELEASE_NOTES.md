@@ -1,6 +1,17 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.65 (Terbaru)
+## Versi 1.0.66 (Terbaru)
+
+- **Fokus Total pada Mentari LMS, Fitur AI, & Layanan Inti My UNPAM**:
+  - Merampingkan aplikasi dengan menghapus modul sekunder (`Code Playground`, `Spotlight Search`, cuaca BMKG, info kampus, keuangan, skripsi/TA, dokumen akademik, sertifikat seminar, izin ketidakhadiran, kartu ujian, proyek mata kuliah, serta `KRS` & `KHS`).
+  - Mempertahankan **seluruh fitur AI** (`AI Assistant`, `AI Parafrase Akademik`, `AI Quiz Solver`, `AI Forum Draft`, `AI Assignment Helper`, dan `AI Questionnaire Solver`) serta layanan inti My UNPAM (`Jadwal Kuliah`, `Presensi`, `Rangkuman Nilai`, `Profil Mahasiswa`, `Biometric Vault`).
+- **Desain Ulang UI Beranda (100% Vertikal Tanpa Scroll Horizontal)**:
+  - Menghapus carousel kartu horizontal dan menggantinya dengan kartu ringkasan Mentari (`_MentariOverviewBanner`), 4 menu cepat sebaris (`Mentari`, `Presensi`, `AI Assistant`, `Menu Lainnya`), pencarian real-time, serta daftar kartu mata kuliah vertikal lengkap dengan status chip `Pretest`, `Forum`, `Posttest`, dan `Kuesioner`.
+- **Perbaikan Sinkronisasi My UNPAM & Fitur Profil**:
+  - Memperbaiki sinkronisasi sesi & token My UNPAM (`MyUnpamSession` & `MyUnpamRefresher`).
+  - Menambahkan fitur **Hapus Cache Aplikasi** dan **Logout Akun** langsung di halaman `Profil Mahasiswa`.
+
+## Versi 1.0.65
 
 - **Code Playground Ultra (Mobile IDE Pro 15 Bahasa)**:
   - Menambahkan IDE mobile 15 bahasa terverifikasi Judge0 CE, HTML/CSS/JS Offline Live Preview, SQL Table Grid, 4 tema editor (`GitHub Dark`, `Dracula`, `One Dark`, `Monokai`), Undo/Redo, Find & Replace, Auto-Format, Import/Export file asli, Zen Fullscreen Mode, Run History, Carbon PNG Preview (zoom/scroll), dan **AI Code Suite** (Fix Error, Explain, Optimize, Translate, Custom Prompt).

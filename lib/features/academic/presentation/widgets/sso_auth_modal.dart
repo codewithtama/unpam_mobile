@@ -18,7 +18,6 @@ import '../../../mentari/presentation/providers/mentari_provider.dart';
 import '../../../schedule/presentation/providers/schedule_provider.dart';
 import '../../data/my_unpam_session.dart';
 import '../providers/academic_portal_provider.dart';
-import '../providers/finance_provider.dart';
 
 import 'package:unpam_mobile/core/widgets/the_pams_toast.dart';
 import 'package:unpam_mobile/core/utils/app_logger.dart';
@@ -619,7 +618,6 @@ class _SsoAuthModalState extends State<SsoAuthModal> {
     if (mounted) {
       try {
         unawaited(context.read<AcademicPortalProvider>().refreshAll());
-        unawaited(context.read<FinanceProvider>().refresh());
         unawaited(
           context.read<ScheduleProvider>().syncScheduleWithPortal(
                 forceRefresh: true,

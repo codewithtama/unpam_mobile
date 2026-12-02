@@ -2,7 +2,6 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:unpam_mobile/core/network/cloudflare_clearance_modal.dart';
-import 'package:unpam_mobile/features/academic/domain/models/campus_info_model.dart';
 import 'package:unpam_mobile/features/mentari/data/mentari_service.dart';
 import 'package:unpam_mobile/features/mentari/domain/models/mentari_course_model.dart';
 import 'package:unpam_mobile/features/mentari/domain/models/mentari_interactive_models.dart';
@@ -303,17 +302,7 @@ void main() {
       provider.dispose();
     });
 
-    test('Parses MY UNPAM /api/informasi and computes 15-min class reminder accurately', () {
-      final info = CampusInfoItem.fromJson({
-        'id_informasi': '7',
-        'judul': 'INFORMASI DAN KETENTUAN UMUM MAHASISWA UNIVERSITAS PAMULANG',
-        'pesan': 'Informasi dan ketentuan umum bagi mahasiswa Universitas Pamulang',
-        'url': 'https://drive.google.com/file/d/10EYxbZzIVbPzMkBW9vAoynvJzpLhBBBV/view',
-      });
-      expect(info.id, equals('7'));
-      expect(info.judul, contains('KETENTUAN UMUM'));
-      expect(info.url, startsWith('https://'));
-
+    test('Computes 15-min class reminder accurately', () {
       final schedule = CourseSchedule.fromJson({
         'id_mata_kuliah': '22SIF0173',
         'nama_mata_kuliah': 'JARINGAN KOMPUTER',

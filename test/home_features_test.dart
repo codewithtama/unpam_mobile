@@ -2,24 +2,24 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:unpam_mobile/core/constants/mentari_scripts.dart';
 import 'package:unpam_mobile/core/constants/my_unpam_scripts.dart';
 import 'package:unpam_mobile/core/network/cloudflare_clearance_modal.dart';
 import 'package:unpam_mobile/core/providers/theme_provider.dart';
 import 'package:unpam_mobile/core/services/storage_service.dart';
-import 'package:unpam_mobile/core/widgets/feature_unavailable_dialog.dart';
 import 'package:unpam_mobile/core/widgets/the_pams_loading.dart';
 import 'package:unpam_mobile/core/widgets/the_pams_toast.dart';
+import 'package:unpam_mobile/features/academic/data/academic_portal_service.dart';
 import 'package:unpam_mobile/features/academic/data/my_unpam_session.dart';
 import 'package:unpam_mobile/features/academic/domain/models/academic_grades_model.dart';
+import 'package:unpam_mobile/features/academic/presentation/providers/academic_portal_provider.dart';
 import 'package:unpam_mobile/features/academic/presentation/widgets/gpa_chart_card.dart';
 import 'package:unpam_mobile/features/academic/presentation/widgets/sso_auth_modal.dart';
 import 'package:unpam_mobile/features/ai_assistant/data/ai_service.dart';
 import 'package:unpam_mobile/features/ai_assistant/domain/models/ai_model_config.dart';
-import 'package:unpam_mobile/features/home/data/weather_service.dart';
 import 'package:unpam_mobile/features/home/presentation/screens/home_dashboard_screen.dart';
-import 'package:unpam_mobile/features/home/presentation/widgets/unpam_web_apps_sheet.dart';
 import 'package:unpam_mobile/features/mentari/data/code_screenshot_renderer.dart';
 import 'package:unpam_mobile/features/mentari/data/mentari_service.dart';
 import 'package:unpam_mobile/features/mentari/domain/models/mentari_course_model.dart';
@@ -51,59 +51,6 @@ void main() {
 
       final reloaded = ThemeProvider(storage);
       expect(reloaded.themeMode, ThemeMode.dark);
-    });
-  });
-
-  group('WeatherService.parseBmkgPayload', () {
-    test('parses official BMKG Pamulang payload into up to 4 hourly slots', () {
-      final samplePayload = {
-        'lokasi': {
-          'desa': 'Pamulang Barat',
-          'kecamatan': 'Pamulang',
-          'kotkab': 'Kota Tangerang Selatan',
-          'provinsi': 'Banten',
-        },
-        'data': [
-          {
-            'cuaca': [
-              [
-                {
-                  'local_datetime': '2099-01-01 09:00:00',
-                  't': 31,
-                  'weather_desc': 'Cerah Berawan',
-                  'weather': 1,
-                },
-                {
-                  'local_datetime': '2099-01-01 12:00:00',
-                  't': 32,
-                  'weather_desc': 'Berawan',
-                  'weather': 3,
-                },
-                {
-                  'local_datetime': '2099-01-01 15:00:00',
-                  't': 29,
-                  'weather_desc': 'Hujan Ringan',
-                  'weather': 60,
-                },
-                {
-                  'local_datetime': '2099-01-01 18:00:00',
-                  't': 28,
-                  'weather_desc': 'Berawan',
-                  'weather': 3,
-                },
-              ],
-            ],
-          },
-        ],
-      };
-
-      final forecast = WeatherService.parseBmkgPayload(samplePayload);
-      expect(forecast, isNotNull);
-      expect(forecast!.locationLabel, contains('Pamulang Barat'));
-      expect(forecast.slots.length, 4);
-      expect(forecast.slots.first.label, 'Sekarang');
-      expect(forecast.slots.first.tempCelsius, 31);
-      expect(forecast.slots[1].label, '12:00');
     });
   });
 
@@ -412,16 +359,6 @@ void main() {
       expect(scheduleProv.schedules.first.hari, 'Sabtu');
     });
 
-    test('UnpamWebAppsSheet maps all 9 Satu UNPAM ecosystem portals to official UNPAM URLs', () {
-      expect(UnpamWebAppsSheet.portals.length, 9);
-      final sispema = UnpamWebAppsSheet.portals.firstWhere((p) => p.name == 'SISPEMA');
-      expect(sispema.url, 'https://sispema.unpam.ac.id/api/loginsso');
-      expect(sispema.assetLogoPath, 'assets/logos/sispema.png');
-      final wisuda = UnpamWebAppsSheet.portals.firstWhere((p) => p.name == 'WISUDA');
-      expect(wisuda.url, 'https://wisuda.unpam.ac.id/api/loginsso');
-      expect(wisuda.assetLogoPath, 'assets/logos/wisuda.png');
-    });
-
     test('HomeDashboardScreen.greetingForHour matches Indonesian morning/afternoon/evening/night accurately', () {
       expect(HomeDashboardScreen.greetingForHour(0), 'Selamat malam,');
       expect(HomeDashboardScreen.greetingForHour(1), 'Selamat malam,');
@@ -434,6 +371,63 @@ void main() {
       expect(HomeDashboardScreen.greetingForHour(17), 'Selamat sore,');
       expect(HomeDashboardScreen.greetingForHour(18), 'Selamat malam,');
       expect(HomeDashboardScreen.greetingForHour(23), 'Selamat malam,');
+    });
+
+    testWidgets('HomeDashboardScreen renders vertical layout with zero horizontal Scrollables', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final storage = await StorageService.getInstance();
+      await storage.resetAll();
+
+      final session = MyUnpamSession(storage);
+      final academicService = AcademicPortalService(session, storage);
+      final mentariService = MentariService(storage);
+      final scheduleService = ScheduleService(storage.rawPreferences);
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            Provider<StorageService>.value(value: storage),
+            ChangeNotifierProvider(create: (_) => ThemeProvider(storage)),
+            ChangeNotifierProvider.value(value: session),
+            ChangeNotifierProvider(create: (_) => AcademicPortalProvider(academicService)),
+            ChangeNotifierProvider(create: (_) => MentariProvider(mentariService, storage)),
+            ChangeNotifierProvider(
+              create: (_) => ScheduleProvider(
+                scheduleService,
+                storage.rawPreferences,
+                academicPortalService: academicService,
+              ),
+            ),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: Scaffold(
+              body: HomeDashboardScreen(
+                onSwitchTab: (_) {},
+                onCheckUpdate: () {},
+                onOpenAiTools: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+
+      for (final lv in tester.widgetList<ListView>(find.byType(ListView))) {
+        expect(lv.scrollDirection, isNot(Axis.horizontal));
+      }
+      for (final gv in tester.widgetList<GridView>(find.byType(GridView))) {
+        expect(gv.scrollDirection, isNot(Axis.horizontal));
+      }
+      for (final sv in tester.widgetList<SingleChildScrollView>(find.byType(SingleChildScrollView))) {
+        expect(sv.scrollDirection, isNot(Axis.horizontal));
+      }
+      expect(find.byType(PageView), findsNothing);
+      expect(find.text('Mentari'), findsOneWidget);
+      expect(find.text('Presensi'), findsOneWidget);
+      expect(find.text('AI Assistant'), findsOneWidget);
+      expect(find.text('Menu Lainnya'), findsOneWidget);
     });
 
     test('StorageService supports storing multiple AI provider keys simultaneously (Gemini, Groq, OpenRouter)', () async {
@@ -1032,39 +1026,6 @@ void main() {
       expect(status.activeMeetingNumber, 2);
       expect(status.pretestDone, isTrue);
       expect(status.forumDone, isFalse);
-    });
-
-    testWidgets('FeatureUnavailableDialog displays centered notice and dismisses on Mengerti tap', (tester) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.lightTheme,
-          home: Scaffold(
-            body: Builder(
-              builder: (ctx) => Center(
-                child: ElevatedButton(
-                  onPressed: () => FeatureUnavailableDialog.show(
-                    ctx,
-                    featureName: 'Portal Wisuda UNPAM',
-                  ),
-                  child: const Text('Buka'),
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-
-      await tester.tap(find.text('Buka'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Fitur Belum Tersedia'), findsOneWidget);
-      expect(find.textContaining('Portal Wisuda UNPAM'), findsOneWidget);
-      expect(find.text('Mengerti'), findsOneWidget);
-
-      await tester.tap(find.text('Mengerti'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Fitur Belum Tersedia'), findsNothing);
     });
 
     test('MyUnpamSession.refreshSession applies cooldown after failure and resets on markConnected or force', () async {

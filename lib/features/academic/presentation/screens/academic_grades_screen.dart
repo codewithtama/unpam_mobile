@@ -275,6 +275,28 @@ class _AcademicGradesScreenState extends State<AcademicGradesScreen> {
               ],
             ),
           ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.tonalIcon(
+              style: FilledButton.styleFrom(
+                backgroundColor: Colors.white.withValues(alpha: 0.16),
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () => downloadAndOpenPortalPdf(
+                context,
+                download: context
+                    .read<AcademicPortalProvider>()
+                    .downloadTranscriptPdf,
+                label: 'PDF Rangkuman Nilai',
+              ),
+              icon: const Icon(Icons.picture_as_pdf_rounded, size: 18),
+              label: const Text(
+                'Unduh PDF Rangkuman Nilai',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+          ),
         ],
       ),
     );

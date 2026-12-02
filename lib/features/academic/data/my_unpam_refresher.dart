@@ -36,6 +36,7 @@ class MyUnpamRefresher {
   bool _clearedExpiredLocalToken = false;
   bool _validating = false;
   bool _isNavigating = false;
+  bool _sawCloudflare = false;
   int _loginTicks = 0;
   String _lastHost = '';
 
@@ -112,6 +113,8 @@ class MyUnpamRefresher {
     _loginTicks = 0;
     _lastHost = '';
     _isNavigating = true;
+    _sawCloudflare = false;
+    _session.markRefresherBlockedByCloudflare(false);
 
     final webView = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
@@ -372,6 +375,7 @@ class MyUnpamRefresher {
 
     // Jika tertahan di Cloudflare challenge pada mode headless, jangan hapus token user!
     if (state['isCloudflare'] == true) {
+      _sawCloudflare = true;
       return;
     }
 
@@ -470,6 +474,11 @@ class MyUnpamRefresher {
     if (stepCompleter.isCompleted) return;
     _ticker?.cancel();
     _deadline?.cancel();
+    if (outcome == RefreshOutcome.failed && _sawCloudflare) {
+      _session.markRefresherBlockedByCloudflare(true);
+    } else if (outcome == RefreshOutcome.refreshed) {
+      _session.markRefresherBlockedByCloudflare(false);
+    }
     try {
       controller.value?.loadRequest(Uri.parse('about:blank'));
     } catch (err) {

@@ -13,7 +13,13 @@ class AiService {
   static const Duration slotCooldownDuration = Duration(seconds: 65);
 
   final StorageService _storage;
-  final Dio _dio = Dio();
+  final Dio _dio = Dio(
+    BaseOptions(
+      connectTimeout: const Duration(seconds: 15),
+      receiveTimeout: const Duration(seconds: 45),
+      sendTimeout: const Duration(seconds: 15),
+    ),
+  );
 
   final Map<String, AiMessage> _cache = {};
   static final Map<String, DateTime> _slotCooldowns = {};
@@ -117,11 +123,12 @@ class AiService {
       final detectedProvider = _detectProviderFromKeyPrefix(cleanKey, provider);
       switch (detectedProvider) {
         case AiProviderType.gemini:
-          final url =
-              'https://generativelanguage.googleapis.com/v1beta/models?key=${Uri.encodeQueryComponent(cleanKey)}';
+          const url =
+              'https://generativelanguage.googleapis.com/v1beta/models';
           final res = await _dio.get<Map<String, dynamic>>(
             url,
             options: Options(
+              headers: {'x-goog-api-key': cleanKey},
               sendTimeout: const Duration(seconds: 10),
               receiveTimeout: const Duration(seconds: 15),
             ),
@@ -974,8 +981,9 @@ class AiService {
       switch (provider) {
         case AiProviderType.gemini:
           res = await _dio.get<Map<String, dynamic>>(
-            'https://generativelanguage.googleapis.com/v1beta/models?key=${Uri.encodeQueryComponent(apiKey)}',
+            'https://generativelanguage.googleapis.com/v1beta/models',
             options: Options(
+              headers: {'x-goog-api-key': apiKey},
               sendTimeout: const Duration(seconds: 8),
               receiveTimeout: const Duration(seconds: 10),
             ),
@@ -1146,8 +1154,9 @@ class AiService {
         candidateKey,
       );
       for (final model in modelsForKey) {
+        final safeModel = Uri.encodeComponent(model.trim());
         final url =
-            'https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=${Uri.encodeQueryComponent(candidateKey)}';
+            'https://generativelanguage.googleapis.com/v1beta/models/$safeModel:generateContent';
 
         final isGeminiThinkingModel = model.startsWith('gemini-3') ||
             model.startsWith('gemini-4') ||
@@ -1203,7 +1212,12 @@ class AiService {
           final response = await _dio.post<Map<String, dynamic>>(
             url,
             data: isGeminiThinkingModel ? bodyWithThinking : bodyPlain,
-            options: Options(headers: {'Content-Type': 'application/json'}),
+            options: Options(
+              headers: {
+                'Content-Type': 'application/json',
+                'x-goog-api-key': candidateKey,
+              },
+            ),
           );
 
           final text = _extractGeminiAnswerText(response.data);

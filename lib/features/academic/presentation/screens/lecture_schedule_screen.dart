@@ -44,10 +44,9 @@ class _LectureScheduleScreenState extends State<LectureScheduleScreen> {
         IconButton(
           tooltip: 'Unduh PDF Jadwal Kuliah',
           onPressed: () {
-            final activeSem = (provider.semesters.data ?? const [])
-                .where((s) => s.isActive)
-                .map((s) => s.idSemesterRegistrasi)
-                .firstOrNull;
+            final activeSem =
+                provider.schedule.data?.semester?.idSemesterRegistrasi ??
+                    provider.attendanceActiveSemester.data?.semesterId;
             downloadAndOpenPortalPdf(
               context,
               download: () => provider.downloadSchedulePdf(

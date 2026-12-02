@@ -1,24 +1,12 @@
 import 'package:flutter/material.dart';
-import '../../../../core/widgets/feature_unavailable_dialog.dart';
 import '../../../../core/widgets/responsive_layout.dart';
 import '../../../../theme/app_theme.dart';
 import '../../../ai_assistant/presentation/screens/ai_paraphrase_screen.dart';
 import '../../../auth/presentation/widgets/biometric_vault_sheet.dart';
-import '../../../dev_tools/presentation/screens/code_playground_screen.dart';
-import '../screens/academic_documents_screen.dart';
 import '../screens/academic_grades_screen.dart';
 import '../screens/attendance_screen.dart';
-import '../screens/campus_info_screen.dart';
-import '../screens/course_projects_screen.dart';
-import '../screens/exam_card_screen.dart';
-import '../screens/finance_screen.dart';
-import '../screens/khs_screen.dart';
-import '../screens/krs_screen.dart';
 import '../screens/lecture_schedule_screen.dart';
-import '../screens/satu_unpam_hub_screen.dart';
-import '../screens/seminar_certificate_screen.dart';
 import '../screens/student_profile_screen.dart';
-import '../screens/thesis_screen.dart';
 
 /// Menu layanan resmi mengikuti struktur sidebar `my.unpam.ac.id`:
 /// BERANDA -> AKADEMIK (KRS, Jadwal Kuliah, Kartu Ujian, KHS, Rangkuman Nilai)
@@ -50,8 +38,9 @@ class MyUnpamMenuSheet extends StatelessWidget {
   }
 
   void _open(BuildContext context, Widget screen) {
-    Navigator.of(context).pop();
-    Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
+    final navigator = Navigator.of(context);
+    navigator.pop();
+    navigator.push(MaterialPageRoute(builder: (_) => screen));
   }
 
   @override
@@ -189,21 +178,9 @@ class MyUnpamMenuSheet extends StatelessWidget {
                       initiallyExpanded: true,
                       children: [
                         _MyUnpamSubItem(
-                          title: 'KRS',
-                          onTap: () => _open(context, const KrsScreen()),
-                        ),
-                        _MyUnpamSubItem(
                           title: 'JADWAL KULIAH',
                           onTap: () =>
                               _open(context, const LectureScheduleScreen()),
-                        ),
-                        _MyUnpamSubItem(
-                          title: 'KARTU UJIAN',
-                          onTap: () => _open(context, const ExamCardScreen()),
-                        ),
-                        _MyUnpamSubItem(
-                          title: 'KHS',
-                          onTap: () => _open(context, const KhsScreen()),
                         ),
                         _MyUnpamSubItem(
                           title: 'RANGKUMAN NILAI',
@@ -213,100 +190,10 @@ class MyUnpamMenuSheet extends StatelessWidget {
                       ],
                     ),
 
-                    // 3. PRESENSI (Presensi Kuliah + Pengajuan Izin & Proyek)
-                    _MyUnpamExpandableGroup(
+                    _MyUnpamDirectItem(
                       icon: Icons.qr_code_scanner_rounded,
-                      title: 'PRESENSI',
-                      initiallyExpanded: false,
-                      children: [
-                        _MyUnpamSubItem(
-                          title: 'PRESENSI KULIAH',
-                          onTap: () => _open(context, const AttendanceScreen()),
-                        ),
-                        _MyUnpamSubItem(
-                          title: 'PENGAJUAN IZIN & PROYEK',
-                          onTap: () =>
-                              _open(context, const CourseProjectsScreen()),
-                        ),
-                      ],
-                    ),
-
-                    // 4. UAPS (6 submenu persis struktur resmi My UNPAM)
-                    _MyUnpamExpandableGroup(
-                      icon: Icons.menu_book_rounded,
-                      title: 'UAPS',
-                      initiallyExpanded: false,
-                      children: [
-                        _MyUnpamSubItem(
-                          title: 'REKOMENDASI PEMBIMBING',
-                          onTap: () => _open(
-                            context,
-                            const ThesisScreen(
-                              sectionTitle: 'Rekomendasi Pembimbing',
-                            ),
-                          ),
-                        ),
-                        _MyUnpamSubItem(
-                          title: 'SIDANG PRA UAPS',
-                          onTap: () => _open(
-                            context,
-                            const ThesisScreen(sectionTitle: 'Sidang Pra UAPS'),
-                          ),
-                        ),
-                        _MyUnpamSubItem(
-                          title: 'DATA UAPS',
-                          onTap: () => _open(
-                            context,
-                            const ThesisScreen(sectionTitle: 'Data UAPS'),
-                          ),
-                        ),
-                        _MyUnpamSubItem(
-                          title: 'BIMBINGAN',
-                          onTap: () => _open(
-                            context,
-                            const ThesisScreen(sectionTitle: 'Bimbingan UAPS'),
-                          ),
-                        ),
-                        _MyUnpamSubItem(
-                          title: 'SIDANG UAPS',
-                          onTap: () => _open(
-                            context,
-                            const ThesisScreen(sectionTitle: 'Sidang UAPS'),
-                          ),
-                        ),
-                        _MyUnpamSubItem(
-                          title: 'PERBAIKAN SIDANG UAPS',
-                          onTap: () => _open(
-                            context,
-                            const ThesisScreen(
-                              sectionTitle: 'Perbaikan Sidang UAPS',
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-
-                    // 5. KEUANGAN
-                    _MyUnpamDirectItem(
-                      icon: Icons.account_balance_rounded,
-                      title: 'KEUANGAN',
-                      onTap: () => _open(context, const FinanceScreen()),
-                    ),
-
-                    // 6. RIWAYAT SEMINAR
-                    _MyUnpamDirectItem(
-                      icon: Icons.manage_search_rounded,
-                      title: 'RIWAYAT SEMINAR',
-                      onTap: () =>
-                          _open(context, const SeminarCertificateScreen()),
-                    ),
-
-                    // 7. DOKUMEN
-                    _MyUnpamDirectItem(
-                      icon: Icons.bookmark_border_rounded,
-                      title: 'DOKUMEN',
-                      onTap: () =>
-                          _open(context, const AcademicDocumentsScreen()),
+                      title: 'PRESENSI KULIAH',
+                      onTap: () => _open(context, const AttendanceScreen()),
                     ),
 
                     Padding(
@@ -317,11 +204,11 @@ class MyUnpamMenuSheet extends StatelessWidget {
                       child: Divider(color: colors.border, height: 1),
                     ),
 
-                    // Layanan Pendukung Kampus & AI
+                    // Layanan Pendukung AI & Profil
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 2, 16, 6),
                       child: Text(
-                        'Layanan Tambahan',
+                        'AI & Profil',
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w800,
@@ -333,16 +220,6 @@ class MyUnpamMenuSheet extends StatelessWidget {
                       icon: Icons.badge_outlined,
                       title: 'BIODATA & KTM',
                       onTap: () => _open(context, const StudentProfileScreen()),
-                    ),
-                    _MyUnpamDirectItem(
-                      icon: Icons.campaign_outlined,
-                      title: 'INFORMASI KAMPUS',
-                      onTap: () => _open(context, const CampusInfoScreen()),
-                    ),
-                    _MyUnpamDirectItem(
-                      icon: Icons.apps_rounded,
-                      title: 'SATU UNPAM HUB',
-                      onTap: () => _open(context, const SatuUnpamHubScreen()),
                     ),
                     if (onOpenAiTools != null)
                       _MyUnpamDirectItem(
@@ -359,25 +236,12 @@ class MyUnpamMenuSheet extends StatelessWidget {
                       onTap: () => _open(context, const AiParaphraseScreen()),
                     ),
                     _MyUnpamDirectItem(
-                      icon: Icons.terminal_rounded,
-                      title: 'CODE PLAYGROUND & CARBON',
-                      onTap: () => _open(context, const CodePlaygroundScreen()),
-                    ),
-                    _MyUnpamDirectItem(
                       icon: Icons.fingerprint_rounded,
                       title: 'BIOMETRIC VAULT',
                       onTap: () {
                         Navigator.of(context).pop();
                         BiometricVaultSheet.show(context);
                       },
-                    ),
-                    _MyUnpamDirectItem(
-                      icon: Icons.workspace_premium_outlined,
-                      title: 'PORTAL WISUDA UNPAM',
-                      onTap: () => FeatureUnavailableDialog.show(
-                        context,
-                        featureName: 'Portal Wisuda UNPAM',
-                      ),
                     ),
                   ],
                 ),

@@ -13,12 +13,10 @@ import 'core/services/notification_service.dart';
 import 'features/ai_assistant/presentation/providers/ai_provider.dart';
 import 'features/auth/presentation/providers/biometric_provider.dart';
 import 'features/academic/data/academic_portal_service.dart';
-import 'features/academic/data/finance_service.dart';
 import 'features/academic/data/my_unpam_refresher.dart';
 import 'features/academic/data/my_unpam_session.dart';
 import 'features/academic/data/my_unpam_web_fetcher.dart';
 import 'features/academic/presentation/providers/academic_portal_provider.dart';
-import 'features/academic/presentation/providers/finance_provider.dart';
 import 'features/mentari/data/mentari_service.dart';
 import 'features/mentari/data/mentari_web_fetcher.dart';
 import 'features/mentari/presentation/providers/mentari_provider.dart';
@@ -84,9 +82,6 @@ void main() async {
           ),
         ),
         ChangeNotifierProvider.value(value: portalSession),
-        ChangeNotifierProvider(
-          create: (_) => FinanceProvider(FinanceService(portalSession, storage), storage),
-        ),
         ChangeNotifierProvider(
           create: (_) => AcademicPortalProvider(academicService),
         ),

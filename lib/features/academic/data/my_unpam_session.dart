@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import '../../../../core/constants/api_constants.dart';
+import '../../../../core/network/cloudflare_clearance_modal.dart';
 import '../../../../core/services/storage_service.dart';
 import '../../../../core/utils/portal_token_utils.dart';
 import '../domain/models/student_biodata_model.dart';
@@ -60,9 +61,15 @@ class MyUnpamSession extends ChangeNotifier {
   PortalSessionStatus _status = PortalSessionStatus.unknown;
   (String, String)? _credentials;
   bool _lastBytesBlockedByCloudflare = false;
+  bool _lastRefreshBlockedByCloudflare = false;
   final List<VoidCallback> _signOutListeners = [];
 
   bool get lastBytesBlockedByCloudflare => _lastBytesBlockedByCloudflare;
+  bool get lastRefreshBlockedByCloudflare => _lastRefreshBlockedByCloudflare;
+
+  void markRefresherBlockedByCloudflare(bool blocked) {
+    _lastRefreshBlockedByCloudflare = blocked;
+  }
 
   MyUnpamSession(this._storage, {Dio? dio})
       : _dio = dio ??
@@ -167,9 +174,29 @@ class MyUnpamSession extends ChangeNotifier {
 
     var response = await _send(path, query);
     if (_isAuthFailure(response)) {
+      final sawCloudflare = _isCloudflareResponse(response);
       final outcome = await refreshSession();
-      if (outcome != RefreshOutcome.refreshed) throw _exceptionFor(outcome);
+      if (outcome != RefreshOutcome.refreshed) {
+        if (outcome == RefreshOutcome.failed &&
+            (sawCloudflare || _lastRefreshBlockedByCloudflare)) {
+          _lastRefreshBlockedByCloudflare = true;
+          throw const CloudflareChallengeException(
+            targetUrl: ApiConstants.myUnpamBaseUrl,
+            message:
+                'My UNPAM meminta verifikasi keamanan Cloudflare. Ketuk "Verifikasi Cloudflare" untuk melanjutkan.',
+          );
+        }
+        throw _exceptionFor(outcome);
+      }
       response = await _send(path, query);
+      if (_isCloudflareResponse(response)) {
+        _lastRefreshBlockedByCloudflare = true;
+        throw const CloudflareChallengeException(
+          targetUrl: ApiConstants.myUnpamBaseUrl,
+          message:
+              'My UNPAM meminta verifikasi keamanan Cloudflare. Ketuk "Verifikasi Cloudflare" untuk melanjutkan.',
+        );
+      }
       if (_isAuthFailure(response)) {
         _setStatus(PortalSessionStatus.expired);
         throw const SessionExpiredException();
@@ -488,6 +515,8 @@ class MyUnpamSession extends ChangeNotifier {
 
   void markConnected() {
     _lastFailedRefreshAt = null;
+    _lastRefreshBlockedByCloudflare = false;
+    _lastBytesBlockedByCloudflare = false;
     _setStatus(PortalSessionStatus.active);
   }
 
@@ -693,6 +722,15 @@ class MyUnpamSession extends ChangeNotifier {
     }
   }
 
+  bool _isCloudflareResponse(Response<dynamic> response) {
+    final bodyStr = response.data is String ? response.data as String : '';
+    return CloudflareClearanceModal.isCloudflareChallenge(
+      statusCode: response.statusCode,
+      body: bodyStr,
+      headers: response.headers.map,
+    );
+  }
+
   bool _isAuthFailure(Response<dynamic> response) {
     final code = response.statusCode;
     if (code == 401 || code == 403 || code == 419) return true;
@@ -769,6 +807,13 @@ class MyUnpamSession extends ChangeNotifier {
 
   Exception _exceptionFor(RefreshOutcome outcome) {
     if (outcome == RefreshOutcome.failed) {
+      if (_lastRefreshBlockedByCloudflare) {
+        return const CloudflareChallengeException(
+          targetUrl: ApiConstants.myUnpamBaseUrl,
+          message:
+              'My UNPAM meminta verifikasi keamanan Cloudflare. Ketuk "Verifikasi Cloudflare" untuk melanjutkan.',
+        );
+      }
       return const PortalRequestException(
         'Gagal menyegarkan sesi My UNPAM. Periksa koneksi lalu coba lagi.',
       );

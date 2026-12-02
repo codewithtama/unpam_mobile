@@ -2,6 +2,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:provider/provider.dart';
+import '../../../../core/constants/api_constants.dart';
+import '../../../../core/network/cloudflare_clearance_modal.dart';
 import '../../../../core/widgets/campus_curved_header.dart';
 import '../../../../core/widgets/liquid_glass.dart';
 import '../../../../core/widgets/responsive_layout.dart';
@@ -183,14 +185,23 @@ class PortalErrorView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    final needsLogin = context.watch<MyUnpamSession>().needsLogin;
+    final session = context.watch<MyUnpamSession>();
+    final needsLogin = session.needsLogin;
 
     final lowerMsg = (message ?? '').toLowerCase();
-    final isOfflineError = lowerMsg.contains('internet') ||
-        lowerMsg.contains('koneksi') ||
-        lowerMsg.contains('timeout') ||
-        lowerMsg.contains('socket') ||
-        lowerMsg.contains('offline');
+    final isCloudflareError = session.lastRefreshBlockedByCloudflare ||
+        lowerMsg.contains('cloudflare') ||
+        lowerMsg.contains('verifikasi keamanan');
+    final isSessionRefreshError = lowerMsg.contains('menyegarkan sesi') ||
+        (lowerMsg.contains('sesi') && lowerMsg.contains('habis'));
+    final showReconnect = needsLogin || isSessionRefreshError;
+    final isOfflineError = !isCloudflareError &&
+        !isSessionRefreshError &&
+        (lowerMsg.contains('internet') ||
+            lowerMsg.contains('koneksi') ||
+            lowerMsg.contains('timeout') ||
+            lowerMsg.contains('socket') ||
+            lowerMsg.contains('offline'));
 
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
@@ -235,11 +246,30 @@ class PortalErrorView extends StatelessWidget {
           spacing: 10,
           runSpacing: 10,
           children: [
-            if (needsLogin)
+            if (isCloudflareError)
+              ElevatedButton.icon(
+                onPressed: () async {
+                  final cleared = await CloudflareClearanceModal.show(
+                    context,
+                    targetUrl: ApiConstants.myUnpamBaseUrl,
+                    portalTitle: 'My UNPAM',
+                  );
+                  if (cleared == true && context.mounted) {
+                    await session.syncCookies();
+                    session.markConnected();
+                    await onRetry();
+                  }
+                },
+                icon: const Icon(Icons.verified_user_rounded, size: 18),
+                label: const Text('Verifikasi Cloudflare'),
+              ),
+            if (showReconnect)
               ElevatedButton.icon(
                 onPressed: () => reconnectPortal(context, onRetry),
                 icon: const Icon(Icons.link_rounded, size: 18),
-                label: const Text('Hubungkan Akun'),
+                label: Text(
+                  needsLogin ? 'Hubungkan Akun' : 'Hubungkan Ulang Akun',
+                ),
               ),
             OutlinedButton.icon(
               onPressed: onRetry,

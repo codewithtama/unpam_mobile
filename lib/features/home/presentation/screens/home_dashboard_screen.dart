@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/providers/theme_provider.dart';
 import '../../../../core/services/storage_service.dart';
 import '../../../../core/utils/portal_token_utils.dart';
@@ -11,15 +10,8 @@ import '../../../../core/widgets/responsive_layout.dart';
 import '../../../../core/widgets/the_pams_loading.dart';
 import '../../../../theme/app_theme.dart';
 import '../../../academic/data/my_unpam_session.dart';
-import '../../../academic/domain/models/campus_info_model.dart';
 import '../../../academic/presentation/providers/academic_portal_provider.dart';
-import '../../../academic/presentation/providers/finance_provider.dart';
-import '../../../academic/presentation/screens/campus_info_screen.dart';
-import '../../../academic/presentation/screens/exam_card_screen.dart';
-import '../../../academic/presentation/screens/finance_screen.dart';
-import '../../../academic/presentation/screens/khs_screen.dart';
-import '../../../academic/presentation/screens/krs_screen.dart';
-import '../../../academic/presentation/screens/seminar_certificate_screen.dart';
+import '../../../academic/presentation/screens/attendance_screen.dart';
 import '../../../academic/presentation/screens/student_profile_screen.dart';
 import '../../../academic/presentation/widgets/my_unpam_menu_sheet.dart';
 import '../../../academic/presentation/widgets/sso_auth_modal.dart';
@@ -29,8 +21,6 @@ import '../../../mentari/presentation/providers/mentari_provider.dart';
 import '../../../mentari/presentation/screens/mentari_course_detail_screen.dart';
 import '../../../schedule/domain/models/schedule_model.dart';
 import '../../../schedule/presentation/providers/schedule_provider.dart';
-import '../../data/weather_service.dart';
-import '../widgets/unpam_web_apps_sheet.dart';
 
 /// Unified Super-App Home Dashboard bergaya Clean Soft-Elevated Academic.
 class HomeDashboardScreen extends StatefulWidget {
@@ -61,21 +51,16 @@ class HomeDashboardScreen extends StatefulWidget {
 class _HomeDashboardScreenState extends State<HomeDashboardScreen>
     with WidgetsBindingObserver {
   final TextEditingController _searchController = TextEditingController();
-  late final WeatherService _weatherService;
   Timer? _greetingTimer;
   int _lastGreetingHour = DateTime.now().toLocal().hour;
   DateTime? _lastBackgroundSyncAt;
 
   String _searchQuery = '';
-  PamulangWeatherForecast? _weather;
-  bool _isLoadingWeather = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _weatherService = WeatherService(context.read<StorageService>());
-    _weather = _weatherService.getCachedForecast();
 
     _greetingTimer = Timer.periodic(const Duration(minutes: 1), (_) {
       final currentHour = DateTime.now().toLocal().hour;
@@ -168,9 +153,6 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
         !portal.biodata.isLoading) {
       unawaited(portal.fetchBiodata(forceRefresh: shouldRefreshPortal));
     }
-    if (!portal.campusInfo.hasData && !portal.campusInfo.isLoading) {
-      unawaited(portal.fetchCampusInfo());
-    }
     if (portal.studentPhotoBytes == null && !portal.isLoadingStudentPhoto) {
       unawaited(portal.fetchStudentPhoto());
     }
@@ -185,34 +167,17 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
     if (!schedule.hasSchedules && !schedule.isScheduleLoading) {
       unawaited(schedule.syncScheduleWithPortal());
     }
-    await _loadWeather(forceRefresh: false);
-  }
-
-  Future<void> _loadWeather({bool forceRefresh = false}) async {
-    if (_isLoadingWeather) return;
-    setState(() => _isLoadingWeather = true);
-    final forecast =
-        await _weatherService.fetchPamulangWeather(forceRefresh: forceRefresh);
-    if (!mounted) return;
-    setState(() {
-      if (forecast != null) _weather = forecast;
-      _isLoadingWeather = false;
-    });
   }
 
   Future<void> _refreshAll() async {
     final portal = context.read<AcademicPortalProvider>();
-    final finance = context.read<FinanceProvider>();
     final mentari = context.read<MentariProvider>();
     final schedule = context.read<ScheduleProvider>();
 
     await Future.wait([
       portal.refreshAll(),
-      portal.fetchCampusInfo(forceRefresh: true),
-      finance.refresh(),
       mentari.fetchCourses(forceRefresh: true),
       schedule.syncScheduleWithPortal(forceRefresh: true),
-      _loadWeather(forceRefresh: true),
     ]);
   }
 
@@ -500,42 +465,6 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                       },
                     ),
                     const SizedBox(height: 14),
-                    _GlobalSearchBar(
-                      controller: _searchController,
-                      query: _searchQuery,
-                      onChanged: (v) => setState(() => _searchQuery = v),
-                      onClear: () {
-                        _searchController.clear();
-                        setState(() => _searchQuery = '');
-                      },
-                    ),
-                    if (searchTrimmed.isNotEmpty)
-                      Consumer<MentariProvider>(
-                        builder: (_, mentari, __) {
-                          final filteredCourses = mentari.courses
-                              .where(
-                                (c) =>
-                                    c.cleanTitle
-                                        .toLowerCase()
-                                        .contains(searchTrimmed) ||
-                                    c.cleanCode
-                                        .toLowerCase()
-                                        .contains(searchTrimmed),
-                              )
-                              .take(5)
-                              .toList();
-                          if (filteredCourses.isEmpty) {
-                            return const SizedBox.shrink();
-                          }
-                          return Padding(
-                            padding: const EdgeInsets.only(top: 10),
-                            child: _SearchResultsCard(
-                              courses: filteredCourses,
-                            ),
-                          );
-                        },
-                      ),
-                    const SizedBox(height: 14),
                     Consumer2<MyUnpamSession, MentariProvider>(
                       builder: (ctx, session, mentari, _) {
                         if (session.needsLogin && mentari.hasCourses) {
@@ -586,47 +515,46 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                         return const SizedBox.shrink();
                       },
                     ),
+                    Consumer<MentariProvider>(
+                      builder: (_, mentari, __) => _MentariOverviewBanner(
+                        courses: mentari.courses,
+                        pendingTotal: mentari.getPendingSummaryCounts().total,
+                        isLoading: mentari.isLoadingCourses,
+                        onRefresh: () =>
+                            mentari.fetchCourses(forceRefresh: true),
+                        onOpenMentari: () => widget.onSwitchTab(3),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    RepaintBoundary(
+                      child: _QuickMenuGrid(
+                        onOpenMentari: () => widget.onSwitchTab(3),
+                        onOpenMore: _showMoreServicesSheet,
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    _GlobalSearchBar(
+                      controller: _searchController,
+                      query: _searchQuery,
+                      onChanged: (v) => setState(() => _searchQuery = v),
+                      onClear: () {
+                        _searchController.clear();
+                        setState(() => _searchQuery = '');
+                      },
+                    ),
+                    const SizedBox(height: 16),
                     Consumer2<MentariProvider, ScheduleProvider>(
                       builder: (_, mentari, schedule, __) =>
-                          _ActiveCourseCarousel(
+                          _VerticalMentariCoursesSection(
                         courses: mentari.courses,
                         mentari: mentari,
                         schedules: schedule.schedules,
+                        searchQuery: searchTrimmed,
                         isLoading: mentari.isLoadingCourses,
                         onRefresh: () =>
                             mentari.fetchCourses(forceRefresh: true),
                         onOpenAllCourses: () => widget.onSwitchTab(3),
                       ),
-                    ),
-                    const SizedBox(height: 14),
-                    RepaintBoundary(
-                      child: _PamulangWeatherCard(
-                        forecast: _weather,
-                        isLoading: _isLoadingWeather,
-                        onRefresh: () => _loadWeather(forceRefresh: true),
-                      ),
-                    ),
-                    const SizedBox(height: 18),
-                    RepaintBoundary(
-                      child: _QuickMenuGrid(
-                        onOpenMentari: () => widget.onSwitchTab(3),
-                        onOpenWebApps: () => UnpamWebAppsSheet.show(
-                          context,
-                          onSwitchTab: widget.onSwitchTab,
-                        ),
-                        onOpenMore: _showMoreServicesSheet,
-                      ),
-                    ),
-                    const SizedBox(height: 18),
-                    Consumer<AcademicPortalProvider>(
-                      builder: (_, portal, __) {
-                        final items =
-                            portal.campusInfo.data ?? const <CampusInfoItem>[];
-                        return _CampusInfoCarouselSection(
-                          items: items,
-                          isLoading: portal.campusInfo.isLoading,
-                        );
-                      },
                     ),
                   ]),
                 ),
@@ -811,7 +739,7 @@ class _GlobalSearchBar extends StatelessWidget {
         onChanged: onChanged,
         style: TextStyle(color: colors.textPrimary, fontSize: 14),
         decoration: InputDecoration(
-          hintText: 'Cari mata kuliah ...',
+          hintText: 'Cari mata kuliah Mentari...',
           hintStyle: TextStyle(color: colors.textMuted, fontSize: 14),
           prefixIcon: Icon(
             Icons.search_rounded,
@@ -836,126 +764,46 @@ class _GlobalSearchBar extends StatelessWidget {
   }
 }
 
-class _SearchResultsCard extends StatelessWidget {
+class _MentariOverviewBanner extends StatelessWidget {
   final List<MentariCourseModel> courses;
-
-  const _SearchResultsCard({required this.courses});
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.appColors;
-    return LiquidGlassSurface(
-      borderRadius: 16,
-      child: Column(
-        children: courses
-            .map(
-              (c) => ListTile(
-                dense: true,
-                leading: CircleAvatar(
-                  radius: 16,
-                  backgroundColor: colors.accentMuted,
-                  child: Text(
-                    c.initials,
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                      color: colors.accent,
-                    ),
-                  ),
-                ),
-                title: Text(
-                  c.cleanTitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w700,
-                    color: colors.textPrimary,
-                  ),
-                ),
-                subtitle: Text(
-                  c.cleanCode,
-                  style: TextStyle(fontSize: 11.5, color: colors.textMuted),
-                ),
-                trailing: Icon(
-                  Icons.chevron_right_rounded,
-                  size: 18,
-                  color: colors.textMuted,
-                ),
-                onTap: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => MentariCourseDetailScreen(course: c),
-                    ),
-                  );
-                },
-              ),
-            )
-            .toList(),
-      ),
-    );
-  }
-}
-
-class _ActiveCourseCarousel extends StatelessWidget {
-  final List<MentariCourseModel> courses;
-  final MentariProvider mentari;
-  final List<CourseSchedule> schedules;
+  final int pendingTotal;
   final bool isLoading;
   final VoidCallback onRefresh;
-  final VoidCallback onOpenAllCourses;
+  final VoidCallback onOpenMentari;
 
-  const _ActiveCourseCarousel({
+  const _MentariOverviewBanner({
     required this.courses,
-    required this.mentari,
-    required this.schedules,
+    required this.pendingTotal,
     required this.isLoading,
     required this.onRefresh,
-    required this.onOpenAllCourses,
+    required this.onOpenMentari,
   });
 
-  static const List<Color> _blueGradient = [
-    Color(0xFF355CEB),
-    Color(0xFF2845C7),
+  static const List<Color> _heroGradient = [
+    Color(0xFF1D4ED8),
+    Color(0xFF2563EB),
   ];
-  static const List<Color> _amberGradient = [
-    Color(0xFFD97706),
-    Color(0xFFB45309),
-  ];
-
-  String? _findCourseTime(MentariCourseModel course) {
-    final code = (course.kodeMataKuliah ?? '').trim().toLowerCase();
-    final title = course.cleanTitle.trim().toLowerCase();
-    for (final s in schedules) {
-      if ((code.isNotEmpty && s.kode.toLowerCase() == code) ||
-          s.namaMataKuliah.trim().toLowerCase() == title) {
-        if (s.jamMulai.isNotEmpty && s.jamSelesai.isNotEmpty) {
-          return '${s.jamMulai} - ${s.jamSelesai}'.replaceAll(':', '.');
-        }
-      }
-    }
-    return null;
-  }
 
   @override
   Widget build(BuildContext context) {
     if (isLoading && courses.isEmpty) {
       return const LiquidGlassSurface(
-        height: 222,
+        height: 152,
         borderRadius: 20,
         child: ThePamsLottieLoader(
           message: 'Memuat mata kuliah Mentari...',
-          size: 140,
+          size: 110,
         ),
       );
     }
 
     if (courses.isEmpty) {
       return Container(
+        width: double.infinity,
         padding: const EdgeInsets.all(18),
         decoration: BoxDecoration(
           gradient: const LinearGradient(
-            colors: _blueGradient,
+            colors: _heroGradient,
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),
@@ -974,14 +822,14 @@ class _ActiveCourseCarousel extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             const Text(
-              'Hubungkan akun Satu UNPAM (SSO) untuk membuka My UNPAM, Mentari LMS, Jadwal, Presensi, dan Grafik IPK sekaligus.',
+              'Hubungkan akun Satu UNPAM (SSO) untuk membuka Mentari LMS, Jadwal, Presensi, dan Asisten AI.',
               style: TextStyle(color: Colors.white70, fontSize: 12.5),
             ),
             const SizedBox(height: 14),
             ElevatedButton.icon(
               style: ElevatedButton.styleFrom(
                 backgroundColor: Colors.white,
-                foregroundColor: _blueGradient.last,
+                foregroundColor: _heroGradient.first,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 16,
                   vertical: 11,
@@ -1007,6 +855,158 @@ class _ActiveCourseCarousel extends StatelessWidget {
       );
     }
 
+    final hasPending = pendingTotal > 0;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(18, 16, 16, 16),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: _heroGradient,
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [
+          BoxShadow(
+            color: _heroGradient.first.withValues(alpha: 0.22),
+            blurRadius: 16,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      hasPending
+                          ? Icons.pending_actions_rounded
+                          : Icons.verified_rounded,
+                      color: Colors.white,
+                      size: 14,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      hasPending
+                          ? '$pendingTotal tanggungan aktif'
+                          : 'Semua pertemuan beres',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Spacer(),
+              IconButton(
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                tooltip: 'Segarkan Mentari',
+                onPressed: onRefresh,
+                icon: const Icon(
+                  Icons.refresh_rounded,
+                  color: Colors.white,
+                  size: 20,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            '${courses.length} Mata Kuliah Aktif',
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.3,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            hasPending
+                ? 'Selesaikan pretest, forum, posttest, dan kuesioner langsung dari daftar di bawah.'
+                : 'Tidak ada tugas pertemuan yang tertunda saat ini.',
+            style: const TextStyle(
+              color: Colors.white70,
+              fontSize: 12.5,
+              height: 1.35,
+            ),
+          ),
+          const SizedBox(height: 14),
+          ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.white,
+              foregroundColor: _heroGradient.first,
+              elevation: 0,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+              minimumSize: const Size(0, 36),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(11),
+              ),
+            ),
+            onPressed: onOpenMentari,
+            icon: const Icon(Icons.wb_sunny_rounded, size: 16),
+            label: const Text(
+              'Buka Workspace Mentari',
+              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _VerticalMentariCoursesSection extends StatelessWidget {
+  final List<MentariCourseModel> courses;
+  final MentariProvider mentari;
+  final List<CourseSchedule> schedules;
+  final String searchQuery;
+  final bool isLoading;
+  final VoidCallback onRefresh;
+  final VoidCallback onOpenAllCourses;
+
+  const _VerticalMentariCoursesSection({
+    required this.courses,
+    required this.mentari,
+    required this.schedules,
+    required this.searchQuery,
+    required this.isLoading,
+    required this.onRefresh,
+    required this.onOpenAllCourses,
+  });
+
+  String? _findCourseTime(MentariCourseModel course) {
+    final code = (course.kodeMataKuliah ?? '').trim().toLowerCase();
+    final title = course.cleanTitle.trim().toLowerCase();
+    for (final s in schedules) {
+      if ((code.isNotEmpty && s.kode.toLowerCase() == code) ||
+          s.namaMataKuliah.trim().toLowerCase() == title) {
+        if (s.jamMulai.isNotEmpty && s.jamSelesai.isNotEmpty) {
+          return '${s.jamMulai} - ${s.jamSelesai}'.replaceAll(':', '.');
+        }
+      }
+    }
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (courses.isEmpty) return const SizedBox.shrink();
+
+    final colors = context.appColors;
     const dayOrder = [
       'Minggu',
       'Senin',
@@ -1024,563 +1024,329 @@ class _ActiveCourseCarousel extends StatelessWidget {
         final normB = idxB == -1 ? 7 : idxB;
         return normA.compareTo(normB);
       });
-    final displayCourses = sortedCourses.take(10).toList();
 
-    return LayoutBuilder(
-      builder: (ctx, constraints) {
-        final cardWidth = constraints.maxWidth < AppBreakpoints.compactMax
-            ? (constraints.maxWidth * 0.88).clamp(268.0, 380.0)
-            : 360.0;
+    final filtered = searchQuery.isEmpty
+        ? sortedCourses
+        : sortedCourses
+            .where(
+              (c) =>
+                  c.cleanTitle.toLowerCase().contains(searchQuery) ||
+                  c.cleanCode.toLowerCase().contains(searchQuery),
+            )
+            .toList();
 
-        return SizedBox(
-          height: 224,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: displayCourses.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 12),
-            itemBuilder: (ctx, idx) {
-              final course = displayCourses[idx];
-              final stepStatus = mentari.getCourseStepStatus(course);
-              final isAmber =
-                  stepStatus.forumNotOpenedByLecturer && !stepStatus.forumDone;
-              final gradient = isAmber ? _amberGradient : _blueGradient;
-              final courseTime = _findCourseTime(course);
-              final timeOrDay =
-                  courseTime ?? course.namaHari ?? course.cleanCode;
-              final subtitle = stepStatus.hasLoadedSections &&
-                      stepStatus.activeMeetingNumber > 0
-                  ? '$timeOrDay • Pertemuan ${stepStatus.activeMeetingNumber}/${stepStatus.totalMeetingsCount}'
-                  : timeOrDay;
-
-              final allStepsDone = stepStatus.hasLoadedSections &&
-                  stepStatus.pretestDone &&
-                  stepStatus.forumDone &&
-                  stepStatus.posttestDone &&
-                  stepStatus.questionnaireDone;
-
-              final String buttonLabel;
-              final bool hasPendingAction;
-              if (allStepsDone) {
-                buttonLabel = 'Pertemuan Selesai';
-                hasPendingAction = false;
-              } else if (stepStatus.hasLoadedSections &&
-                  stepStatus.activeMeetingNumber > 0) {
-                buttonLabel =
-                    'Buka Pertemuan ${stepStatus.activeMeetingNumber}';
-                hasPendingAction = !stepStatus.forumNotOpenedByLecturer;
-              } else {
-                buttonLabel = 'Lihat Pertemuan';
-                hasPendingAction = false;
-              }
-
-              void openCourseDetail() {
-                Navigator.of(ctx).push(
-                  MaterialPageRoute(
-                    builder: (_) => MentariCourseDetailScreen(
-                      course: course,
-                      initialMeetingNumber: stepStatus.hasLoadedSections &&
-                              stepStatus.activeMeetingNumber > 0
-                          ? stepStatus.activeMeetingNumber
-                          : null,
-                    ),
-                  ),
-                );
-              }
-
-              return GestureDetector(
-                onTap: openCourseDetail,
-                child: Container(
-                width: cardWidth,
-                padding: const EdgeInsets.fromLTRB(18, 16, 16, 14),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: gradient,
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  borderRadius: BorderRadius.circular(20),
-                  boxShadow: [
-                    BoxShadow(
-                      color: gradient.first.withValues(alpha: 0.24),
-                      blurRadius: 14,
-                      offset: const Offset(0, 6),
-                    ),
-                  ],
-                ),
-                child: Stack(
-                  children: [
-                    Positioned(
-                      right: 0,
-                      bottom: 2,
-                      child: _CourseCardIllustrationBadge(
-                        isAmber: isAmber,
-                        allDone: allStepsDone,
-                      ),
-                    ),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    course.cleanTitle.toUpperCase(),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w800,
-                                      height: 1.2,
-                                      letterSpacing: -0.2,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 3),
-                                  Text(
-                                    subtitle,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: Colors.white70,
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            IconButton(
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints(
-                                minWidth: 32,
-                                minHeight: 32,
-                              ),
-                              tooltip: 'Segarkan',
-                              icon: const Icon(
-                                Icons.refresh_rounded,
-                                color: Colors.white,
-                                size: 19,
-                              ),
-                              onPressed: onRefresh,
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 10),
-                        Padding(
-                          padding: const EdgeInsets.only(right: 84),
-                          child: _TimelineSteps(
-                            pretestText: stepStatus.pretestDone
-                                ? 'Pretest - Sudah Selesai'
-                                : 'Pretest',
-                            pretestDone: stepStatus.pretestDone,
-                            forumText: stepStatus.forumDone
-                                ? 'Forum Diskusi - Sudah Selesai'
-                                : (stepStatus.forumNotOpenedByLecturer
-                                    ? 'Forum belum dibuka dosen'
-                                    : 'Forum Diskusi'),
-                            forumDone: stepStatus.forumDone,
-                            posttestText: stepStatus.posttestDone
-                                ? 'Posttest - Sudah Selesai'
-                                : 'Posttest',
-                            posttestDone: stepStatus.posttestDone,
-                            questionnaireText: stepStatus.questionnaireDone
-                                ? 'Kuesioner - Sudah Selesai'
-                                : 'Kuesioner',
-                            questionnaireDone: stepStatus.questionnaireDone,
-                          ),
-                        ),
-                        const Spacer(),
-                        Row(
-                          children: [
-                            ElevatedButton.icon(
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: Colors.white,
-                                foregroundColor: allStepsDone
-                                    ? const Color(0xFF059669)
-                                    : gradient.last,
-                                elevation: 0,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                  vertical: 7,
-                                ),
-                                minimumSize: const Size(0, 34),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                              ),
-                              onPressed: openCourseDetail,
-                              icon: Icon(
-                                allStepsDone
-                                    ? Icons.check_circle_rounded
-                                    : (hasPendingAction
-                                        ? Icons.play_arrow_rounded
-                                        : Icons.menu_book_rounded),
-                                size: 16,
-                              ),
-                              label: Text(
-                                buttonLabel,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                            ),
-                            if (hasPendingAction) ...[
-                              const SizedBox(width: 8),
-                              Container(
-                                width: 22,
-                                height: 22,
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFFEF3C7),
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: Colors.white.withValues(alpha: 0.7),
-                                    width: 1.5,
-                                  ),
-                                ),
-                                alignment: Alignment.center,
-                                child: const Text(
-                                  '!',
-                                  style: TextStyle(
-                                    color: Color(0xFFB45309),
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w900,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ],
-                    ),
-                  ],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                searchQuery.isEmpty ? 'Mata Kuliah Mentari' : 'Hasil Pencarian',
+                style: TextStyle(
+                  fontSize: 15.5,
+                  fontWeight: FontWeight.w800,
+                  color: colors.textPrimary,
+                  letterSpacing: -0.2,
                 ),
               ),
-            );
-            },
-          ),
-        );
-      },
-    );
-  }
-}
-
-class _TimelineSteps extends StatelessWidget {
-  final String pretestText;
-  final bool pretestDone;
-  final String forumText;
-  final bool forumDone;
-  final String posttestText;
-  final bool posttestDone;
-  final String questionnaireText;
-  final bool questionnaireDone;
-
-  const _TimelineSteps({
-    required this.pretestText,
-    required this.pretestDone,
-    required this.forumText,
-    required this.forumDone,
-    required this.posttestText,
-    required this.posttestDone,
-    required this.questionnaireText,
-    required this.questionnaireDone,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Stack(
-      children: [
-        Positioned(
-          left: 3,
-          top: 6,
-          bottom: 6,
-          child: Container(
-            width: 1.5,
-            color: Colors.white38,
-          ),
-        ),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _StepRow(label: pretestText, done: pretestDone),
-            const SizedBox(height: 4),
-            _StepRow(label: forumText, done: forumDone),
-            const SizedBox(height: 4),
-            _StepRow(label: posttestText, done: posttestDone),
-            const SizedBox(height: 4),
-            _StepRow(label: questionnaireText, done: questionnaireDone),
+            ),
+            TextButton(
+              onPressed: onOpenAllCourses,
+              child: const Text(
+                'Lihat Semua',
+                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+              ),
+            ),
           ],
         ),
+        const SizedBox(height: 6),
+        if (filtered.isEmpty)
+          LiquidGlassSurface(
+            borderRadius: 16,
+            padding: const EdgeInsets.all(18),
+            child: Row(
+              children: [
+                Icon(Icons.search_off_rounded, color: colors.textMuted, size: 22),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'Tidak ada mata kuliah yang cocok dengan "$searchQuery".',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: colors.textMuted,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          )
+        else
+          ListView.separated(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: filtered.length,
+            separatorBuilder: (_, __) => const SizedBox(height: 10),
+            itemBuilder: (ctx, idx) {
+              final course = filtered[idx];
+              final stepStatus = mentari.getCourseStepStatus(course);
+              return _VerticalCourseCard(
+                course: course,
+                hasLoadedSections: stepStatus.hasLoadedSections,
+                pretestDone: stepStatus.pretestDone,
+                forumDone: stepStatus.forumDone,
+                forumNotOpenedByLecturer: stepStatus.forumNotOpenedByLecturer,
+                posttestDone: stepStatus.posttestDone,
+                questionnaireDone: stepStatus.questionnaireDone,
+                activeMeetingNumber: stepStatus.activeMeetingNumber,
+                totalMeetingsCount: stepStatus.totalMeetingsCount,
+                courseTime: _findCourseTime(course),
+                onTap: () {
+                  Navigator.of(ctx).push(
+                    MaterialPageRoute(
+                      builder: (_) => MentariCourseDetailScreen(
+                        course: course,
+                        initialMeetingNumber: stepStatus.hasLoadedSections &&
+                                stepStatus.activeMeetingNumber > 0
+                            ? stepStatus.activeMeetingNumber
+                            : null,
+                      ),
+                    ),
+                  );
+                },
+              );
+            },
+          ),
       ],
     );
   }
 }
 
-class _StepRow extends StatelessWidget {
-  final String label;
-  final bool done;
+class _VerticalCourseCard extends StatelessWidget {
+  final MentariCourseModel course;
+  final bool hasLoadedSections;
+  final bool pretestDone;
+  final bool forumDone;
+  final bool forumNotOpenedByLecturer;
+  final bool posttestDone;
+  final bool questionnaireDone;
+  final int activeMeetingNumber;
+  final int totalMeetingsCount;
+  final String? courseTime;
+  final VoidCallback onTap;
 
-  const _StepRow({required this.label, required this.done});
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Container(
-          width: 7.5,
-          height: 7.5,
-          decoration: BoxDecoration(
-            color: done ? const Color(0xFF4ADE80) : Colors.white,
-            shape: BoxShape.circle,
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: done ? 1.0 : 0.90),
-              fontSize: 11.5,
-              fontWeight: FontWeight.w600,
-              height: 1.25,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _CourseCardIllustrationBadge extends StatelessWidget {
-  final bool isAmber;
-  final bool allDone;
-
-  const _CourseCardIllustrationBadge({
-    required this.isAmber,
-    required this.allDone,
+  const _VerticalCourseCard({
+    required this.course,
+    required this.hasLoadedSections,
+    required this.pretestDone,
+    required this.forumDone,
+    required this.forumNotOpenedByLecturer,
+    required this.posttestDone,
+    required this.questionnaireDone,
+    required this.activeMeetingNumber,
+    required this.totalMeetingsCount,
+    this.courseTime,
+    required this.onTap,
   });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 74,
-      height: 74,
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.14),
-        shape: BoxShape.circle,
-        border: Border.all(
-          color: Colors.white.withValues(alpha: 0.22),
-          width: 1.5,
-        ),
-      ),
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Icon(
-            allDone
-                ? Icons.verified_rounded
-                : (isAmber
-                    ? Icons.hourglass_top_rounded
-                    : Icons.auto_stories_rounded),
-            color: Colors.white.withValues(alpha: 0.92),
-            size: 36,
-          ),
-          Positioned(
-            right: 8,
-            bottom: 8,
-            child: Container(
-              padding: const EdgeInsets.all(4),
-              decoration: BoxDecoration(
-                color: allDone
-                    ? const Color(0xFF059669)
-                    : (isAmber
-                        ? const Color(0xFF9A3412)
-                        : const Color(0xFF1E3A8A)),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                allDone ? Icons.check_rounded : Icons.bolt_rounded,
-                color: Colors.white,
-                size: 13,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _PamulangWeatherCard extends StatelessWidget {
-  final PamulangWeatherForecast? forecast;
-  final bool isLoading;
-  final VoidCallback onRefresh;
-
-  const _PamulangWeatherCard({
-    required this.forecast,
-    required this.isLoading,
-    required this.onRefresh,
-  });
-
-  IconData _iconForWeather(String desc) {
-    final lower = desc.toLowerCase();
-    if (lower.contains('petir')) return Icons.thunderstorm_rounded;
-    if (lower.contains('hujan')) return Icons.grain_rounded;
-    if (lower.contains('cerah berawan')) return Icons.wb_cloudy_rounded;
-    if (lower.contains('cerah')) return Icons.wb_sunny_rounded;
-    return Icons.cloud_rounded;
-  }
-
-  Color _colorForWeather(String desc) {
-    final lower = desc.toLowerCase();
-    if (lower.contains('petir') || lower.contains('hujan')) {
-      return const Color(0xFF355CEB);
-    }
-    if (lower.contains('cerah')) return const Color(0xFFF59E0B);
-    return const Color(0xFF60A5FA);
-  }
 
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    final slots = forecast?.slots ?? const <HourlyWeatherSlot>[];
+    final allStepsDone = hasLoadedSections &&
+        pretestDone &&
+        forumDone &&
+        posttestDone &&
+        questionnaireDone;
+    final isAmber = forumNotOpenedByLecturer && !forumDone;
 
-    return LiquidGlassSurface(
-      borderRadius: 18,
-      padding: const EdgeInsets.all(15),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+    final Color accentColor;
+    if (allStepsDone) {
+      accentColor = AppTheme.successGreen;
+    } else if (isAmber) {
+      accentColor = AppTheme.accentGold;
+    } else {
+      accentColor = colors.accent;
+    }
+
+    final timeOrDay = courseTime ?? course.namaHari ?? course.cleanCode;
+    final meetingLabel = hasLoadedSections && activeMeetingNumber > 0
+        ? 'Pertemuan $activeMeetingNumber/$totalMeetingsCount'
+        : null;
+
+    return Material(
+      color: colors.surface,
+      borderRadius: BorderRadius.circular(18),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(18),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: colors.border),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(
-                Icons.location_on_outlined,
-                color: colors.accent,
-                size: 18,
+              Container(
+                width: 4,
+                height: 54,
+                margin: const EdgeInsets.only(top: 2),
+                decoration: BoxDecoration(
+                  color: accentColor,
+                  borderRadius: BorderRadius.circular(4),
+                ),
               ),
-              const SizedBox(width: 6),
+              const SizedBox(width: 12),
               Expanded(
-                child: Text(
-                  'Perkiraan Cuaca Pamulang',
-                  style: TextStyle(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w800,
-                    color: colors.accent,
-                  ),
-                ),
-              ),
-              if (isLoading)
-                const SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: ThePamsMiniLoader(size: 16, assetPath: ThePamsLottieAssets.refresh),
-                )
-              else
-                InkWell(
-                  onTap: onRefresh,
-                  borderRadius: BorderRadius.circular(8),
-                  child: Padding(
-                    padding: const EdgeInsets.all(4),
-                    child: Icon(
-                      Icons.refresh_rounded,
-                      size: 18,
-                      color: colors.textMuted,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            course.cleanTitle,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                              color: colors.textPrimary,
+                              height: 1.25,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        if (meetingLabel != null)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: accentColor.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              meetingLabel,
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w800,
+                                color: accentColor,
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 3),
-          Text(
-            forecast?.locationLabel ??
-                'Kelurahan Pamulang Barat, Kota Tangerang Selatan (BMKG)',
-            style: TextStyle(
-              fontSize: 11.5,
-              color: colors.textMuted,
-              height: 1.3,
-            ),
-          ),
-          const SizedBox(height: 12),
-          if (slots.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      isLoading
-                          ? 'Sedang memuat perkiraan cuaca Pamulang...'
-                          : 'Data cuaca belum termuat. Ketuk muat ulang.',
+                    const SizedBox(height: 4),
+                    Text(
+                      timeOrDay,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 12,
+                        fontWeight: FontWeight.w500,
                         color: colors.textMuted,
                       ),
                     ),
-                  ),
-                  if (!isLoading)
-                    TextButton(
-                      onPressed: onRefresh,
-                      child: const Text('Muat Ulang'),
-                    ),
-                ],
-              ),
-            )
-          else
-            Row(
-              children: slots.map((slot) {
-                return Expanded(
-                  child: Container(
-                    margin: const EdgeInsets.symmetric(horizontal: 3),
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
-                    decoration: BoxDecoration(
-                      color: colors.surfaceAlt,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: colors.border.withValues(alpha: 0.7),
-                      ),
-                    ),
-                    child: Column(
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
                       children: [
-                        Text(
-                          slot.label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: colors.textMuted,
-                            fontWeight: FontWeight.w600,
-                          ),
+                        _MiniStepChip(
+                          label: 'Pretest',
+                          done: pretestDone,
                         ),
-                        const SizedBox(height: 6),
-                        Icon(
-                          _iconForWeather(slot.weatherDesc),
-                          color: _colorForWeather(slot.weatherDesc),
-                          size: 23,
+                        _MiniStepChip(
+                          label: isAmber ? 'Forum (Belum)' : 'Forum',
+                          done: forumDone,
+                          isWarning: isAmber,
                         ),
-                        const SizedBox(height: 6),
-                        Text(
-                          '${slot.tempCelsius}°C',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w800,
-                            color: colors.textPrimary,
-                          ),
+                        _MiniStepChip(
+                          label: 'Posttest',
+                          done: posttestDone,
+                        ),
+                        _MiniStepChip(
+                          label: 'Kuesioner',
+                          done: questionnaireDone,
                         ),
                       ],
                     ),
-                  ),
-                );
-              }).toList(),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 4),
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 20,
+                color: colors.textMuted,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MiniStepChip extends StatelessWidget {
+  final String label;
+  final bool done;
+  final bool isWarning;
+
+  const _MiniStepChip({
+    required this.label,
+    required this.done,
+    this.isWarning = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final Color fg;
+    final Color bg;
+    if (done) {
+      fg = AppTheme.successGreen;
+      bg = AppTheme.successGreen.withValues(alpha: 0.12);
+    } else if (isWarning) {
+      fg = AppTheme.accentGold;
+      bg = AppTheme.accentGold.withValues(alpha: 0.14);
+    } else {
+      fg = colors.textMuted;
+      bg = colors.surfaceAlt;
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            done
+                ? Icons.check_circle_rounded
+                : (isWarning
+                    ? Icons.schedule_rounded
+                    : Icons.radio_button_unchecked_rounded),
+            size: 12,
+            color: fg,
+          ),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w700,
+              color: fg,
             ),
+          ),
         ],
       ),
     );
@@ -1589,12 +1355,10 @@ class _PamulangWeatherCard extends StatelessWidget {
 
 class _QuickMenuGrid extends StatelessWidget {
   final VoidCallback onOpenMentari;
-  final VoidCallback onOpenWebApps;
   final VoidCallback onOpenMore;
 
   const _QuickMenuGrid({
     required this.onOpenMentari,
-    required this.onOpenWebApps,
     required this.onOpenMore,
   });
 
@@ -1606,26 +1370,7 @@ class _QuickMenuGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.appColors;
 
-    // 10 menu inti dengan ikon pastel squircle seragam (5 kolom di ponsel = 2 baris rapi)
     final items = <_QuickMenuItem>[
-      _QuickMenuItem(
-        label: 'Rencana Studi',
-        icon: Icons.edit_note_rounded,
-        color: const Color(0xFF355CEB),
-        onTap: () => _push(context, const KrsScreen()),
-      ),
-      _QuickMenuItem(
-        label: 'Hasil Studi',
-        icon: Icons.bar_chart_rounded,
-        color: const Color(0xFF0284C7),
-        onTap: () => _push(context, const KhsScreen()),
-      ),
-      _QuickMenuItem(
-        label: 'Kartu Ujian',
-        icon: Icons.badge_outlined,
-        color: const Color(0xFF059669),
-        onTap: () => _push(context, const ExamCardScreen()),
-      ),
       _QuickMenuItem(
         label: 'Mentari',
         icon: Icons.wb_sunny_rounded,
@@ -1633,22 +1378,10 @@ class _QuickMenuGrid extends StatelessWidget {
         onTap: onOpenMentari,
       ),
       _QuickMenuItem(
-        label: 'Event & Info',
-        icon: Icons.campaign_rounded,
-        color: const Color(0xFF7C3AED),
-        onTap: () => _push(context, const CampusInfoScreen()),
-      ),
-      _QuickMenuItem(
-        label: 'Keuangan',
-        icon: Icons.account_balance_wallet_outlined,
-        color: const Color(0xFFDB2777),
-        onTap: () => _push(context, const FinanceScreen()),
-      ),
-      _QuickMenuItem(
-        label: 'Sertifikat',
-        icon: Icons.workspace_premium_outlined,
-        color: const Color(0xFF0891B2),
-        onTap: () => _push(context, const SeminarCertificateScreen()),
+        label: 'Presensi',
+        icon: Icons.qr_code_scanner_rounded,
+        color: const Color(0xFF059669),
+        onTap: () => _push(context, const AttendanceScreen()),
       ),
       _QuickMenuItem(
         label: 'AI Assistant',
@@ -1657,22 +1390,16 @@ class _QuickMenuGrid extends StatelessWidget {
         onTap: () => _push(context, const AiAssistantScreen()),
       ),
       _QuickMenuItem(
-        label: 'Aplikasi Web',
-        icon: Icons.language_rounded,
-        color: const Color(0xFF4F46E5),
-        onTap: onOpenWebApps,
-      ),
-      _QuickMenuItem(
         label: 'Menu Lainnya',
         icon: Icons.grid_view_rounded,
         color: const Color(0xFF475569),
         onTap: onOpenMore,
       ),
     ];
-
     return LayoutBuilder(
       builder: (ctx, constraints) {
-        final cols = AppBreakpoints.quickMenuColumnsFor(constraints.maxWidth);
+        final cols = AppBreakpoints.quickMenuColumnsFor(constraints.maxWidth)
+            .clamp(2, items.length);
         return GridView.builder(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
@@ -1734,254 +1461,3 @@ class _QuickMenuItem {
   });
 }
 
-class _CampusInfoCarouselSection extends StatelessWidget {
-  final List<CampusInfoItem> items;
-  final bool isLoading;
-
-  const _CampusInfoCarouselSection({
-    required this.items,
-    required this.isLoading,
-  });
-
-  Future<void> _openItem(BuildContext context, CampusInfoItem info) async {
-    final uri = Uri.tryParse(info.url);
-    if (uri != null && info.url.startsWith('http')) {
-      final launched = await launchUrl(
-        uri,
-        mode: LaunchMode.externalApplication,
-      );
-      if (launched) return;
-    }
-    if (!context.mounted) return;
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const CampusInfoScreen()),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.appColors;
-    final displayItems = items.take(6).toList();
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                'Informasi & Event Kampus',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w800,
-                  color: colors.textPrimary,
-                  letterSpacing: -0.2,
-                ),
-              ),
-            ),
-            TextButton(
-              style: TextButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                minimumSize: const Size(0, 32),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-              onPressed: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const CampusInfoScreen()),
-                );
-              },
-              child: Text(
-                'Lihat Semua',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: colors.accent,
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        if (displayItems.isEmpty)
-          LiquidGlassSurface(
-            borderRadius: 16,
-            padding: const EdgeInsets.all(14),
-            child: Row(
-              children: [
-                GlassAppIconBadge(
-                  icon: Icons.campaign_rounded,
-                  color: colors.accent,
-                  size: 42,
-                  iconSize: 20,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        isLoading
-                            ? 'Memuat pengumuman kampus...'
-                            : 'Pengumuman Resmi UNPAM',
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w700,
-                          color: colors.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Buka daftar edaran akademik, kalender, dan informasi kemahasiswaan.',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          color: colors.textMuted,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                IconButton(
-                  onPressed: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => const CampusInfoScreen(),
-                      ),
-                    );
-                  },
-                  icon: Icon(
-                    Icons.chevron_right_rounded,
-                    color: colors.textMuted,
-                  ),
-                ),
-              ],
-            ),
-          )
-        else
-          SizedBox(
-            height: 152,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: displayItems.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 12),
-              itemBuilder: (ctx, idx) {
-                final info = displayItems[idx];
-                const accents = [
-                  Color(0xFF355CEB),
-                  Color(0xFF0284C7),
-                  Color(0xFF059669),
-                  Color(0xFF7C3AED),
-                ];
-                final accent = accents[idx % accents.length];
-
-                return InkWell(
-                  borderRadius: BorderRadius.circular(18),
-                  onTap: () => _openItem(ctx, info),
-                  child: Container(
-                    width: 256,
-                    decoration: BoxDecoration(
-                      color: colors.surface,
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(color: colors.border),
-                      boxShadow: [
-                        BoxShadow(
-                          color: context.isDarkMode
-                              ? Colors.black.withValues(alpha: 0.22)
-                              : const Color(0xFF0F172A).withValues(alpha: 0.04),
-                          blurRadius: 10,
-                          offset: const Offset(0, 3),
-                        ),
-                      ],
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          height: 44,
-                          padding: const EdgeInsets.symmetric(horizontal: 14),
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              colors: [
-                                accent,
-                                Color.lerp(accent, Colors.black, 0.22) ?? accent,
-                              ],
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                            ),
-                          ),
-                          child: Row(
-                            children: [
-                              const Icon(
-                                Icons.campaign_rounded,
-                                color: Colors.white,
-                                size: 17,
-                              ),
-                              const SizedBox(width: 7),
-                              const Expanded(
-                                child: Text(
-                                  'Pengumuman UNPAM',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                              if (info.url.startsWith('http'))
-                                const Icon(
-                                  Icons.open_in_new_rounded,
-                                  color: Colors.white70,
-                                  size: 14,
-                                ),
-                            ],
-                          ),
-                        ),
-                        Expanded(
-                          child: Padding(
-                            padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  info.judul,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w800,
-                                    color: colors.textPrimary,
-                                    height: 1.25,
-                                  ),
-                                ),
-                                if (info.pesan.isNotEmpty) ...[
-                                  const SizedBox(height: 4),
-                                  Expanded(
-                                    child: Text(
-                                      info.pesan,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 11.5,
-                                        color: colors.textMuted,
-                                        height: 1.3,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-      ],
-    );
-  }
-}
