@@ -112,6 +112,8 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
   }
 
   final TextEditingController _replyController = TextEditingController();
+  final ScrollController _scrollController = ScrollController();
+  bool _showScrollToBottom = false;
   MentariForumThreadBundle? _thread;
   List<MentariForumPostModel> _posts = [];
   List<String> _generatedQuestions = [];
@@ -180,11 +182,33 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
   @override
   void initState() {
     super.initState();
+    _scrollController.addListener(_onScrollChanged);
     _loadForumThread();
+  }
+
+  void _onScrollChanged() {
+    if (!_scrollController.hasClients) return;
+    final pos = _scrollController.position;
+    final shouldShow = pos.maxScrollExtent > 0 && pos.pixels < pos.maxScrollExtent - 120;
+    if (shouldShow != _showScrollToBottom && mounted) {
+      setState(() => _showScrollToBottom = shouldShow);
+    }
+  }
+
+  Future<void> _scrollToBottom() async {
+    if (!_scrollController.hasClients) return;
+    await _scrollController.animateTo(
+      _scrollController.position.maxScrollExtent,
+      duration: const Duration(milliseconds: 350),
+      curve: Curves.easeOutCubic,
+    );
   }
 
   @override
   void dispose() {
+    _scrollController
+      ..removeListener(_onScrollChanged)
+      ..dispose();
     _replyController.dispose();
     super.dispose();
   }
@@ -220,6 +244,7 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
           _generatedQuestions = [];
         }
       });
+      WidgetsBinding.instance.addPostFrameCallback((_) => _onScrollChanged());
       if (widget.autoStartAiSolve && mounted) {
         await _autoReplyAndSubmitWithAi();
       }
@@ -462,10 +487,13 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
           Column(
             children: [
               Expanded(
-                child: ThePamsRefreshIndicator(
-                  onRefresh: _loadForumThread,
-                  child: ListView(
-                    padding: const EdgeInsets.all(16),
+                child: Stack(
+                  children: [
+                    ThePamsRefreshIndicator(
+                      onRefresh: _loadForumThread,
+                      child: ListView(
+                        controller: _scrollController,
+                        padding: const EdgeInsets.all(16),
                     children: [
                       // Kartu Topik Dosen (Liquid Glass, fokus tombol Jawab Dosen & Buat Pertanyaan)
                   LiquidGlassSurface(
@@ -1075,7 +1103,36 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
                 ],
               ),
             ),
-          ),
+            if (_showScrollToBottom)
+              Positioned(
+                right: 16,
+                bottom: 16,
+                child: Tooltip(
+                  message: 'Ke paling bawah',
+                  child: Material(
+                    color: colors.accent,
+                    elevation: 4,
+                    shadowColor: Colors.black26,
+                    shape: const CircleBorder(),
+                    child: InkWell(
+                      onTap: _scrollToBottom,
+                      customBorder: const CircleBorder(),
+                      child: const SizedBox(
+                        width: 44,
+                        height: 44,
+                        child: Icon(
+                          Icons.keyboard_double_arrow_down_rounded,
+                          color: Colors.white,
+                          size: 22,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
 
           // Bar pemilih topik tetap terlihat di bagian bawah (dekat jempol) saat forum punya >1 topik
           if (_thread != null && _thread!.hasMultipleTopics)

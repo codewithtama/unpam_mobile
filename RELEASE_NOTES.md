@@ -1,6 +1,12 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.67 (Terbaru)
+## Versi 1.0.68 (Terbaru)
+
+- **Tombol Scroll ke Paling Bawah di Forum Diskusi Mentari**:
+  - Menambahkan tombol floating **Ke paling bawah** pada `MentariNativeForumScreen` agar pengguna bisa langsung melompat ke akhir daftar balasan forum tanpa scroll manual.
+  - Otomatis muncul saat daftar masih bisa digulir ke bawah dan tersembunyi saat sudah di posisi paling bawah, tanpa mengubah fitur forum yang sudah ada.
+
+## Versi 1.0.67
 
 - **Beranda Bersih Tanpa Menu Duplikat & Tanpa Scroll Horizontal**:
   - Menghapus `_QuickMenuGrid` yang menduplikasi Bottom Navigation Bar (`Mentari`, `Presensi`, `Menu Lainnya`) dan menggantinya dengan akses cepat compact **AI Assistant** & **AI Parafrase**.
