@@ -16,7 +16,6 @@ import 'package:unpam_mobile/core/services/update_checker_service.dart';
 import 'package:unpam_mobile/features/updater/presentation/dialogs/release_history_dialog.dart';
 import 'package:unpam_mobile/features/updater/presentation/dialogs/update_dialog.dart';
 import 'package:unpam_mobile/core/services/file_download_service.dart';
-import 'package:unpam_mobile/core/services/webview_download_bridge.dart';
 import 'package:unpam_mobile/features/updater/domain/models/app_update_info.dart';
 import 'package:unpam_mobile/features/schedule/domain/models/schedule_model.dart';
 import 'package:unpam_mobile/features/schedule/data/schedule_service.dart';
@@ -475,16 +474,6 @@ void main() {
       );
       expect(contextualUts, startsWith('Kartu_UTS_ThePAMs_'));
       expect(contextualUts, endsWith('.pdf'));
-    });
-
-    test('WebViewDownloadBridge validates payload channel name and handles malformed messages safely', () async {
-      expect(WebViewDownloadBridge.channelName, equals('CampusDownloadPayloadChannel'));
-
-      final bridge = WebViewDownloadBridge();
-      // Verifikasi penanganan payload rusak tanpa melempar exception
-      await bridge.handlePayloadMessage('invalid json {');
-      await bridge.handlePayloadMessage('{}');
-      await bridge.handlePayloadMessage('{"id":"non-existent","type":"chunk"}');
     });
   });
 

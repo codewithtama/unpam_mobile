@@ -1,6 +1,14 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.66 (Terbaru)
+## Versi 1.0.67 (Terbaru)
+
+- **Beranda Bersih Tanpa Menu Duplikat & Tanpa Scroll Horizontal**:
+  - Menghapus `_QuickMenuGrid` yang menduplikasi Bottom Navigation Bar (`Mentari`, `Presensi`, `Menu Lainnya`) dan menggantinya dengan akses cepat compact **AI Assistant** & **AI Parafrase**.
+  - Menata ulang seluruh daftar mata kuliah Mentari menjadi kartu vertikal dengan status chip `Pretest`, `Forum`, `Posttest`, dan `Kuesioner`.
+- **Pembersihan Repository**:
+  - Menghapus 11 file legacy WebView/widget yang sudah tidak terpakai serta merapikan folder kosong di `lib/`.
+
+## Versi 1.0.66
 
 - **Fokus Total pada Mentari LMS, Fitur AI, & Layanan Inti My UNPAM**:
   - Merampingkan aplikasi dengan menghapus modul sekunder (`Code Playground`, `Spotlight Search`, cuaca BMKG, info kampus, keuangan, skripsi/TA, dokumen akademik, sertifikat seminar, izin ketidakhadiran, kartu ujian, proyek mata kuliah, serta `KRS` & `KHS`).

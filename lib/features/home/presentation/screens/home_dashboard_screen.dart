@@ -11,11 +11,10 @@ import '../../../../core/widgets/the_pams_loading.dart';
 import '../../../../theme/app_theme.dart';
 import '../../../academic/data/my_unpam_session.dart';
 import '../../../academic/presentation/providers/academic_portal_provider.dart';
-import '../../../academic/presentation/screens/attendance_screen.dart';
 import '../../../academic/presentation/screens/student_profile_screen.dart';
-import '../../../academic/presentation/widgets/my_unpam_menu_sheet.dart';
 import '../../../academic/presentation/widgets/sso_auth_modal.dart';
 import '../../../ai_assistant/presentation/screens/ai_assistant_screen.dart';
+import '../../../ai_assistant/presentation/screens/ai_paraphrase_screen.dart';
 import '../../../mentari/domain/models/mentari_course_model.dart';
 import '../../../mentari/presentation/providers/mentari_provider.dart';
 import '../../../mentari/presentation/screens/mentari_course_detail_screen.dart';
@@ -405,14 +404,6 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
     );
   }
 
-  void _showMoreServicesSheet() {
-    MyUnpamMenuSheet.show(
-      context,
-      onOpenHome: () => widget.onSwitchTab(0),
-      onOpenAiTools: widget.onOpenAiTools,
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final searchTrimmed = _searchQuery.trim().toLowerCase();
@@ -525,14 +516,9 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                         onOpenMentari: () => widget.onSwitchTab(3),
                       ),
                     ),
-                    const SizedBox(height: 16),
-                    RepaintBoundary(
-                      child: _QuickMenuGrid(
-                        onOpenMentari: () => widget.onSwitchTab(3),
-                        onOpenMore: _showMoreServicesSheet,
-                      ),
-                    ),
-                    const SizedBox(height: 18),
+                    const SizedBox(height: 12),
+                    const _AiQuickBar(),
+                    const SizedBox(height: 14),
                     _GlobalSearchBar(
                       controller: _searchController,
                       query: _searchQuery,
@@ -1353,111 +1339,90 @@ class _MiniStepChip extends StatelessWidget {
   }
 }
 
-class _QuickMenuGrid extends StatelessWidget {
-  final VoidCallback onOpenMentari;
-  final VoidCallback onOpenMore;
-
-  const _QuickMenuGrid({
-    required this.onOpenMentari,
-    required this.onOpenMore,
-  });
-
-  void _push(BuildContext context, Widget page) {
-    Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
-  }
+class _AiQuickBar extends StatelessWidget {
+  const _AiQuickBar();
 
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-
-    final items = <_QuickMenuItem>[
-      _QuickMenuItem(
-        label: 'Mentari',
-        icon: Icons.wb_sunny_rounded,
-        color: const Color(0xFFEA580C),
-        onTap: onOpenMentari,
-      ),
-      _QuickMenuItem(
-        label: 'Presensi',
-        icon: Icons.qr_code_scanner_rounded,
-        color: const Color(0xFF059669),
-        onTap: () => _push(context, const AttendanceScreen()),
-      ),
-      _QuickMenuItem(
-        label: 'AI Assistant',
-        icon: Icons.auto_awesome_rounded,
-        color: const Color(0xFFD97706),
-        onTap: () => _push(context, const AiAssistantScreen()),
-      ),
-      _QuickMenuItem(
-        label: 'Menu Lainnya',
-        icon: Icons.grid_view_rounded,
-        color: const Color(0xFF475569),
-        onTap: onOpenMore,
-      ),
-    ];
-    return LayoutBuilder(
-      builder: (ctx, constraints) {
-        final cols = AppBreakpoints.quickMenuColumnsFor(constraints.maxWidth)
-            .clamp(2, items.length);
-        return GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: items.length,
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: cols,
-            mainAxisSpacing: 12,
-            crossAxisSpacing: 6,
-            childAspectRatio: cols >= 6 ? 0.92 : 0.78,
+    return Row(
+      children: [
+        Expanded(
+          child: _AiQuickChip(
+            icon: Icons.auto_awesome_rounded,
+            label: 'AI Assistant',
+            accentColor: colors.accent,
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const AiAssistantScreen()),
+            ),
           ),
-          itemBuilder: (_, index) {
-            final item = items[index];
-            return InkWell(
-              onTap: item.onTap,
-              borderRadius: BorderRadius.circular(14),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.start,
-                children: [
-                  GlassAppIconBadge(
-                    icon: item.icon,
-                    color: item.color,
-                    size: 48,
-                    iconSize: 22,
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    item.label,
-                    textAlign: TextAlign.center,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w600,
-                      color: colors.textPrimary,
-                      height: 1.18,
-                    ),
-                  ),
-                ],
-              ),
-            );
-          },
-        );
-      },
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: _AiQuickChip(
+            icon: Icons.edit_note_rounded,
+            label: 'AI Parafrase',
+            accentColor: AppTheme.accentGold,
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const AiParaphraseScreen()),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
 
-class _QuickMenuItem {
-  final String label;
+class _AiQuickChip extends StatelessWidget {
   final IconData icon;
-  final Color color;
+  final String label;
+  final Color accentColor;
   final VoidCallback onTap;
 
-  const _QuickMenuItem({
-    required this.label,
+  const _AiQuickChip({
     required this.icon,
-    required this.color,
+    required this.label,
+    required this.accentColor,
     required this.onTap,
   });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Material(
+      color: colors.surface,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: colors.border),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 18, color: accentColor),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: colors.textPrimary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 

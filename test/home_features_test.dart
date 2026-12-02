@@ -424,10 +424,10 @@ void main() {
         expect(sv.scrollDirection, isNot(Axis.horizontal));
       }
       expect(find.byType(PageView), findsNothing);
-      expect(find.text('Mentari'), findsOneWidget);
-      expect(find.text('Presensi'), findsOneWidget);
       expect(find.text('AI Assistant'), findsOneWidget);
-      expect(find.text('Menu Lainnya'), findsOneWidget);
+      expect(find.text('AI Parafrase'), findsOneWidget);
+      expect(find.text('Presensi'), findsNothing);
+      expect(find.text('Menu Lainnya'), findsNothing);
     });
 
     test('StorageService supports storing multiple AI provider keys simultaneously (Gemini, Groq, OpenRouter)', () async {
