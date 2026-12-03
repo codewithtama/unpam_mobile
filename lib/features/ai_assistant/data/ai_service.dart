@@ -548,17 +548,33 @@ class AiService {
         throw Exception('DeepSeek tidak memberikan respons');
 
       case AiProviderType.claude:
-        return await _callClaude(
-          apiKey: apiKey,
-          model: option.defaultModelId,
-          systemPrompt: systemPrompt,
-          userPrompt: prompt,
-          imageBytes: imageBytes,
-          mimeType: mimeType,
-          temperature: temperature,
-          maxOutputTokens: maxOutputTokens,
-          jsonMode: jsonMode,
+        final claudeModels = await _resolveModelsForProvider(
+          AiProviderType.claude,
+          apiKey,
         );
+        DioException? lastClaudeErr;
+        for (final m in claudeModels) {
+          try {
+            return await _callClaude(
+              apiKey: apiKey,
+              model: m,
+              systemPrompt: systemPrompt,
+              userPrompt: prompt,
+              imageBytes: imageBytes,
+              mimeType: mimeType,
+              temperature: temperature,
+              maxOutputTokens: maxOutputTokens,
+              jsonMode: jsonMode,
+            );
+          } on DioException catch (e) {
+            lastClaudeErr = e;
+            final code = e.response?.statusCode;
+            if (code == 401 || code == 403) rethrow;
+            continue;
+          }
+        }
+        if (lastClaudeErr != null) throw lastClaudeErr;
+        throw Exception('Anthropic Claude tidak memberikan respons');
 
       case AiProviderType.qwen:
         final endpoints = [
@@ -1928,13 +1944,26 @@ class AiService {
     return _buildSmartAcademicFallback(prompt: userPrompt);
   }
 
-  /// Membersihkan simbol markdown seperti ** atau # agar teks forum rapi di CKEditor Mentari (persis discus.js)
+  /// Membersihkan simbol markdown seperti ** atau # serta frasa pembuka klise AI agar teks forum rapi dan natural di CKEditor Mentari.
   static String cleanPlainForumText(String raw) {
     return stripReasoningTags(raw)
         .replaceAll('```', '')
-        .replaceAll(RegExp(r'\*\*([^*]+)\*\*'), r'$1')
-        .replaceAll(RegExp(r'__([^_]+)__'), r'$1')
+        .replaceAllMapped(RegExp(r'\*\*([^*]+)\*\*'), (m) => m.group(1) ?? '')
+        .replaceAllMapped(RegExp(r'__([^_]+)__'), (m) => m.group(1) ?? '')
+        .replaceAllMapped(
+          RegExp(r'(?<!\*)\*([^*\n]+)\*(?!\*)'),
+          (m) => m.group(1) ?? '',
+        )
         .replaceAll(RegExp(r'^\s*#{1,6}\s+', multiLine: true), '')
+        .replaceAll(RegExp(r'^\s*[-•]\s+', multiLine: true), '')
+        .replaceAll(
+          RegExp(
+            r'^(?:Tentu|Baik|Berikut(?:\s+adalah)?|Ini(?:\s+adalah)?)[^.\n]{0,80}:\s*\n+',
+            caseSensitive: false,
+          ),
+          '',
+        )
+        .replaceAll(RegExp(r'\n{3,}'), '\n\n')
         .trim();
   }
 
@@ -1998,8 +2027,9 @@ class AiService {
         '1. FOKUS 100% HANYA menjawab pertanyaan atau instruksi dosen yang diberikan. JANGAN membahas topik di luar pertanyaan dosen dan JANGAN menyinggung atau merangkum komentar mahasiswa lain kecuali secara khusus diminta menanggapi rekan mahasiswa.\n'
         '2. Awali jawaban dengan sapaan sopan seperti "Izin menjawab Bapak/Ibu Dosen," (kecuali jika diminta menanggapi rekan mahasiswa, gunakan "Izin menanggapi pendapat dari rekan [Nama],").\n'
         '3. JANGAN gunakan simbol bintang (**), pagar (#), atau format Markdown karena teks akan dimasukkan langsung ke kotak diskusi Mentari.\n'
-        '4. Gunakan gaya bahasa Indonesia yang luwes, santun, dan logis. Sajikan penalaran yang jelas serta contoh konkret kontekstual dalam 2-3 paragraf yang utuh.\n'
-        '5. Pastikan seluruh kalimat dan paragraf selesai tuntas sampai kalimat penutup, lalu akhiri dengan simpulan padat dan ucapan terima kasih yang sopan tanpa emoji.';
+        '4. Gunakan gaya bahasa Indonesia yang luwes, santun, dan logis. Sajikan penalaran yang jelas serta contoh konkret kontekstual dalam 2-3 paragraf yang utuh tanpa poin-poin bernomor atau subjudul kaku.\n'
+        '5. HINDARI frasa klise khas AI seperti "Dalam era digital saat ini", "Tentu, berikut adalah", "Secara keseluruhan dapat disimpulkan", atau "Mari kita bahas". Langsung masuk ke inti argumen.\n'
+        '6. Pastikan seluruh kalimat dan paragraf selesai tuntas sampai kalimat penutup, lalu akhiri dengan simpulan padat dan ucapan terima kasih yang sopan tanpa emoji.';
 
     final userPrompt =
         'Mata Kuliah: ${courseName ?? "Perkuliahan UNPAM"}\n\n'

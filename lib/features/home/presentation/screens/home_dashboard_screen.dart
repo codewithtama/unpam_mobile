@@ -1,6 +1,6 @@
 import 'dart:async';
-import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../../../core/providers/theme_provider.dart';
 import '../../../../core/services/storage_service.dart';
@@ -450,7 +450,10 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                               ),
                             );
                           },
-                          onToggleTheme: () => themeProv.toggleTheme(),
+                          onToggleTheme: () {
+                            HapticFeedback.selectionClick();
+                            themeProv.toggleTheme();
+                          },
                           onTapNotif: _showNotificationsSheet,
                         );
                       },
@@ -510,9 +513,12 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                       builder: (_, mentari, __) => _MentariOverviewBanner(
                         courses: mentari.courses,
                         pendingTotal: mentari.getPendingSummaryCounts().total,
+                        syncStatusLabel: mentari.syncStatusLabel,
                         isLoading: mentari.isLoadingCourses,
-                        onRefresh: () =>
-                            mentari.fetchCourses(forceRefresh: true),
+                        onRefresh: () {
+                          HapticFeedback.lightImpact();
+                          mentari.fetchCourses(forceRefresh: true);
+                        },
                         onOpenMentari: () => widget.onSwitchTab(3),
                       ),
                     ),
@@ -753,6 +759,7 @@ class _GlobalSearchBar extends StatelessWidget {
 class _MentariOverviewBanner extends StatelessWidget {
   final List<MentariCourseModel> courses;
   final int pendingTotal;
+  final String syncStatusLabel;
   final bool isLoading;
   final VoidCallback onRefresh;
   final VoidCallback onOpenMentari;
@@ -760,6 +767,7 @@ class _MentariOverviewBanner extends StatelessWidget {
   const _MentariOverviewBanner({
     required this.courses,
     required this.pendingTotal,
+    required this.syncStatusLabel,
     required this.isLoading,
     required this.onRefresh,
     required this.onOpenMentari,
@@ -772,13 +780,55 @@ class _MentariOverviewBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
     if (isLoading && courses.isEmpty) {
-      return const LiquidGlassSurface(
-        height: 152,
-        borderRadius: 20,
-        child: ThePamsLottieLoader(
-          message: 'Memuat mata kuliah Mentari...',
-          size: 110,
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(
+          color: colors.surface,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: colors.border),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 140,
+              height: 22,
+              decoration: BoxDecoration(
+                color: colors.surfaceAlt,
+                borderRadius: BorderRadius.circular(999),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Container(
+              width: 210,
+              height: 20,
+              decoration: BoxDecoration(
+                color: colors.surfaceAlt,
+                borderRadius: BorderRadius.circular(8),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Container(
+              width: double.infinity,
+              height: 14,
+              decoration: BoxDecoration(
+                color: colors.surfaceAlt,
+                borderRadius: BorderRadius.circular(8),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Container(
+              width: 132,
+              height: 36,
+              decoration: BoxDecoration(
+                color: colors.surfaceAlt,
+                borderRadius: BorderRadius.circular(11),
+              ),
+            ),
+          ],
         ),
       );
     }
@@ -931,23 +981,41 @@ class _MentariOverviewBanner extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 14),
-          ElevatedButton.icon(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.white,
-              foregroundColor: _heroGradient.first,
-              elevation: 0,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-              minimumSize: const Size(0, 36),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(11),
+          Row(
+            children: [
+              ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  foregroundColor: _heroGradient.first,
+                  elevation: 0,
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                  minimumSize: const Size(0, 36),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                ),
+                onPressed: onOpenMentari,
+                icon: const Icon(Icons.wb_sunny_rounded, size: 16),
+                label: const Text(
+                  'Buka Mentari',
+                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
+                ),
               ),
-            ),
-            onPressed: onOpenMentari,
-            icon: const Icon(Icons.wb_sunny_rounded, size: 16),
-            label: const Text(
-              'Buka Workspace Mentari',
-              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
-            ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  syncStatusLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.end,
+                  style: const TextStyle(
+                    color: Colors.white70,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -990,9 +1058,64 @@ class _VerticalMentariCoursesSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (courses.isEmpty) return const SizedBox.shrink();
-
     final colors = context.appColors;
+    if (courses.isEmpty) {
+      if (!isLoading) return const SizedBox.shrink();
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var i = 0; i < 3; i++) ...[
+            if (i > 0) const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: colors.surface,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: colors.border),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 190,
+                    height: 14,
+                    decoration: BoxDecoration(
+                      color: colors.surfaceAlt,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Container(
+                    width: 120,
+                    height: 11,
+                    decoration: BoxDecoration(
+                      color: colors.surfaceAlt,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      for (var j = 0; j < 4; j++) ...[
+                        if (j > 0) const SizedBox(width: 6),
+                        Container(
+                          width: 58,
+                          height: 22,
+                          decoration: BoxDecoration(
+                            color: colors.surfaceAlt,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      );
+    }
     const dayOrder = [
       'Minggu',
       'Senin',
@@ -1069,40 +1192,48 @@ class _VerticalMentariCoursesSection extends StatelessWidget {
             ),
           )
         else
-          ListView.separated(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: filtered.length,
-            separatorBuilder: (_, __) => const SizedBox(height: 10),
-            itemBuilder: (ctx, idx) {
-              final course = filtered[idx];
-              final stepStatus = mentari.getCourseStepStatus(course);
-              return _VerticalCourseCard(
-                course: course,
-                hasLoadedSections: stepStatus.hasLoadedSections,
-                pretestDone: stepStatus.pretestDone,
-                forumDone: stepStatus.forumDone,
-                forumNotOpenedByLecturer: stepStatus.forumNotOpenedByLecturer,
-                posttestDone: stepStatus.posttestDone,
-                questionnaireDone: stepStatus.questionnaireDone,
-                activeMeetingNumber: stepStatus.activeMeetingNumber,
-                totalMeetingsCount: stepStatus.totalMeetingsCount,
-                courseTime: _findCourseTime(course),
-                onTap: () {
-                  Navigator.of(ctx).push(
-                    MaterialPageRoute(
-                      builder: (_) => MentariCourseDetailScreen(
+          Column(
+            children: [
+              for (var idx = 0; idx < filtered.length; idx++) ...[
+                if (idx > 0) const SizedBox(height: 10),
+                Builder(
+                  builder: (ctx) {
+                    final course = filtered[idx];
+                    final stepStatus = mentari.getCourseStepStatus(course);
+                    return RepaintBoundary(
+                      child: _VerticalCourseCard(
                         course: course,
-                        initialMeetingNumber: stepStatus.hasLoadedSections &&
-                                stepStatus.activeMeetingNumber > 0
-                            ? stepStatus.activeMeetingNumber
-                            : null,
+                        hasLoadedSections: stepStatus.hasLoadedSections,
+                        pretestDone: stepStatus.pretestDone,
+                        forumDone: stepStatus.forumDone,
+                        forumNotOpenedByLecturer:
+                            stepStatus.forumNotOpenedByLecturer,
+                        posttestDone: stepStatus.posttestDone,
+                        questionnaireDone: stepStatus.questionnaireDone,
+                        activeMeetingNumber: stepStatus.activeMeetingNumber,
+                        totalMeetingsCount: stepStatus.totalMeetingsCount,
+                        courseTime: _findCourseTime(course),
+                        onTap: () {
+                          HapticFeedback.lightImpact();
+                          Navigator.of(ctx).push(
+                            MaterialPageRoute(
+                              builder: (_) => MentariCourseDetailScreen(
+                                course: course,
+                                initialMeetingNumber:
+                                    stepStatus.hasLoadedSections &&
+                                            stepStatus.activeMeetingNumber > 0
+                                        ? stepStatus.activeMeetingNumber
+                                        : null,
+                              ),
+                            ),
+                          );
+                        },
                       ),
-                    ),
-                  );
-                },
-              );
-            },
+                    );
+                  },
+                ),
+              ],
+            ],
           ),
       ],
     );

@@ -760,7 +760,7 @@ class MentariWebFetcher {
   static String plainTextToHtmlParagraphs(String text) {
     final clean = text
         .replaceAll('\r\n', '\n')
-        .replaceAll(RegExp(r'\*\*([^*]+)\*\*'), r'$1')
+        .replaceAllMapped(RegExp(r'\*\*([^*]+)\*\*'), (m) => m.group(1) ?? '')
         .replaceAll(RegExp(r'^\s*#{1,6}\s+', multiLine: true), '')
         .trim();
     if (clean.isEmpty) return '<p></p>';

@@ -458,6 +458,10 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
+    final orderedPosts =
+        (!_isLoading && _errorMessage == null && _posts.isNotEmpty)
+            ? _buildOrderedPosts()
+            : const <({MentariForumPostModel post, bool isNested})>[];
     return LiquidGlassScaffold(
       appBar: AppBar(
         title: Column(
@@ -491,10 +495,15 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
                   children: [
                     ThePamsRefreshIndicator(
                       onRefresh: _loadForumThread,
-                      child: ListView(
+                      child: CustomScrollView(
                         controller: _scrollController,
-                        padding: const EdgeInsets.all(16),
-                    children: [
+                        slivers: [
+                          SliverPadding(
+                            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                            sliver: SliverToBoxAdapter(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
                       // Kartu Topik Dosen (Liquid Glass, fokus tombol Jawab Dosen & Buat Pertanyaan)
                   LiquidGlassSurface(
                     borderRadius: 20,
@@ -834,8 +843,10 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
                           ),
                         ],
                       ),
-                    )
-                  else if (_posts.isEmpty)
+                    ),
+                  if (!_isLoading &&
+                      _errorMessage == null &&
+                      _posts.isEmpty)
                     Container(
                       padding: const EdgeInsets.all(24),
                       decoration: BoxDecoration(
@@ -863,19 +874,33 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
                           ),
                         ],
                       ),
-                    )
-                  else
-                    ..._buildOrderedPosts().map((entry) {
-                      final post = entry.post;
-                      final isNested = entry.isNested;
-                      final isReplyingThisPeer = _replyingPeerId == post.id;
-                      final portalForPost = context.read<AcademicPortalProvider>();
-                      final isMine = MentariNativeForumScreen.isOwnForumPost(
-                        post: post,
-                        currentNim: portalForPost.biodata.data?.nim,
-                        currentName: portalForPost.biodata.data?.namaMahasiswa,
-                      );
-                      return LiquidGlassSurface(
+                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          if (orderedPosts.isNotEmpty)
+                            SliverPadding(
+                              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                              sliver: SliverList.builder(
+                                itemCount: orderedPosts.length,
+                                itemBuilder: (ctx, index) {
+                                  final entry = orderedPosts[index];
+                                  final post = entry.post;
+                                  final isNested = entry.isNested;
+                                  final isReplyingThisPeer =
+                                      _replyingPeerId == post.id;
+                                  final portalForPost =
+                                      context.read<AcademicPortalProvider>();
+                                  final isMine =
+                                      MentariNativeForumScreen.isOwnForumPost(
+                                    post: post,
+                                    currentNim:
+                                        portalForPost.biodata.data?.nim,
+                                    currentName: portalForPost
+                                        .biodata.data?.namaMahasiswa,
+                                  );
+                                  return LiquidGlassSurface(
                         borderRadius: 18,
                         margin: EdgeInsets.only(
                           left: isNested ? 22 : 0,
@@ -1099,11 +1124,13 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
                           ],
                         ),
                       );
-                    }),
-                ],
-              ),
-            ),
-            if (_showScrollToBottom)
+                                },
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    if (_showScrollToBottom)
               Positioned(
                 right: 16,
                 bottom: 16,

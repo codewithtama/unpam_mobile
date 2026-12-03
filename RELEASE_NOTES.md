@@ -1,6 +1,15 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.68 (Terbaru)
+## Versi 1.0.69 (Terbaru)
+
+- **Perbaikan Bug Tanda `$1` pada Balasan AI**:
+  - Mengganti `.replaceAll(..., r'$1')` menjadi `.replaceAllMapped(...)` di `AiService.cleanPlainForumText` dan `MentariWebFetcher.plainTextToHtmlParagraphs` sehingga teks berformat tebal/miring dari AI tampil utuh tanpa berubah menjadi `$1`.
+- **Optimasi Performa & Kualitas Aplikasi**:
+  - **Lazy Rendering Forum Diskusi**: Mengubah `MentariNativeForumScreen` ke `CustomScrollView` + `SliverList.builder` agar balasan banyak tetap mulus.
+  - **Optimasi Beranda**: Menghilangkan `shrinkWrap: true`, menambahkan *content-shaped skeleton* saat memuat, *haptic feedback* di aksi utama, serta indikator **Terakhir Disinkronkan**.
+  - **Perbaikan Routing Multi-AI & Anti-AI-Slop Polish**: Memperbaiki fallback model `Claude`, prioritas key di `getActiveAiModelId()`, dan membersihkan 23 aset logo tidak terpakai (~660 KB).
+
+## Versi 1.0.68
 
 - **Tombol Scroll ke Paling Bawah di Forum Diskusi Mentari**:
   - Menambahkan tombol floating **Ke paling bawah** pada `MentariNativeForumScreen` agar pengguna bisa langsung melompat ke akhir daftar balasan forum tanpa scroll manual.

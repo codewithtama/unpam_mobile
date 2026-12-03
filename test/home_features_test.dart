@@ -373,6 +373,16 @@ void main() {
       expect(HomeDashboardScreen.greetingForHour(23), 'Selamat malam,');
     });
 
+    test('AiService.cleanPlainForumText preserves inner text without literal \$1', () {
+      const sample = 'Tentu, berikut adalah:\n### Judul\nIni **penting**, *jelas*, dan __tegas__.';
+      final cleaned = AiService.cleanPlainForumText(sample);
+      expect(cleaned, contains('penting'));
+      expect(cleaned, contains('jelas'));
+      expect(cleaned, contains('tegas'));
+      expect(cleaned, isNot(contains(r'$1')));
+      expect(cleaned, isNot(contains('**')));
+    });
+
     testWidgets('HomeDashboardScreen renders vertical layout with zero horizontal Scrollables', (tester) async {
       SharedPreferences.setMockInitialValues({});
       final storage = await StorageService.getInstance();

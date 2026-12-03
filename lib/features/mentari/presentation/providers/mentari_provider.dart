@@ -32,6 +32,7 @@ class MentariProvider extends ChangeNotifier {
   bool _isSyncingTopicsAndNotifs = false;
   bool _needsCloudflareVerify = false;
   String? _error;
+  DateTime? _lastSyncedAt;
   VoidCallback? onCoursesOrSectionsSynced;
 
   MentariProvider(this._service, this._storage) {
@@ -48,6 +49,17 @@ class MentariProvider extends ChangeNotifier {
   bool get isLoadingSections => _isLoadingSections;
   bool get needsCloudflareVerify => _needsCloudflareVerify;
   String? get error => _error;
+  DateTime? get lastSyncedAt => _lastSyncedAt;
+  String get syncStatusLabel {
+    final synced = _lastSyncedAt;
+    if (synced == null) {
+      return _courses.isNotEmpty ? 'Data tersimpan di perangkat' : 'Belum disinkronkan';
+    }
+    final diff = DateTime.now().difference(synced);
+    if (diff.inSeconds < 60) return 'Sinkron baru saja';
+    if (diff.inMinutes < 60) return 'Sinkron ${diff.inMinutes} mnt lalu';
+    return 'Sinkron ${diff.inHours} jam lalu';
+  }
   bool get hasActiveSession => _service.hasActiveSession || _courses.isNotEmpty;
 
   List<MentariForumReplyNotificationModel> get forumReplyNotifications =>
@@ -1009,6 +1021,7 @@ class MentariProvider extends ChangeNotifier {
     try {
       final result = await _service.fetchEnrolledCourses(forceRefresh: forceRefresh);
       _courses = result;
+      _lastSyncedAt = DateTime.now();
       _hydrateSectionsFromCache(result);
       onCoursesOrSectionsSynced?.call();
       _prefetchCourseDetailsInBackground(result, forceRefresh: forceRefresh);

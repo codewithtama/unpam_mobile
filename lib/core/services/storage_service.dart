@@ -5,7 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../constants/api_constants.dart';
 import '../utils/portal_token_utils.dart';
 import '../../features/ai_assistant/domain/models/ai_model_config.dart';
-
+
 import 'package:unpam_mobile/core/utils/app_logger.dart';
 class StorageService {
   static StorageService? _instance;
@@ -338,10 +338,10 @@ class StorageService {
     final stored = _preferences?.getString(ApiConstants.activeAiModelKey);
     if (stored != null && stored.isNotEmpty) return stored;
 
-    // Fallback default persis aiRegistry.js: prioritaskan provider yang punya API key
-    if (getProviderApiKey(AiProviderType.gemini) != null) return 'gemini';
-    if (getProviderApiKey(AiProviderType.groq) != null) return 'groq';
-    if (getProviderApiKey(AiProviderType.openrouter) != null) return 'openrouter';
+    for (final option in AiModelOption.availableModels) {
+      if (option.provider == AiProviderType.freeCloud) continue;
+      if (getProviderApiKey(option.provider) != null) return option.id;
+    }
     return 'free_cloud';
   }
 
