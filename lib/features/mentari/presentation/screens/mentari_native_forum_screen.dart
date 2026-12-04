@@ -530,11 +530,6 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
               ),
             ),
           ),
-          IconButton(
-            tooltip: 'Muat Ulang Forum',
-            icon: const Icon(Icons.refresh_rounded, size: 21),
-            onPressed: _isLoading ? null : _loadForumThread,
-          ),
         ],
       ),
       body: Stack(

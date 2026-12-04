@@ -85,18 +85,31 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
   bool _isUpdateDialogShowing = false;
   final UpdateCheckerService _updateChecker = UpdateCheckerService();
   Timer? _forumSyncTimer;
+  bool _wasPausedInBackground = false;
 
-  void _triggerForumNotifSync() {
+  void _triggerForumNotifSync({bool forceRefresh = false}) {
     if (!mounted) return;
     final mentari = context.read<MentariProvider>();
-    if (!mentari.hasActiveSession || !mentari.hasCourses) return;
-    unawaited(mentari.syncForumTopicsAndNotifications());
+    if (!mentari.hasActiveSession ||
+        !mentari.hasCourses ||
+        mentari.isLoading ||
+        mentari.isSyncingTopicsAndNotifs) {
+      return;
+    }
+    unawaited(mentari.syncForumTopicsAndNotifications(forceRefresh: forceRefresh));
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      _wasPausedInBackground = true;
+      return;
+    }
     if (state == AppLifecycleState.resumed) {
-      _triggerForumNotifSync();
+      final resumedFromBg = _wasPausedInBackground;
+      _wasPausedInBackground = false;
+      _triggerForumNotifSync(forceRefresh: resumedFromBg);
     }
   }
 

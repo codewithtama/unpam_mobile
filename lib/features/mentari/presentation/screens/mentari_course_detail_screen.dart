@@ -464,21 +464,6 @@ class _MentariCourseDetailScreenState extends State<MentariCourseDetailScreen> {
             title: 'Detail Mata Kuliah',
             subtitle: 'Kode: ${_resolvedCourseCode ?? widget.course.cleanCode}',
             showBackButton: true,
-            actions: [
-              IconButton(
-                tooltip: 'Segarkan Materi',
-                onPressed: () => provider.fetchCourseSections(
-                  widget.course.id,
-                  courseCode: _resolvedCourseCode,
-                  forceRefresh: true,
-                ),
-                icon: const Icon(
-                  Icons.refresh_rounded,
-                  color: Colors.white,
-                  size: 21,
-                ),
-              ),
-            ],
           ),
           Expanded(
             child: AdaptiveContentFrame(

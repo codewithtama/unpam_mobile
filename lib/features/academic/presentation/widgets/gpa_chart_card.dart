@@ -188,16 +188,6 @@ class GpaChartCard extends StatelessWidget {
                   width: 18,
                   height: 18,
                   child: ThePamsMiniLoader(size: 18, assetPath: ThePamsLottieAssets.refresh),
-                )
-              else
-                IconButton(
-                  tooltip: 'Segarkan Grafik',
-                  onPressed: onRefresh,
-                  icon: Icon(
-                    Icons.refresh_rounded,
-                    size: 20,
-                    color: colors.textMuted,
-                  ),
                 ),
             ],
           ),

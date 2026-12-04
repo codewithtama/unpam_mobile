@@ -399,7 +399,7 @@ void main() {
       expect(find.text('Riwayat Pembaruan Aplikasi'), findsOneWidget);
       expect(find.text('Data riwayat rilis langsung dari GitHub Repository'), findsOneWidget);
       expect(find.byIcon(Icons.close_rounded), findsOneWidget);
-      expect(find.byIcon(Icons.refresh_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.refresh_rounded), findsNothing);
     });
   });
 

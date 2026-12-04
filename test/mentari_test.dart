@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:unpam_mobile/core/network/cloudflare_clearance_modal.dart';
+import 'package:unpam_mobile/core/services/notification_service.dart';
 import 'package:unpam_mobile/core/services/storage_service.dart';
 import 'package:unpam_mobile/features/mentari/data/mentari_service.dart';
 import 'package:unpam_mobile/features/mentari/data/mentari_web_fetcher.dart';
@@ -693,7 +694,265 @@ void main() {
         expect(fakeFetcher.calls, 1);
       },
     );
+
+    test(
+      'currentWeekRange returns Monday 00:00 to next Monday 00:00 for the current week',
+      () {
+        // Sabtu, 5 Desember 2026 pukul 00:15
+        final saturday = DateTime(2026, 12, 5, 0, 15);
+        final rangeSat = MentariProvider.currentWeekRange(saturday);
+        expect(rangeSat.start, DateTime(2026, 11, 30, 0, 0)); // Senin minggu ini
+        expect(rangeSat.endExclusive, DateTime(2026, 12, 7, 0, 0));
+
+        // Minggu, 6 Desember 2026 pukul 23:59
+        final sunday = DateTime(2026, 12, 6, 23, 59);
+        final rangeSun = MentariProvider.currentWeekRange(sunday);
+        expect(rangeSun.start, DateTime(2026, 11, 30, 0, 0));
+        expect(rangeSun.endExclusive, DateTime(2026, 12, 7, 0, 0));
+
+        // Senin, 7 Desember 2026 pukul 00:01 -> masuk minggu baru
+        final nextMonday = DateTime(2026, 12, 7, 0, 1);
+        final rangeMon = MentariProvider.currentWeekRange(nextMonday);
+        expect(rangeMon.start, DateTime(2026, 12, 7, 0, 0));
+        expect(rangeMon.endExclusive, DateTime(2026, 12, 14, 0, 0));
+      },
+    );
+
+    test(
+      'syncForumTopicsAndNotifications filters strictly to direct replies to user in current week',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        final storage = await StorageService.getInstance();
+        final header = base64Url.encode(utf8.encode('{"alg":"HS256"}'));
+        final payload = base64Url.encode(
+          utf8.encode(
+            '{"username":"241011750041","id":"uuid-user-41","nama_mahasiswa":"DIMAS ALFA PRATAMA"}',
+          ),
+        );
+        await storage.saveMentariToken('$header.$payload.sig');
+
+        final course = MentariCourseModel.fromJson({
+          'id': 501,
+          'kode_course': '20261-04SIFE001-22SIF0501',
+          'nama_mata_kuliah': 'SISTEM PAKAR',
+          'coursename': '[3] SISTEM PAKAR # 04SIFE001 (Sabtu) [E-1]',
+          'shortname': 'SP-01',
+          'id_mata_kuliah': '22SIF0501',
+        });
+        final sec1 = MentariSectionModel.fromJson({
+          'id': 5011,
+          'name': 'Pertemuan 1',
+          'section': 1,
+          'modules': [
+            {
+              'id': 50111,
+              'rawId': 'forum-sp-1',
+              'name': 'Forum Diskusi',
+              'kode_template': 'FORUM_DISKUSI',
+              'modname': 'forum',
+              'completion': 1,
+            },
+          ],
+        });
+        final sec2 = MentariSectionModel.fromJson({
+          'id': 5012,
+          'name': 'Pertemuan 2',
+          'section': 2,
+          'modules': [
+            {
+              'id': 50121,
+              'rawId': 'pretest-sp-2',
+              'name': 'Pretest',
+              'kode_template': 'PRE_TEST',
+              'modname': 'quiz',
+              'completion': 1,
+            },
+            {
+              'id': 50122,
+              'rawId': 'forum-sp-2',
+              'name': 'Forum Diskusi',
+              'kode_template': 'FORUM_DISKUSI',
+              'modname': 'forum',
+              'completion': 0,
+            },
+          ],
+        });
+        await storage.saveMentariCachedCourses(jsonEncode([course.toJson()]));
+        await storage.saveMentariCachedCourseDetail(
+          course.id,
+          jsonEncode([sec1.toJson(), sec2.toJson()]),
+        );
+
+        final weekRange = MentariProvider.currentWeekRange(DateTime.now());
+        final thisWeekTime = weekRange.start.add(const Duration(hours: 10));
+        final lastWeekTime = weekRange.start.subtract(const Duration(days: 2));
+
+        final fakeService = _FakeForumSyncMentariService(
+          storage,
+          topicsByForum: {
+            'forum-sp-1': [
+              {
+                'id': 'topic-sp-1',
+                'judul': 'Diskusi P1',
+                'id_trx_course_sub_section': 'forum-sp-1',
+              },
+            ],
+            'forum-sp-2': const [],
+          },
+          threadsByTopic: {
+            'topic-sp-1': MentariForumThreadBundle(
+              topicId: 'topic-sp-1',
+              topicTitle: 'Diskusi P1',
+              topicContent: 'Topik dari dosen',
+              replies: [
+                MentariForumPostModel(
+                  id: 'post-user-1',
+                  authorName: 'DIMAS ALFA PRATAMA',
+                  authorNim: '241011750041',
+                  content: 'Jawaban saya',
+                  createdAt: thisWeekTime,
+                  parentId: 'topic-sp-1',
+                  topicId: 'topic-sp-1',
+                ),
+                MentariForumPostModel(
+                  id: 'post-mia-this-week',
+                  authorName: 'MIA HARMIATI',
+                  authorNim: '241011750999',
+                  content: 'Setuju dengan Dimas!',
+                  createdAt: thisWeekTime.add(const Duration(minutes: 15)),
+                  parentId: 'post-user-1',
+                  topicId: 'topic-sp-1',
+                ),
+                MentariForumPostModel(
+                  id: 'post-mia-last-week',
+                  authorName: 'MIA HARMIATI',
+                  authorNim: '241011750999',
+                  content: 'Balasan minggu lalu',
+                  createdAt: lastWeekTime,
+                  parentId: 'post-user-1',
+                  topicId: 'topic-sp-1',
+                ),
+                MentariForumPostModel(
+                  id: 'post-dosen-broadcast',
+                  authorName: 'DOSEN PENGAMPU',
+                  authorNim: '04112233',
+                  content: 'Silakan kerjakan semua mahasiswa',
+                  createdAt: thisWeekTime.add(const Duration(minutes: 30)),
+                  isLecturer: true,
+                  parentId: 'topic-sp-1',
+                  topicId: 'topic-sp-1',
+                ),
+                MentariForumPostModel(
+                  id: 'post-other-peer',
+                  authorName: 'BUDI SANTOSO',
+                  authorNim: '241011750888',
+                  content: 'Saya setuju dengan Andi',
+                  createdAt: thisWeekTime.add(const Duration(minutes: 45)),
+                  parentId: 'post-andi-1',
+                  topicId: 'topic-sp-1',
+                ),
+              ],
+            ),
+          },
+        );
+
+        final provider = MentariProvider(fakeService, storage);
+        await provider.fetchCourses(forceRefresh: true);
+
+        expect(provider.forumReplyNotifications, hasLength(1));
+        expect(provider.forumReplyNotifications.first.id, 'post-mia-this-week');
+        expect(provider.lastScannedCourseCount, 1);
+        expect(provider.lastScannedForumCount, 2);
+        expect(provider.lastScannedTopicCount, 1);
+        expect(provider.hasOpenForum(course), isFalse);
+      },
+    );
+
+    test(
+      'NotificationService uses monochrome small icon drawable and app logo largeIcon',
+      () {
+        expect(NotificationService.androidSmallIconName, 'ic_stat_the_pams');
+        expect(NotificationService.androidLargeIconName, '@mipmap/ic_launcher');
+
+        final drawableFile = File(
+          'android/app/src/main/res/drawable/${NotificationService.androidSmallIconName}.xml',
+        );
+        expect(drawableFile.existsSync(), isTrue);
+        final xml = drawableFile.readAsStringSync();
+        expect(xml, contains('<vector'));
+        expect(xml, contains('#FFFFFFFF'));
+      },
+    );
   });
+}
+
+class _FakeForumSyncMentariService extends MentariService {
+  final StorageService _testStorage;
+  final Map<String, List<Map<String, dynamic>>> topicsByForum;
+  final Map<String, MentariForumThreadBundle> threadsByTopic;
+
+  _FakeForumSyncMentariService(
+    this._testStorage, {
+    required this.topicsByForum,
+    required this.threadsByTopic,
+  }) : super(_testStorage);
+
+  @override
+  Future<List<MentariCourseModel>> fetchEnrolledCourses({
+    bool forceRefresh = false,
+  }) async {
+    final raw = _testStorage.getMentariCachedCourses();
+    if (raw == null || raw.isEmpty) return const [];
+    final list = jsonDecode(raw) as List<dynamic>;
+    return list
+        .whereType<Map<String, dynamic>>()
+        .map(MentariCourseModel.fromJson)
+        .toList();
+  }
+
+  @override
+  Future<(List<MentariSectionModel>, List<MentariParticipantModel>)>
+      fetchCourseDetailBundle(
+    int courseId, {
+    String? courseCode,
+    bool forceRefresh = false,
+  }) async {
+    final raw = _testStorage.getMentariCachedCourseDetail(courseId);
+    if (raw == null || raw.isEmpty) return (const <MentariSectionModel>[], const <MentariParticipantModel>[]);
+    final list = jsonDecode(raw) as List<dynamic>;
+    final secs = list
+        .whereType<Map<String, dynamic>>()
+        .map(MentariSectionModel.fromJson)
+        .toList();
+    return (secs, const <MentariParticipantModel>[]);
+  }
+
+  @override
+  Future<List<ThePamsNoticeModel>> fetchThePamsNotices({
+    String? nim,
+    String? fullname,
+  }) async =>
+      const [];
+
+  @override
+  Future<List<Map<String, dynamic>>> fetchRawForumTopics(
+    String subSectionId, {
+    bool allowWebFallback = true,
+  }) async =>
+      topicsByForum[subSectionId] ?? const [];
+
+  @override
+  Future<MentariForumThreadBundle> loadForumThread(
+    MentariModuleModel module, {
+    String? selectedTopicId,
+  }) async {
+    return threadsByTopic[selectedTopicId] ??
+        MentariForumThreadBundle(
+          topicId: selectedTopicId ?? '',
+          topicTitle: '',
+          topicContent: '',
+        );
+  }
 }
 
 class _FakeForumWebFetcher extends MentariWebFetcher {

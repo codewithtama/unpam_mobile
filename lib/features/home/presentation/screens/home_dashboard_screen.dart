@@ -60,6 +60,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
   Timer? _greetingTimer;
   int _lastGreetingHour = DateTime.now().toLocal().hour;
   DateTime? _lastBackgroundSyncAt;
+  bool _wasPausedInBackground = false;
 
   String _searchQuery = '';
 
@@ -85,12 +86,19 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      _wasPausedInBackground = true;
+      return;
+    }
     if (state == AppLifecycleState.resumed && mounted) {
       final currentHour = DateTime.now().toLocal().hour;
       if (currentHour != _lastGreetingHour) {
         setState(() => _lastGreetingHour = currentHour);
       }
-      _syncStaleSessionsSilently();
+      final resumedFromBg = _wasPausedInBackground;
+      _wasPausedInBackground = false;
+      _syncStaleSessionsSilently(forceAutoRefresh: resumedFromBg);
     }
   }
 
@@ -102,12 +110,13 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
     super.dispose();
   }
 
-  void _syncStaleSessionsSilently() {
+  void _syncStaleSessionsSilently({bool forceAutoRefresh = false}) {
     if (!mounted) return;
     final session = context.read<MyUnpamSession>();
     final storage = context.read<StorageService>();
     final portal = context.read<AcademicPortalProvider>();
     final mentari = context.read<MentariProvider>();
+    final schedule = context.read<ScheduleProvider>();
 
     final now = DateTime.now();
     final isPastInterval = _lastBackgroundSyncAt == null ||
@@ -126,14 +135,19 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
               leeway: const Duration(minutes: 2),
             ));
 
-    if (!isPastInterval && !myUnpamNeedsSilentRefresh) return;
+    if (!forceAutoRefresh && !isPastInterval && !myUnpamNeedsSilentRefresh) {
+      return;
+    }
     _lastBackgroundSyncAt = now;
 
     if (myUnpamNeedsSilentRefresh || (!session.needsLogin && session.hasToken)) {
       unawaited(portal.fetchBiodata(forceRefresh: myUnpamNeedsSilentRefresh));
     }
     if (mentari.hasActiveSession && !mentari.isLoading) {
-      unawaited(mentari.fetchCourses(forceRefresh: isPastInterval));
+      unawaited(mentari.fetchCourses(forceRefresh: forceAutoRefresh || isPastInterval));
+    }
+    if (forceAutoRefresh && !schedule.isScheduleLoading) {
+      unawaited(schedule.syncScheduleWithPortal());
     }
   }
 
@@ -162,17 +176,13 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
     if (portal.studentPhotoBytes == null && !portal.isLoadingStudentPhoto) {
       unawaited(portal.fetchStudentPhoto());
     }
-    final mentariNeedsSync = !mentari.hasCourses ||
-        (hasSatuContext && !storage.hasMentariToken) ||
-        mentari.lastSyncedAt == null ||
-        DateTime.now().difference(mentari.lastSyncedAt!) >
-            const Duration(minutes: 10);
+    final mentariNeedsSync =
+        mentari.hasActiveSession ||
+        !mentari.hasCourses ||
+        (hasSatuContext && !storage.hasMentariToken);
     if (mentariNeedsSync && !mentari.isLoading) {
       unawaited(
-        mentari.fetchCourses(
-          forceRefresh: mentari.hasCourses ||
-              (hasSatuContext && !storage.hasMentariToken),
-        ),
+        mentari.fetchCourses(forceRefresh: true),
       );
     }
     if (!schedule.hasSchedules && !schedule.isScheduleLoading) {
@@ -269,30 +279,6 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
             spacing: 8,
             runSpacing: 6,
             children: [
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  side: BorderSide(color: colors.accent),
-                  foregroundColor: colors.accent,
-                ),
-                onPressed: mentari.isSyncingTopicsAndNotifs
-                    ? null
-                    : () => mentari.syncForumTopicsAndNotifications(
-                          forceRefresh: true,
-                        ),
-                icon: const Icon(Icons.sync_rounded, size: 15),
-                label: Text(
-                  mentari.isSyncingTopicsAndNotifs
-                      ? 'Memindai...'
-                      : 'Cek Sekarang',
-                  style: const TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
               if (scanNote != null &&
                   scanNote.toLowerCase().contains('cloudflare'))
                 OutlinedButton.icon(
@@ -464,15 +450,6 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                           ],
                         ),
                       ),
-                      IconButton(
-                        tooltip: 'Segarkan',
-                        onPressed: () {
-                          mentari.syncForumTopicsAndNotifications(
-                            forceRefresh: true,
-                          );
-                        },
-                        icon: const Icon(Icons.refresh_rounded, size: 20),
-                      ),
                       TextButton.icon(
                         onPressed: () {
                           Navigator.pop(ctx);
@@ -487,11 +464,16 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                   _buildForumNotifStatusBar(ctx, mentari, colors),
                   const SizedBox(height: 10),
                   Expanded(
-                    child: hasNothing
-                        ? Center(
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
+                    child: ThePamsRefreshIndicator(
+                      onRefresh: () => mentari.syncForumTopicsAndNotifications(
+                        forceRefresh: true,
+                      ),
+                      child: hasNothing
+                          ? ListView(
+                              controller: scrollCtrl,
+                              physics: const AlwaysScrollableScrollPhysics(),
                               children: [
+                                const SizedBox(height: 56),
                                 Icon(
                                   Icons.task_alt_rounded,
                                   size: 44,
@@ -501,6 +483,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                                 const SizedBox(height: 8),
                                 Text(
                                   'Belum Ada Tugas Aktif',
+                                  textAlign: TextAlign.center,
                                   style: TextStyle(
                                     fontSize: 15,
                                     fontWeight: FontWeight.w800,
@@ -517,11 +500,11 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                                   ),
                                 ),
                               ],
-                            ),
-                          )
-                        : ListView(
-                            controller: scrollCtrl,
-                            children: [
+                            )
+                          : ListView(
+                              controller: scrollCtrl,
+                              physics: const AlwaysScrollableScrollPhysics(),
+                              children: [
                               if (forumReplies.isNotEmpty) ...[
                                 Padding(
                                   padding: const EdgeInsets.only(bottom: 8),
@@ -696,7 +679,9 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                                 ],
                               ],
                             ],
-                          ),                  ),
+                          ),
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -1110,7 +1095,7 @@ class _ForumRepliesHomeSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    final visible = replies.take(3).toList();
+    final visible = replies.take(10).toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1462,17 +1447,6 @@ class _MentariOverviewBanner extends StatelessWidget {
                 ),
               ),
               const Spacer(),
-              IconButton(
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                tooltip: 'Segarkan Mentari',
-                onPressed: onRefresh,
-                icon: const Icon(
-                  Icons.refresh_rounded,
-                  color: Colors.white,
-                  size: 20,
-                ),
-              ),
             ],
           ),
           const SizedBox(height: 10),

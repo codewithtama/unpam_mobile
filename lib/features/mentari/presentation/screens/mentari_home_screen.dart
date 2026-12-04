@@ -320,17 +320,8 @@ class _MentariHomeScreenState extends State<MentariHomeScreen> {
               onSelected: (val) {
                 if (val == 'auth') _handleConnectMentari();
                 if (val == 'cf') _handleCloudflareVerify();
-                if (val == 'sync') provider.fetchCourses(forceRefresh: true);
               },
               itemBuilder: (_) => const [
-                PopupMenuItem(
-                  value: 'sync',
-                  child: ListTile(
-                    dense: true,
-                    leading: Icon(Icons.sync_rounded),
-                    title: Text('Perbarui Daftar Kelas'),
-                  ),
-                ),
                 PopupMenuItem(
                   value: 'auth',
                   child: ListTile(

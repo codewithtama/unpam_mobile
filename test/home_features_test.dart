@@ -358,6 +358,73 @@ void main() {
       );
       await scheduleProv.syncFromMentariCourses(mentariProvider.courses);
       expect(scheduleProv.schedules.length, 1);
+
+      // Skenario multi-pertemuan: Pertemuan 1 (lama) sudah ada forum & selesai,
+      // Pertemuan 2 (aktif) pretest sudah selesai tetapi forum belum dibuka dosen.
+      // hasOpenForum harus false agar tidak ikut muncul di Home Dashboard.
+      final multiCourse = MentariCourseModel.fromJson({
+        'id': 902,
+        'kode_course': '20261-04SIFE001-22SIF0999',
+        'nama_mata_kuliah': 'KECERDASAN BUATAN',
+        'coursename': '[3] KECERDASAN BUATAN # 04SIFE001 (Sabtu) [E-1]',
+        'shortname': 'KB-01',
+        'id_mata_kuliah': '22SIF0999',
+      });
+      final multiSec1 = MentariSectionModel.fromJson({
+        'id': 201,
+        'name': 'Pertemuan 1',
+        'section': 1,
+        'modules': [
+          {
+            'id': 2011,
+            'rawId': 'uuid-forum-kb-1',
+            'name': 'Forum Diskusi',
+            'kode_template': 'FORUM_DISKUSI',
+            'modname': 'forum',
+            'completion': 1,
+          },
+        ],
+      });
+      final multiSec2 = MentariSectionModel.fromJson({
+        'id': 202,
+        'name': 'Pertemuan 2',
+        'section': 2,
+        'modules': [
+          {
+            'id': 2021,
+            'rawId': 'uuid-pre-kb-2',
+            'name': 'Pretest',
+            'kode_template': 'PRE_TEST',
+            'modname': 'quiz',
+            'completion': 1,
+          },
+          {
+            'id': 2022,
+            'rawId': 'uuid-forum-kb-2',
+            'name': 'Forum Diskusi',
+            'kode_template': 'FORUM_DISKUSI',
+            'modname': 'forum',
+            'completion': 0,
+          },
+        ],
+      });
+      await storage.saveMentariCachedCourses(
+        jsonEncode([courseModel.toJson(), multiCourse.toJson()]),
+      );
+      await storage.saveMentariCachedCourseDetail(
+        multiCourse.id,
+        jsonEncode([multiSec1.toJson(), multiSec2.toJson()]),
+      );
+      await mentariProvider.fetchCourses(forceRefresh: false);
+      mentariProvider.markForumTopicVerifiedForTest(
+        'uuid-forum-kb-1',
+        hasTopic: true,
+      );
+      mentariProvider.markForumTopicVerifiedForTest(
+        'uuid-forum-kb-2',
+        hasTopic: false,
+      );
+      expect(mentariProvider.hasOpenForum(multiCourse), isFalse);
       expect(scheduleProv.schedules.first.namaMataKuliah, 'JARINGAN KOMPUTER');
       expect(scheduleProv.schedules.first.dosen, 'GUSMAYENI S.Kom., M.Kom.');
       expect(scheduleProv.schedules.first.hari, 'Sabtu');
@@ -578,6 +645,81 @@ void main() {
         find.text('MATKUL BELUM BUKA', skipOffstage: false),
         findsNothing,
       );
+
+      // Verifikasi HomeDashboardScreen menampilkan maksimal 10 card balasan forum (bukan 3)
+      mentariProvider.setForumReplyNotificationsForTest(
+        List.generate(
+          12,
+          (i) => MentariForumReplyNotificationModel(
+            id: 'reply-${i + 1}',
+            courseId: 101,
+            courseCode: 'IF-101',
+            courseName: 'ALGORITMA TERBUKA',
+            subSectionId: 'forum-open-101',
+            sectionTitle: 'Pertemuan 1',
+            topicId: 'topic-1',
+            topicTitle: 'Diskusi 1',
+            authorName: 'Penjawab ${i + 1}',
+            roleLabel: 'Mahasiswa',
+            contentPreview: 'Balasan ke-${i + 1}',
+            createdAt: DateTime(2026, 12, 5, 0, 10 - (i ~/ 2)),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.text('Penjawab 1', skipOffstage: false), findsOneWidget);
+      expect(find.text('Penjawab 4', skipOffstage: false), findsOneWidget);
+      expect(find.text('Penjawab 10', skipOffstage: false), findsOneWidget);
+      expect(find.text('Penjawab 11', skipOffstage: false), findsNothing);
+
+      // Verifikasi Sheet Lonceng menampilkan tombol Verifikasi Mentari saat lastForumScanNote berisi Cloudflare
+      final cfMentari = MentariProvider(
+        _CloudflareSyncMentariService(storage),
+        storage,
+      );
+      await cfMentari.fetchCourses(forceRefresh: true);
+      expect(
+        cfMentari.lastForumScanNote?.toLowerCase().contains('cloudflare'),
+        isTrue,
+      );
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            Provider<StorageService>.value(value: storage),
+            ChangeNotifierProvider(create: (_) => ThemeProvider(storage)),
+            ChangeNotifierProvider.value(value: session),
+            ChangeNotifierProvider(
+              create: (_) => AcademicPortalProvider(academicService),
+            ),
+            ChangeNotifierProvider.value(value: cfMentari),
+            ChangeNotifierProvider(
+              create: (_) => ScheduleProvider(
+                scheduleService,
+                storage.rawPreferences,
+                academicPortalService: academicService,
+              ),
+            ),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: Scaffold(
+              body: HomeDashboardScreen(
+                onSwitchTab: (_) {},
+                onCheckUpdate: () {},
+                onOpenAiTools: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.tap(find.byIcon(Icons.notifications_none_rounded));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.text('Cek Sekarang'), findsNothing);
+      expect(find.byIcon(Icons.refresh_rounded), findsNothing);
+      expect(find.text('Verifikasi Mentari'), findsOneWidget);
 
       final aiService = AiService(storage);
       final aiProvider = AiProvider(aiService, storage);
@@ -1415,5 +1557,157 @@ void main() {
       final svc = AiService(storage);
       expect(svc.lastUsedAiLabel.isNotEmpty, isTrue);
     });
+
+    testWidgets(
+      'HomeDashboardScreen auto-refreshes on cold start and on AppLifecycleState.paused -> resumed',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        final storage = await StorageService.getInstance();
+        await storage.saveMentariToken('header.payload.sig');
+
+        final countingService = _CountingSyncMentariService(storage);
+        final mentari = MentariProvider(countingService, storage);
+        final session = MyUnpamSession(storage);
+        final academicService = AcademicPortalService(session, storage);
+        final scheduleService = ScheduleService(storage.rawPreferences);
+
+        tester.view.physicalSize = const Size(1080, 2400);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        await tester.pumpWidget(
+          MultiProvider(
+            providers: [
+              Provider<StorageService>.value(value: storage),
+              ChangeNotifierProvider(create: (_) => ThemeProvider(storage)),
+              ChangeNotifierProvider.value(value: session),
+              ChangeNotifierProvider(
+                create: (_) => AcademicPortalProvider(academicService),
+              ),
+              ChangeNotifierProvider.value(value: mentari),
+              ChangeNotifierProvider(
+                create: (_) => ScheduleProvider(
+                  scheduleService,
+                  storage.rawPreferences,
+                  academicPortalService: academicService,
+                ),
+              ),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.lightTheme,
+              home: Scaffold(
+                body: HomeDashboardScreen(
+                  onSwitchTab: (_) {},
+                  onCheckUpdate: () {},
+                  onOpenAiTools: () {},
+                ),
+              ),
+            ),
+          ),
+        );
+
+        // Cold start: tunggu _bootstrapData() (650ms) selesai memicu fetchCourses(forceRefresh: true)
+        await tester.pump(const Duration(milliseconds: 750));
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await tester.pump();
+        expect(countingService.forceCourseRefreshCalls, greaterThanOrEqualTo(1));
+
+        final afterBootstrap = countingService.forceCourseRefreshCalls;
+
+        // Simulasikan pindah ke latar belakang lalu buka lagi (paused -> inactive -> resumed)
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        await tester.pump();
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await tester.pump();
+
+        expect(
+          countingService.forceCourseRefreshCalls,
+          greaterThan(afterBootstrap),
+        );
+      },
+    );
   });
+}
+
+class _CountingSyncMentariService extends MentariService {
+  int forceCourseRefreshCalls = 0;
+
+  _CountingSyncMentariService(super.storage);
+
+  @override
+  Future<List<MentariCourseModel>> fetchEnrolledCourses({
+    bool forceRefresh = false,
+  }) async {
+    if (forceRefresh) {
+      forceCourseRefreshCalls++;
+    }
+    return const [];
+  }
+
+  @override
+  Future<List<ThePamsNoticeModel>> fetchThePamsNotices({
+    String? nim,
+    String? fullname,
+  }) async =>
+      const [];
+}
+
+class _CloudflareSyncMentariService extends MentariService {
+  final StorageService _testStorage;
+  _CloudflareSyncMentariService(this._testStorage) : super(_testStorage);
+
+  @override
+  Future<List<MentariCourseModel>> fetchEnrolledCourses({
+    bool forceRefresh = false,
+  }) async {
+    final raw = _testStorage.getMentariCachedCourses();
+    if (raw == null || raw.isEmpty) return const [];
+    final list = jsonDecode(raw) as List<dynamic>;
+    return list
+        .whereType<Map<String, dynamic>>()
+        .map(MentariCourseModel.fromJson)
+        .toList();
+  }
+
+  @override
+  Future<(List<MentariSectionModel>, List<MentariParticipantModel>)>
+      fetchCourseDetailBundle(
+    int courseId, {
+    String? courseCode,
+    bool forceRefresh = false,
+  }) async {
+    final raw = _testStorage.getMentariCachedCourseDetail(courseId);
+    if (raw == null || raw.isEmpty) {
+      return (const <MentariSectionModel>[], const <MentariParticipantModel>[]);
+    }
+    final list = jsonDecode(raw) as List<dynamic>;
+    final secs = list
+        .whereType<Map<String, dynamic>>()
+        .map(MentariSectionModel.fromJson)
+        .toList();
+    return (secs, const <MentariParticipantModel>[]);
+  }
+
+  @override
+  Future<List<ThePamsNoticeModel>> fetchThePamsNotices({
+    String? nim,
+    String? fullname,
+  }) async =>
+      const [];
+
+  @override
+  Future<List<Map<String, dynamic>>> fetchRawForumTopics(
+    String subSectionId, {
+    bool allowWebFallback = true,
+  }) async {
+    throw CloudflareChallengeException(
+      targetUrl: 'https://mentari.unpam.ac.id/api/forum/topic/$subSectionId',
+    );
+  }
 }

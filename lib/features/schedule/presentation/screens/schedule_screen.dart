@@ -174,17 +174,6 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         CampusCurvedHeader(
           title: 'Jadwal Kuliah',
           subtitle: 'Semester $currentSemester • ${filtered.length} mata kuliah',
-          actions: [
-            IconButton(
-              tooltip: 'Sinkronkan Jadwal',
-              onPressed: _syncSchedule,
-              icon: const Icon(
-                Icons.sync_rounded,
-                color: Colors.white,
-                size: 21,
-              ),
-            ),
-          ],
         ),
         AdaptiveContentFrame(
           padding: EdgeInsets.fromLTRB(hPad, 14, hPad, 8),

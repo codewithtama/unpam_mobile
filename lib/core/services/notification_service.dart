@@ -33,6 +33,10 @@ class NotificationService {
   static const String deadlineChannelDesc =
       'Pengingat tenggat waktu tugas, kuis, dan ujian perkuliahan.';
 
+  static const String androidSmallIconName = 'ic_stat_the_pams';
+  static const String androidLargeIconName = '@mipmap/ic_launcher';
+  static const Color androidAccentColor = Color(0xFF1D4ED8);
+
   static const String forumReplyChannelId = 'the_pams_forum_reply_v2';
   static const String forumReplyChannelName = 'Balasan Forum Diskusi';
   static const String forumReplyChannelDesc =
@@ -78,7 +82,7 @@ class NotificationService {
     }
     if (_isInitialized) return;
 
-    const androidSettings = AndroidInitializationSettings('@mipmap/ic_launcher');
+    const androidSettings = AndroidInitializationSettings(androidSmallIconName);
     const darwinSettings = DarwinInitializationSettings(
       requestAlertPermission: false,
       requestBadgePermission: false,
@@ -247,7 +251,9 @@ class NotificationService {
         importance: Importance.max,
         priority: Priority.high,
         showWhen: true,
-        icon: '@mipmap/ic_launcher',
+        icon: androidSmallIconName,
+        largeIcon: const DrawableResourceAndroidBitmap(androidLargeIconName),
+        color: androidAccentColor,
         enableLights: true,
         enableVibration: true,
         playSound: true,
@@ -327,7 +333,9 @@ class NotificationService {
         showProgress: totalBytes > 0,
         maxProgress: 100,
         progress: progressPercent,
-        icon: '@mipmap/ic_launcher',
+        icon: androidSmallIconName,
+        largeIcon: const DrawableResourceAndroidBitmap(androidLargeIconName),
+        color: androidAccentColor,
       );
 
       final notificationDetails = NotificationDetails(android: androidDetails);
@@ -367,7 +375,9 @@ class NotificationService {
           body,
           contentTitle: title,
         ),
-        icon: '@mipmap/ic_launcher',
+        icon: androidSmallIconName,
+        largeIcon: const DrawableResourceAndroidBitmap(androidLargeIconName),
+        color: androidAccentColor,
       );
       final details = NotificationDetails(
         android: androidDetails,

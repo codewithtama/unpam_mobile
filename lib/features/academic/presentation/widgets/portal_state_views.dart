@@ -82,8 +82,6 @@ class _PortalPageScaffoldState extends State<PortalPageScaffold> {
   Widget build(BuildContext context) {
     final colors = context.appColors;
     final session = context.watch<MyUnpamSession>();
-    final busy = widget.isLoading || session.isRefreshing;
-
     return LiquidGlassScaffold(
       body: Column(
         children: [
@@ -93,21 +91,6 @@ class _PortalPageScaffoldState extends State<PortalPageScaffold> {
             showBackButton: true,
             actions: [
               ...widget.extraActions,
-              IconButton(
-                tooltip: 'Perbarui',
-                onPressed: busy ? null : widget.onRefresh,
-                icon: busy
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: ThePamsMiniLoader(size: 18, assetPath: ThePamsLottieAssets.refresh),
-                      )
-                    : const Icon(
-                        Icons.refresh_rounded,
-                        color: Colors.white,
-                        size: 21,
-                      ),
-              ),
               IconButton(
                 tooltip: 'Hubungkan ulang akun',
                 onPressed: () => reconnectPortal(context, widget.onRefresh),

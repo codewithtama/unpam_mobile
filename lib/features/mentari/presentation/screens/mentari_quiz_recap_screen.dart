@@ -97,17 +97,6 @@ class _MentariQuizRecapScreenState extends State<MentariQuizRecapScreen> {
             title: 'Rekapitulasi Kuis',
             subtitle: '$headerSub • ${widget.courseTitle}',
             showBackButton: true,
-            actions: [
-              IconButton(
-                tooltip: 'Segarkan Rekap',
-                onPressed: _isLoading ? null : _loadRecap,
-                icon: const Icon(
-                  Icons.refresh_rounded,
-                  color: Colors.white,
-                  size: 21,
-                ),
-              ),
-            ],
           ),
           Expanded(
             child: AdaptiveContentFrame(

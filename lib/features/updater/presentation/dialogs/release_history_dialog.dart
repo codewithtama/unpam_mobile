@@ -216,11 +216,6 @@ class _ReleaseHistoryDialogState extends State<ReleaseHistoryDialog> {
             ),
           ),
           IconButton(
-            icon: const Icon(Icons.refresh_rounded, color: Colors.white, size: 20),
-            tooltip: 'Segarkan Riwayat',
-            onPressed: _isLoading ? null : _loadCurrentVersionAndReleases,
-          ),
-          IconButton(
             icon: const Icon(Icons.close_rounded, color: Colors.white, size: 22),
             tooltip: 'Tutup',
             onPressed: () => Navigator.of(context).pop(),
@@ -357,20 +352,24 @@ class _ReleaseHistoryDialogState extends State<ReleaseHistoryDialog> {
       );
     }
 
-    return ListView.builder(
-      padding: const EdgeInsets.all(16),
-      itemCount: _releases.length,
-      itemBuilder: (context, index) {
-        final release = _releases[index];
-        final bool isCurrent = _isCurrentVersion(release.tagName);
-        final bool isNewerVersion = _isNewer(release.tagName);
+    return ThePamsRefreshIndicator(
+      onRefresh: _loadCurrentVersionAndReleases,
+      child: ListView.builder(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(16),
+        itemCount: _releases.length,
+        itemBuilder: (context, index) {
+          final release = _releases[index];
+          final bool isCurrent = _isCurrentVersion(release.tagName);
+          final bool isNewerVersion = _isNewer(release.tagName);
 
-        return _buildReleaseCard(
-          release: release,
-          isCurrent: isCurrent,
-          isNewer: isNewerVersion,
-        );
-      },
+          return _buildReleaseCard(
+            release: release,
+            isCurrent: isCurrent,
+            isNewer: isNewerVersion,
+          );
+        },
+      ),
     );
   }
 

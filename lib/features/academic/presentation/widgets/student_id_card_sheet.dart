@@ -142,19 +142,6 @@ class _StudentIdCardSheetState extends State<StudentIdCardSheet> {
                     ),
                   ),
                   IconButton(
-                    tooltip: 'Muat ulang foto profil',
-                    onPressed: portal.isLoadingStudentPhoto
-                        ? null
-                        : () => portal.fetchStudentPhoto(forceRefresh: true),
-                    icon: portal.isLoadingStudentPhoto
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: ThePamsMiniLoader(size: 36, assetPath: ThePamsLottieAssets.refresh),
-                          )
-                        : Icon(Icons.refresh_rounded, color: colors.textMuted),
-                  ),
-                  IconButton(
                     onPressed: () => Navigator.of(context).pop(),
                     icon: Icon(Icons.close_rounded, color: colors.textMuted),
                   ),

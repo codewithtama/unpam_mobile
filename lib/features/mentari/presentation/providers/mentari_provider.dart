@@ -125,12 +125,21 @@ class MentariProvider extends ChangeNotifier {
   List<MentariSectionModel> getSectionsForCourse(int courseId) =>
       _courseSections[courseId] ?? const [];
 
-  /// Mengembalikan true jika mata kuliah memiliki minimal satu forum diskusi
+  /// Mengembalikan true jika pertemuan aktif pada mata kuliah memiliki forum diskusi
   /// yang sudah terverifikasi memiliki topik terbuka dari dosen.
   bool hasOpenForum(MentariCourseModel course) {
     final secs = _courseSections[course.id] ?? course.sections;
     if (secs.isEmpty) return false;
-    for (final sec in secs) {
+    final step = getCourseStepStatus(course);
+    if (!step.hasLoadedSections || step.forumNotOpenedByLecturer) {
+      return false;
+    }
+    final activeSec = secs.cast<MentariSectionModel?>().firstWhere(
+          (s) => s != null && s.sectionNumber == step.activeMeetingNumber,
+          orElse: () => null,
+        );
+    final targetSecs = activeSec != null ? [activeSec] : secs;
+    for (final sec in targetSecs) {
       for (final mod in sec.modules) {
         final isForum = mod.type == MentariModuleType.forum ||
             mod.kodeTemplate.toUpperCase() == 'FORUM_DISKUSI';
@@ -204,6 +213,14 @@ class MentariProvider extends ChangeNotifier {
       _emptyForumIds.add(forumRawId);
       _activeForumIds.remove(forumRawId);
     }
+    notifyListeners();
+  }
+
+  @visibleForTesting
+  void setForumReplyNotificationsForTest(
+    List<MentariForumReplyNotificationModel> items,
+  ) {
+    _forumReplyNotifications = List.of(items);
     notifyListeners();
   }
 
@@ -863,6 +880,20 @@ class MentariProvider extends ChangeNotifier {
     return ranked.take(maxPerCourse).toList();
   }
 
+  /// Mengembalikan rentang minggu berjalan (Senin 00:00:00 lokal s/d Senin
+  /// minggu depan 00:00:00 lokal) untuk memfilter balasan forum minggu ini.
+  @visibleForTesting
+  static ({DateTime start, DateTime endExclusive}) currentWeekRange(
+    DateTime now,
+  ) {
+    final local = now.toLocal();
+    final todayStart = DateTime(local.year, local.month, local.day);
+    final start = todayStart.subtract(
+      Duration(days: local.weekday - DateTime.monday),
+    );
+    return (start: start, endExclusive: start.add(const Duration(days: 7)));
+  }
+
   /// Porting terkontrol `loadAllTopicsAsync()` + `fetchAllNotifications()`:
   /// 1. Hanya mengecek pertemuan aktif per mata kuliah (maks 2/MK, jeda 350ms, Dio-only)
   ///    agar tidak mengirim burst 100+ request yang memicu pembatasan Cloudflare.
@@ -994,9 +1025,8 @@ class MentariProvider extends ChangeNotifier {
         return;
       }
 
-      // Jendela 14 hari terakhir agar balasan akhir pekan / minggu lalu tidak hilang
-      final now = DateTime.now();
-      final recentCutoff = now.subtract(const Duration(days: 14));
+      // Hanya ambil balasan forum pada minggu berjalan (Senin 00:00 s/d Minggu 23:59)
+      final weekRange = currentWeekRange(DateTime.now());
 
       final newReplyNotifs = <MentariForumReplyNotificationModel>[];
       var scannedTopicsCount = 0;
@@ -1090,12 +1120,16 @@ class MentariProvider extends ChangeNotifier {
                 for (final post in thread.replies) {
                   if (post.id.isNotEmpty && !seenReplyIds.add(post.id)) continue;
                   if (isPostOwnedByUser(post)) continue;
-                  if (post.createdAt.isBefore(recentCutoff)) continue;
+                  final localCreated = post.createdAt.toLocal();
+                  if (localCreated.isBefore(weekRange.start) ||
+                      !localCreated.isBefore(weekRange.endExclusive)) {
+                    continue;
+                  }
 
                   final isReplyToUser = userOwnedIds.isNotEmpty &&
                       (userOwnedIds.contains(post.parentId) ||
                           userOwnedIds.contains(post.topicId));
-                  if (isReplyToUser || post.isLecturer) {
+                  if (isReplyToUser) {
                     final preview = post.content.length > 100
                         ? '${post.content.substring(0, 100)}...'
                         : post.content;
@@ -1136,7 +1170,7 @@ class MentariProvider extends ChangeNotifier {
       _lastScannedReplyCount = scannedRepliesCount;
       if (hitCloudflare || hitSectionCloudflare) {
         _lastForumScanNote =
-            'Sebagian terhalang Cloudflare. Buka tab Mentari sebentar lalu Cek Sekarang.';
+            'Sebagian terhalang Cloudflare. Buka tab Mentari atau tekan Verifikasi Mentari lalu tarik ke bawah untuk refresh.';
       }
       _lastForumScanCompletedAt = DateTime.now();
       await _notifyNewForumReplies(_forumReplyNotifications);

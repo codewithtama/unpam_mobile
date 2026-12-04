@@ -379,7 +379,7 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
                               child: Icon(
                                 portal.studentPhotoBytes != null
                                     ? Icons.check_rounded
-                                    : Icons.refresh_rounded,
+                                    : Icons.person_rounded,
                                 color: Colors.white,
                                 size: 13,
                               ),
@@ -761,8 +761,8 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
                           ),
                         ),
                         Icon(
-                          Icons.refresh_rounded,
-                          size: 19,
+                          Icons.chevron_right_rounded,
+                          size: 20,
                           color: colors.textMuted,
                         ),
                       ],
