@@ -49,6 +49,7 @@ class MentariProvider extends ChangeNotifier {
   bool get isLoading => _isLoadingCourses || _isLoadingSections;
   bool get isLoadingCourses => _isLoadingCourses;
   bool get isLoadingSections => _isLoadingSections;
+  bool get isSyncingTopicsAndNotifs => _isSyncingTopicsAndNotifs;
   bool get needsCloudflareVerify => _needsCloudflareVerify;
   String? get error => _error;
   DateTime? get lastSyncedAt => _lastSyncedAt;
@@ -95,6 +96,26 @@ class MentariProvider extends ChangeNotifier {
 
   List<MentariSectionModel> getSectionsForCourse(int courseId) =>
       _courseSections[courseId] ?? const [];
+
+  /// Mengembalikan true jika mata kuliah memiliki minimal satu forum diskusi
+  /// yang sudah terverifikasi memiliki topik terbuka dari dosen.
+  bool hasOpenForum(MentariCourseModel course) {
+    final secs = _courseSections[course.id] ?? course.sections;
+    if (secs.isEmpty) return false;
+    for (final sec in secs) {
+      for (final mod in sec.modules) {
+        final isForum = mod.type == MentariModuleType.forum ||
+            mod.kodeTemplate.toUpperCase() == 'FORUM_DISKUSI';
+        if (isForum &&
+            mod.rawId.isNotEmpty &&
+            !mod.isLockedByWarning &&
+            isForumVerifiedActive(mod.rawId)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
 
   List<MentariParticipantModel> getParticipantsForCourse(int courseId) {
     final list = List<MentariParticipantModel>.from(

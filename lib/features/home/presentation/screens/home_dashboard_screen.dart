@@ -1259,9 +1259,12 @@ class _VerticalMentariCoursesSection extends StatelessWidget {
         return normA.compareTo(normB);
       });
 
+    final openForumCourses =
+        sortedCourses.where(mentari.hasOpenForum).toList();
+
     final filtered = searchQuery.isEmpty
-        ? sortedCourses
-        : sortedCourses
+        ? openForumCourses
+        : openForumCourses
             .where(
               (c) =>
                   c.cleanTitle.toLowerCase().contains(searchQuery) ||
@@ -1295,17 +1298,66 @@ class _VerticalMentariCoursesSection extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 6),
-        if (filtered.isEmpty)
+        if (filtered.isEmpty &&
+            searchQuery.isEmpty &&
+            (isLoading || mentari.isSyncingTopicsAndNotifs))
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (var i = 0; i < 3; i++) ...[
+                if (i > 0) const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: colors.surface,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: colors.border),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 190,
+                        height: 14,
+                        decoration: BoxDecoration(
+                          color: colors.surfaceAlt,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Container(
+                        width: 120,
+                        height: 11,
+                        decoration: BoxDecoration(
+                          color: colors.surfaceAlt,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          )
+        else if (filtered.isEmpty)
           LiquidGlassSurface(
             borderRadius: 16,
             padding: const EdgeInsets.all(18),
             child: Row(
               children: [
-                Icon(Icons.search_off_rounded, color: colors.textMuted, size: 22),
+                Icon(
+                  searchQuery.isEmpty
+                      ? Icons.forum_outlined
+                      : Icons.search_off_rounded,
+                  color: colors.textMuted,
+                  size: 22,
+                ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    'Tidak ada mata kuliah yang cocok dengan "$searchQuery".',
+                    searchQuery.isEmpty
+                        ? 'Belum ada mata kuliah dengan forum diskusi terbuka saat ini.'
+                        : 'Tidak ada mata kuliah dengan forum terbuka yang cocok dengan "$searchQuery".',
                     style: TextStyle(
                       fontSize: 12.5,
                       color: colors.textMuted,

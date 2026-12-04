@@ -330,7 +330,8 @@ void main() {
           MentariProvider(MentariService(storage), storage);
       await mentariProvider.fetchCourses(forceRefresh: false);
 
-      // Pertemuan yang belum dibuka dosen (belum terverifikasi punya topik) tidak boleh masuk notifikasi
+      // Pertemuan yang belum dibuka dosen (belum terverifikasi punya topik) tidak boleh masuk notifikasi atau tampil di Home
+      expect(mentariProvider.hasOpenForum(mentariProvider.courses.first), isFalse);
       expect(mentariProvider.extractPendingDeadlines(), isEmpty);
 
       // Setelah topik forum dibuka dosen, Pretest & Forum pada pertemuan tersebut otomatis masuk tanggungan
@@ -338,6 +339,7 @@ void main() {
         'uuid-forum-4',
         hasTopic: true,
       );
+      expect(mentariProvider.hasOpenForum(mentariProvider.courses.first), isTrue);
       final pending = mentariProvider.extractPendingDeadlines();
       expect(pending.length, 2);
       expect(pending.first.namaMataKuliah, 'JARINGAN KOMPUTER');
