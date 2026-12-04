@@ -3371,12 +3371,30 @@ class AiService {
         'Teks Asli Mahasiswa:\n"""\n$text\n"""\n\n'
         'Hasil Parafrase:';
 
-    final raw = await askRawLlm(
+    final sw = Stopwatch()..start();
+    final res = await _askRawLlmWithMeta(
       systemPrompt: systemPrompt,
       userPrompt: userPrompt,
+      temperature: 0.4,
+      maxOutputTokens: 1800,
+      thinkingBudget: 0,
     );
+    sw.stop();
+    _lastResponseDurationMs = sw.elapsedMilliseconds;
 
-    String paraphrased = raw.trim();
+    if (res == null || res.text.trim().isEmpty) {
+      final detail = _lastProviderErrors.isNotEmpty
+          ? _lastProviderErrors.last
+          : 'Semua provider AI sedang tidak merespons. Periksa koneksi atau pengaturan kunci AI Anda.';
+      throw Exception(detail);
+    }
+
+    String paraphrased = stripReasoningTags(res.text).trim();
+    if (paraphrased.isEmpty) {
+      throw Exception(
+        'Respons parafrase dari ${res.label} kosong. Silakan coba lagi atau ganti model AI.',
+      );
+    }
     String? citationAdvice;
 
     if (includeCitationAdvice && paraphrased.contains('---SITASI---')) {
@@ -3397,8 +3415,8 @@ class AiService {
       originalWordCount: origWords,
       resultWordCount: resWords,
       citationAdvice: citationAdvice,
-      responseDurationMs: _lastResponseDurationMs,
-      providerLabel: lastUsedAiLabel,
+      responseDurationMs: sw.elapsedMilliseconds,
+      providerLabel: res.label,
     );
   }
 }

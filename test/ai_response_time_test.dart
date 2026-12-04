@@ -92,6 +92,11 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      // Header sederhana & tidak ada bar bertumpuk/quick-chip hiasan
+      expect(find.text('The PAMs AI'), findsWidgets);
+      expect(find.textContaining('**'), findsNothing);
+      expect(find.text('Buat Kuis Latihan'), findsNothing);
+
       await aiProvider.sendMessage('Tes kecepatan Groq');
       await tester.pumpAndSettle();
 

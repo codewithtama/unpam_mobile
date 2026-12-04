@@ -9,6 +9,7 @@ import 'package:unpam_mobile/features/ai_assistant/domain/models/ai_message_mode
 import 'package:unpam_mobile/features/ai_assistant/domain/models/paraphrase_model.dart';
 import 'package:unpam_mobile/features/ai_assistant/presentation/providers/ai_provider.dart';
 import 'package:unpam_mobile/theme/app_theme.dart';
+import '../widgets/ai_model_config_sheet.dart';
 import 'ai_assistant_screen.dart';
 
 import 'package:unpam_mobile/core/widgets/the_pams_toast.dart';
@@ -28,6 +29,7 @@ class AiParaphraseScreen extends StatefulWidget {
 
 class _AiParaphraseScreenState extends State<AiParaphraseScreen> {
   late final TextEditingController _inputController;
+  final ScrollController _scrollController = ScrollController();
   ParaphraseMode _selectedMode = ParaphraseMode.academic;
   bool _includeCitation = false;
   bool _isLoading = false;
@@ -44,7 +46,29 @@ class _AiParaphraseScreenState extends State<AiParaphraseScreen> {
   @override
   void dispose() {
     _inputController.dispose();
+    _scrollController.dispose();
     super.dispose();
+  }
+
+  void _openModelConfig() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => const AiModelConfigSheet(),
+    );
+  }
+
+  void _scrollToResult() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scrollController.hasClients) {
+        _scrollController.animateTo(
+          _scrollController.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeOutCubic,
+        );
+      }
+    });
   }
 
   Future<void> _pasteFromClipboard() async {
@@ -102,6 +126,7 @@ class _AiParaphraseScreenState extends State<AiParaphraseScreen> {
           _result = res;
           _isLoading = false;
         });
+        _scrollToResult();
       }
     } catch (e) {
       if (mounted) {
@@ -109,6 +134,7 @@ class _AiParaphraseScreenState extends State<AiParaphraseScreen> {
           _errorMessage = e.toString().replaceFirst('Exception: ', '');
           _isLoading = false;
         });
+        _scrollToResult();
       }
     }
   }
@@ -133,6 +159,7 @@ class _AiParaphraseScreenState extends State<AiParaphraseScreen> {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
+    final activeAiName = context.watch<AiProvider>().activeModel.shortName;
     final inputWords = ParaphraseResult.countWords(_inputController.text);
     final inputChars = _inputController.text.length;
 
@@ -144,6 +171,42 @@ class _AiParaphraseScreenState extends State<AiParaphraseScreen> {
             subtitle: 'Rapikan & ubah kalimat tugas secara ilmiah',
             showBackButton: true,
             actions: [
+              InkWell(
+                borderRadius: BorderRadius.circular(20),
+                onTap: _openModelConfig,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.18),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.3),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.auto_awesome_rounded,
+                        size: 14,
+                        color: Colors.white,
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        activeAiName,
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
               IconButton(
                 tooltip: 'Panduan Penggunaan',
                 icon: const Icon(
@@ -157,6 +220,7 @@ class _AiParaphraseScreenState extends State<AiParaphraseScreen> {
           Expanded(
             child: AdaptiveContentFrame(
               child: SingleChildScrollView(
+                controller: _scrollController,
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -543,16 +607,32 @@ class _AiParaphraseScreenState extends State<AiParaphraseScreen> {
                   style: TextStyle(fontSize: 12, color: colors.textPrimary),
                 ),
                 const SizedBox(height: 8),
-                TextButton(
-                  style: TextButton.styleFrom(
-                    padding: EdgeInsets.zero,
-                    foregroundColor: colors.accent,
-                  ),
-                  onPressed: _runParaphrase,
-                  child: const Text(
-                    'Coba Lagi',
-                    style: TextStyle(fontWeight: FontWeight.w700),
-                  ),
+                Wrap(
+                  spacing: 12,
+                  children: [
+                    TextButton(
+                      style: TextButton.styleFrom(
+                        padding: EdgeInsets.zero,
+                        foregroundColor: colors.accent,
+                      ),
+                      onPressed: _runParaphrase,
+                      child: const Text(
+                        'Coba Lagi',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                    TextButton(
+                      style: TextButton.styleFrom(
+                        padding: EdgeInsets.zero,
+                        foregroundColor: colors.textPrimary,
+                      ),
+                      onPressed: _openModelConfig,
+                      child: const Text(
+                        'Atur / Tes AI',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),

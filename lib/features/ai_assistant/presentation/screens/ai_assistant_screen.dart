@@ -224,11 +224,8 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     _scrollToBottom();
   }
 
-  @override
-  Widget build(BuildContext context) {
+  void _showCourseSelectorSheet(BuildContext context, AiProvider aiProv) {
     final colors = context.appColors;
-    final aiProv = context.watch<AiProvider>();
-    final activeFocus = aiProv.selectedCourseName;
     const commonCourses = [
       'Pemrograman Mobile',
       'Basis Data',
@@ -240,231 +237,220 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
       'Sistem Operasi',
       'Etika Profesi & Keorganisasian',
     ];
+    final activeFocus = aiProv.selectedCourseName;
     final allCourses = <String>{
       if (activeFocus != null && activeFocus.isNotEmpty) activeFocus,
       ...commonCourses,
     }.toList();
+
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: colors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetCtx) {
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+                child: Row(
+                  children: [
+                    Text(
+                      'Fokus Mata Kuliah',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        color: colors.textPrimary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Flexible(
+                child: ListView(
+                  shrinkWrap: true,
+                  children: [
+                    ListTile(
+                      title: const Text('Semua Mata Kuliah (Umum)'),
+                      trailing: activeFocus == null
+                          ? Icon(Icons.check_rounded, color: colors.accent)
+                          : null,
+                      onTap: () {
+                        aiProv.setSelectedCourse(null);
+                        Navigator.pop(sheetCtx);
+                      },
+                    ),
+                    ...allCourses.map(
+                      (c) => ListTile(
+                        title: Text(c),
+                        trailing: activeFocus == c
+                            ? Icon(Icons.check_rounded, color: colors.accent)
+                            : null,
+                        onTap: () {
+                          aiProv.setSelectedCourse(c);
+                          Navigator.pop(sheetCtx);
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final aiProv = context.watch<AiProvider>();
+    final activeFocus = aiProv.selectedCourseName;
 
     return LiquidGlassScaffold(
       body: Column(
         children: [
           CampusCurvedHeader(
             title: 'The PAMs AI',
-            subtitle: 'Asisten belajar, kuis, & diskusi kampus',
             showBackButton: true,
+            showThemeToggle: false,
             actions: [
-              IconButton(
-                tooltip: 'Tanya AI Sambil Buka Halaman',
-                icon: const Icon(
-                  Icons.vertical_split_rounded,
-                  color: Colors.white,
-                  size: 20,
-                ),
-                onPressed: () {
-                  Navigator.pop(context, 'open_split_screen');
-                },
-              ),
-              IconButton(
-                tooltip: 'Pilih Pilihan AI',
-                icon: const Icon(
-                  Icons.tune_rounded,
-                  color: Colors.white,
-                  size: 20,
-                ),
-                onPressed: () => _showModelSelectorDialog(context),
-              ),
-              IconButton(
-                tooltip: 'Rapikan & Ubah Kalimat',
-                icon: const Icon(
-                  Icons.auto_fix_high_rounded,
-                  color: Colors.white,
-                  size: 20,
-                ),
-                onPressed: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => const AiParaphraseScreen(),
+              InkWell(
+                borderRadius: BorderRadius.circular(18),
+                onTap: () => _showModelSelectorDialog(context),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.18),
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.28),
                     ),
-                  );
-                },
-              ),
-              IconButton(
-                tooltip: 'Bersihkan Riwayat Chat',
-                icon: const Icon(
-                  Icons.delete_outline_rounded,
-                  color: Colors.white,
-                  size: 20,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        aiProv.activeModel.shortName,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                      ),
+                      const SizedBox(width: 2),
+                      const Icon(
+                        Icons.keyboard_arrow_down_rounded,
+                        color: Colors.white,
+                        size: 16,
+                      ),
+                    ],
+                  ),
                 ),
-                onPressed: () {
-                  aiProv.clearChat();
-                  ThePamsToast.info(context, 'Riwayat percakapan dibersihkan.');
+              ),
+              PopupMenuButton<String>(
+                tooltip: 'Menu AI',
+                icon: const Icon(
+                  Icons.more_vert_rounded,
+                  color: Colors.white,
+                  size: 22,
+                ),
+                onSelected: (value) {
+                  switch (value) {
+                    case 'model':
+                      _showModelSelectorDialog(context);
+                      break;
+                    case 'course':
+                      _showCourseSelectorSheet(context, aiProv);
+                      break;
+                    case 'paraphrase':
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const AiParaphraseScreen(),
+                        ),
+                      );
+                      break;
+                    case 'split':
+                      Navigator.pop(context, 'open_split_screen');
+                      break;
+                    case 'clear':
+                      aiProv.clearChat();
+                      ThePamsToast.info(
+                        context,
+                        'Riwayat percakapan dibersihkan.',
+                      );
+                      break;
+                  }
                 },
+                itemBuilder: (_) => const [
+                  PopupMenuItem(
+                    value: 'model',
+                    child: Text('Pilih / Tes Model AI'),
+                  ),
+                  PopupMenuItem(
+                    value: 'course',
+                    child: Text('Fokus Mata Kuliah'),
+                  ),
+                  PopupMenuItem(
+                    value: 'paraphrase',
+                    child: Text('Parafrase Akademik'),
+                  ),
+                  PopupMenuItem(
+                    value: 'split',
+                    child: Text('Tanya Sambil Buka Halaman'),
+                  ),
+                  PopupMenuItem(
+                    value: 'clear',
+                    child: Text('Bersihkan Chat'),
+                  ),
+                ],
               ),
             ],
           ),
 
-          // Engine Status Indicator Banner (Interactive Model Selector)
-          Material(
-            color: aiProv.hasKeyForActiveModel
-                ? colors.accentMuted
-                : colors.surfaceAlt,
-            child: InkWell(
-              onTap: () => _showModelSelectorDialog(context),
-              child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                child: Row(
-                  children: [
-                    Icon(
-                      aiProv.activeModel.supportsVision
-                          ? Icons.remove_red_eye_rounded
-                          : Icons.psychology_rounded,
-                      size: 16,
-                      color: colors.accent,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Model: ${aiProv.activeModel.name}${aiProv.activeModel.supportsVision ? " (Vision OCR)" : ""}',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                          color: colors.textPrimary,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          'Ganti',
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            color: colors.accent,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        Icon(
-                          Icons.keyboard_arrow_right_rounded,
-                          size: 16,
-                          color: colors.accent,
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
+          if (activeFocus != null && activeFocus.isNotEmpty)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+              decoration: BoxDecoration(
+                color: colors.surface,
+                border: Border(bottom: BorderSide(color: colors.border)),
               ),
-            ),
-          ),
-          Divider(height: 1, color: colors.border),
-
-          // Course Context Selector
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-            color: colors.surface,
-            child: Row(
-              children: [
-                Icon(Icons.school_outlined, size: 18, color: colors.accent),
-                const SizedBox(width: 8),
-                Text(
-                  'Fokus MK:',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: colors.textPrimary,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: DropdownButtonHideUnderline(
-                    child: DropdownButton<String?>(
-                      value: allCourses.contains(aiProv.selectedCourseName)
-                          ? aiProv.selectedCourseName
-                          : null,
-                      isExpanded: true,
-                      dropdownColor: colors.surface,
+              child: Row(
+                children: [
+                  Icon(Icons.school_outlined, size: 15, color: colors.accent),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'Fokus MK: $activeFocus',
                       style: TextStyle(
                         fontSize: 12,
+                        fontWeight: FontWeight.w600,
                         color: colors.textPrimary,
                       ),
-                      hint: Text(
-                        'Semua Mata Kuliah (Umum)',
-                        style: TextStyle(fontSize: 12, color: colors.textMuted),
-                      ),
-                      items: [
-                        DropdownMenuItem<String?>(
-                          value: null,
-                          child: Text(
-                            'Semua Mata Kuliah (Umum)',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: colors.textPrimary,
-                            ),
-                          ),
-                        ),
-                        ...allCourses.map(
-                          (c) => DropdownMenuItem<String?>(
-                            value: c,
-                            child: Text(
-                              c,
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: colors.textPrimary,
-                              ),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ),
-                      ],
-                      onChanged: (val) => aiProv.setSelectedCourse(val),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                ),
-              ],
+                  InkWell(
+                    onTap: () => aiProv.setSelectedCourse(null),
+                    child: Icon(
+                      Icons.close_rounded,
+                      size: 16,
+                      color: colors.textMuted,
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-          Divider(height: 1, color: colors.border),
-
-          // Quick Action Prompt Chips
-          Container(
-            height: 50,
-            color: colors.surfaceAlt,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              children: [
-                _buildQuickChip(
-                  '📷 Tanya dari Screenshot',
-                  _pickScreenshot,
-                  colors,
-                ),
-                _buildQuickChip('📝 Buat Kuis Latihan', () {
-                  final mk = aiProv.selectedCourseName ?? 'Mata Kuliah';
-                  _handleSend(
-                    'Buatkan kuis latihan 3 soal pilihan ganda untuk $mk',
-                  );
-                }, colors),
-                _buildQuickChip('📚 Rangkum Materi Kuliah', () {
-                  final mk = aiProv.selectedCourseName ?? 'Mata Kuliah';
-                  _handleSend('Rangkum materi utama untuk mata kuliah $mk');
-                }, colors),
-                _buildQuickChip('💬 Opini Forum Diskusi', () {
-                  final mk = aiProv.selectedCourseName ?? 'Mata Kuliah';
-                  _handleSend(
-                    'Bantu susun pandangan atau opini akademis untuk diskusi $mk',
-                  );
-                }, colors),
-                _buildQuickChip('💡 Tips Belajar Kuis & Ujian', () {
-                  _handleSend(
-                    'Berikan tips strategi belajar efektif menghadapi Pretest dan Post-test perkuliahan',
-                  );
-                }, colors),
-              ],
-            ),
-          ),
 
           // Messages List
           Expanded(
@@ -578,37 +564,53 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                       style: TextStyle(color: colors.textPrimary, fontSize: 14),
                       decoration: InputDecoration(
                         hintText: _selectedImageBytes != null
-                            ? 'Beri pertanyaan tambahan (opsional)...'
-                            : 'Tanyakan materi kuliah, kuis, atau tugas...',
+                            ? 'Tulis pertanyaan...'
+                            : 'Tanyakan sesuatu...',
                         hintStyle: TextStyle(
                           color: colors.textMuted,
-                          fontSize: 13,
+                          fontSize: 13.5,
                         ),
+                        filled: true,
+                        fillColor: colors.surfaceAlt,
                         contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 10,
+                          horizontal: 16,
+                          vertical: 11,
                         ),
                         isDense: true,
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(24),
                           borderSide: BorderSide(color: colors.border),
                         ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(24),
+                          borderSide: BorderSide(color: colors.border),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(24),
+                          borderSide: BorderSide(
+                            color: colors.accent,
+                            width: 1.4,
+                          ),
+                        ),
                       ),
                     ),
                   ),
                   const SizedBox(width: 8),
-                  Container(
-                    decoration: BoxDecoration(
+                  SizedBox(
+                    width: 42,
+                    height: 42,
+                    child: Material(
                       color: colors.accent,
-                      shape: BoxShape.circle,
-                    ),
-                    child: IconButton(
-                      icon: const Icon(
-                        Icons.send_rounded,
-                        color: Colors.white,
-                        size: 18,
+                      shape: const CircleBorder(),
+                      child: IconButton(
+                        icon: const Icon(
+                          Icons.send_rounded,
+                          color: Colors.white,
+                          size: 18,
+                        ),
+                        onPressed:
+                            aiProv.isLoading ? null : () => _handleSend(),
                       ),
-                      onPressed: aiProv.isLoading ? null : () => _handleSend(),
                     ),
                   ),
                 ],
@@ -616,30 +618,6 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildQuickChip(
-    String label,
-    VoidCallback onTap,
-    AppColorTokens colors,
-  ) {
-    return Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: ActionChip(
-        label: Text(
-          label,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-            color: colors.accent,
-          ),
-        ),
-        backgroundColor: colors.surface,
-        side: BorderSide(color: colors.border),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        onPressed: onTap,
       ),
     );
   }
@@ -797,20 +775,24 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                       ],
                     ),
                   ),
-                  IconButton(
-                    icon: Icon(
-                      Icons.copy_rounded,
-                      size: 16,
-                      color: colors.textMuted,
+                  if (msg.id != 'welcome_msg')
+                    IconButton(
+                      icon: Icon(
+                        Icons.copy_rounded,
+                        size: 16,
+                        color: colors.textMuted,
+                      ),
+                      tooltip: 'Salin Jawaban',
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(),
+                      onPressed: () {
+                        Clipboard.setData(ClipboardData(text: msg.content));
+                        ThePamsToast.success(
+                          context,
+                          'Teks berhasil disalin ke clipboard!',
+                        );
+                      },
                     ),
-                    tooltip: 'Salin Jawaban',
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(),
-                    onPressed: () {
-                      Clipboard.setData(ClipboardData(text: msg.content));
-                      ThePamsToast.success(context, 'Teks berhasil disalin ke clipboard!');
-                    },
-                  ),
                 ],
               ),
               const SizedBox(height: 8),

@@ -54,7 +54,7 @@ class AiProvider extends ChangeNotifier {
       AiMessage(
         id: 'welcome_msg',
         content:
-            'Halo! Saya **The PAMs AI**, asisten cerdas portal perkuliahan & akademik.\n\n',
+            'Halo! Saya The PAMs AI. Tanyakan materi kuliah, tugas, atau soal apa saja.',
         isUser: false,
         timestamp: DateTime.now(),
         type: AiMessageType.text,
