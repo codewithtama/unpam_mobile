@@ -33,6 +33,8 @@ class MentariProvider extends ChangeNotifier {
   bool _isPrefetchingDetails = false;
   Future<void>? _prefetchFuture;
   bool _isSyncingTopicsAndNotifs = false;
+  int _lastScannedForumCount = 0;
+  DateTime? _lastForumScanCompletedAt;
   bool _needsCloudflareVerify = false;
   String? _error;
   DateTime? _lastSyncedAt;
@@ -51,6 +53,8 @@ class MentariProvider extends ChangeNotifier {
   bool get isLoadingCourses => _isLoadingCourses;
   bool get isLoadingSections => _isLoadingSections;
   bool get isSyncingTopicsAndNotifs => _isSyncingTopicsAndNotifs;
+  int get lastScannedForumCount => _lastScannedForumCount;
+  DateTime? get lastForumScanCompletedAt => _lastForumScanCompletedAt;
   bool get needsCloudflareVerify => _needsCloudflareVerify;
   String? get error => _error;
   DateTime? get lastSyncedAt => _lastSyncedAt;
@@ -802,6 +806,7 @@ class MentariProvider extends ChangeNotifier {
     }
     _isSyncingTopicsAndNotifs = true;
     _lastForumTopicSyncAt = DateTime.now();
+    notifyListeners();
     try {
       final currentNim = _extractCurrentUserNim();
 
@@ -812,6 +817,27 @@ class MentariProvider extends ChangeNotifier {
           notifyListeners();
         }
       }).catchError((_) {});
+
+      // 1b. Pastikan mata kuliah yang belum punya sections tetap termuat (maks 4 MK)
+      var loadedMissingCount = 0;
+      for (final course in courses) {
+        if (loadedMissingCount >= 4) break;
+        final secs = _courseSections[course.id] ?? course.sections;
+        if (secs.isNotEmpty) continue;
+        try {
+          final bundle = await _service.fetchCourseDetailBundle(
+            course.id,
+            courseCode: course.courseCode,
+          );
+          if (bundle.$1.isNotEmpty) {
+            _courseSections[course.id] = bundle.$1;
+          }
+          loadedMissingCount++;
+        } catch (err) {
+          AppLogger.warn('MentariProvider', err);
+          break;
+        }
+      }
 
       // 2. Kumpulkan hanya forum pada pertemuan aktif per mata kuliah (anti-burst WAF)
       final forumMetaList = <({
@@ -855,13 +881,15 @@ class MentariProvider extends ChangeNotifier {
         }
       }
 
-      if (forumMetaList.isEmpty) return;
+      _lastScannedForumCount = forumMetaList.length;
+      if (forumMetaList.isEmpty) {
+        _lastForumScanCompletedAt = DateTime.now();
+        return;
+      }
 
-      // Hitung batas awal minggu ini (Senin 00:00) persis `fetchAllNotifications` di token.js
+      // Jendela 14 hari terakhir agar balasan akhir pekan / minggu lalu tidak hilang
       final now = DateTime.now();
-      final daysSinceMonday = now.weekday - 1; // Senin = 1 -> 0
-      final mondayStart = DateTime(now.year, now.month, now.day)
-          .subtract(Duration(days: daysSinceMonday));
+      final recentCutoff = now.subtract(const Duration(days: 14));
 
       final newReplyNotifs = <MentariForumReplyNotificationModel>[];
 
@@ -941,7 +969,7 @@ class MentariProvider extends ChangeNotifier {
                 for (final post in thread.replies) {
                   if (post.id.isNotEmpty && !seenReplyIds.add(post.id)) continue;
                   if (currentNim.isNotEmpty && post.authorNim == currentNim) continue;
-                  if (post.createdAt.isBefore(mondayStart)) continue;
+                  if (post.createdAt.isBefore(recentCutoff)) continue;
 
                   final isReplyToUser = userOwnedIds.isNotEmpty &&
                       (userOwnedIds.contains(post.parentId) ||
@@ -983,6 +1011,7 @@ class MentariProvider extends ChangeNotifier {
 
       newReplyNotifs.sort((a, b) => b.createdAt.compareTo(a.createdAt));
       _forumReplyNotifications = newReplyNotifs.take(50).toList();
+      _lastForumScanCompletedAt = DateTime.now();
       await _notifyNewForumReplies(_forumReplyNotifications);
 
       // Simpan cache status topik forum seperti `thepams_forum_topic_status_v1`
@@ -999,6 +1028,7 @@ class MentariProvider extends ChangeNotifier {
       onCoursesOrSectionsSynced?.call();
     } finally {
       _isSyncingTopicsAndNotifs = false;
+      notifyListeners();
     }
   }
 

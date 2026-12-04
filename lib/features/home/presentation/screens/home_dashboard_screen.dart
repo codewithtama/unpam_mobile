@@ -3,11 +3,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../../../core/providers/theme_provider.dart';
+import '../../../../core/services/notification_service.dart';
 import '../../../../core/services/storage_service.dart';
 import '../../../../core/utils/portal_token_utils.dart';
 import '../../../../core/widgets/liquid_glass.dart';
 import '../../../../core/widgets/responsive_layout.dart';
 import '../../../../core/widgets/the_pams_loading.dart';
+import '../../../../core/widgets/the_pams_toast.dart';
 import '../../../../theme/app_theme.dart';
 import '../../../academic/data/my_unpam_session.dart';
 import '../../../academic/presentation/providers/academic_portal_provider.dart';
@@ -188,6 +190,116 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
     ]);
   }
 
+  Widget _buildForumNotifStatusBar(
+    BuildContext context,
+    MentariProvider mentari,
+    AppColorTokens colors,
+  ) {
+    final checkedAt = mentari.lastForumScanCompletedAt;
+    final timeStr = checkedAt != null
+        ? '${checkedAt.hour.toString().padLeft(2, '0')}:${checkedAt.minute.toString().padLeft(2, '0')}'
+        : null;
+    final statusText = mentari.isSyncingTopicsAndNotifs
+        ? 'Sedang memindai forum diskusi...'
+        : timeStr != null
+            ? 'Terakhir cek $timeStr • ${mentari.lastScannedForumCount} forum dipindai'
+            : 'Belum memindai balasan forum';
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: colors.surfaceAlt,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: colors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.forum_outlined,
+                size: 16,
+                color: colors.accent,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  statusText,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: colors.textMuted,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  side: BorderSide(color: colors.accent),
+                  foregroundColor: colors.accent,
+                ),
+                onPressed: mentari.isSyncingTopicsAndNotifs
+                    ? null
+                    : () => mentari.syncForumTopicsAndNotifications(
+                          forceRefresh: true,
+                        ),
+                icon: const Icon(Icons.sync_rounded, size: 15),
+                label: Text(
+                  mentari.isSyncingTopicsAndNotifs
+                      ? 'Memindai...'
+                      : 'Cek Sekarang',
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  side: BorderSide(color: colors.border),
+                  foregroundColor: colors.textPrimary,
+                ),
+                onPressed: () async {
+                  await NotificationService().showForumReplyNotification(
+                    id: 3999,
+                    title: 'Tes Notifikasi Forum • The PAMs',
+                    body:
+                        'Notifikasi pop-up balasan forum di HP Anda berfungsi normal.',
+                    payload: '{"type":"forum_reply_test"}',
+                  );
+                  if (context.mounted) {
+                    ThePamsToast.info(
+                      context,
+                      'Pop-up tes dikirim ke status bar Android.',
+                    );
+                  }
+                },
+                icon: const Icon(Icons.notifications_active_outlined, size: 15),
+                label: const Text(
+                  'Tes Pop-Up',
+                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   String _greetingText() {
     return HomeDashboardScreen.greetingForHour(DateTime.now().toLocal().hour);
   }
@@ -309,6 +421,8 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                     ],
                   ),
                   const SizedBox(height: 12),
+                  _buildForumNotifStatusBar(ctx, mentari, colors),
+                  const SizedBox(height: 10),
                   Expanded(
                     child: hasNothing
                         ? Center(
