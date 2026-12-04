@@ -165,8 +165,10 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   Future<void> _checkAppUpdateSilently() async {
     try {
       final info = await _updateChecker.checkForUpdate();
+      if (!mounted || info == null) return;
+      final shouldPrompt = await _updateChecker.shouldPromptSilently(info);
       if (!mounted) return;
-      if (info != null && info.hasUpdate && !_isUpdateDialogShowing) {
+      if (shouldPrompt && !_isUpdateDialogShowing) {
         _isUpdateDialogShowing = true;
         UpdateDialog.show(
           context: context,

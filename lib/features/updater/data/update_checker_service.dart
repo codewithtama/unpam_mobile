@@ -15,6 +15,10 @@ class UpdateCheckerService {
   final Dio _dio = Dio();
   static const String _repoOwner = 'codewithtama';
   static const String _repoName = 'unpam_mobile';
+  static const String _prefSnoozeUntil = 'ota_snooze_until_ms';
+  static const String _prefSkippedVersion = 'ota_skipped_version';
+
+  static final RegExp _semverTagPattern = RegExp(r'^v?\d+\.\d+\.\d+');
 
   UpdateCheckerService() {
     _dio.options = BaseOptions(
@@ -25,6 +29,35 @@ class UpdateCheckerService {
         'User-Agent': 'UNPAM-Mobile-App',
       },
     );
+  }
+
+  /// Menentukan apakah prompt update otomatis perlu ditampilkan ke pengguna.
+  Future<bool> shouldPromptSilently(AppUpdateInfo info) async {
+    if (!info.hasUpdate) return false;
+    final prefs = await SharedPreferences.getInstance();
+    final skipped = prefs.getString(_prefSkippedVersion) ?? '';
+    if (skipped.isNotEmpty &&
+        !AppUpdateInfo.isNewerVersion(info.latestVersion, skipped)) {
+      return false;
+    }
+    final snoozeUntilMs = prefs.getInt(_prefSnoozeUntil) ?? 0;
+    if (snoozeUntilMs > DateTime.now().millisecondsSinceEpoch) {
+      return false;
+    }
+    return true;
+  }
+
+  Future<void> snoozeUpdatePrompt({
+    Duration duration = const Duration(hours: 24),
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    final until = DateTime.now().add(duration).millisecondsSinceEpoch;
+    await prefs.setInt(_prefSnoozeUntil, until);
+  }
+
+  Future<void> skipUpdateVersion(String version) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_prefSkippedVersion, version.trim());
   }
 
   /// Memeriksa ketersediaan pembaruan dari GitHub Releases
@@ -43,14 +76,26 @@ class UpdateCheckerService {
           data = response.data;
         }
       } catch (e) {
-        // 2. Fallback ke endpoint daftar rilis teratas jika endpoint /latest dibatasi atau gagal
+        // 2. Fallback ke endpoint daftar rilis jika endpoint /latest dibatasi atau gagal
         try {
-          const fallbackUrl = 'https://api.github.com/repos/$_repoOwner/$_repoName/releases?per_page=1';
+          const fallbackUrl = 'https://api.github.com/repos/$_repoOwner/$_repoName/releases?per_page=10';
           final fallbackResp = await _dio.get<List<dynamic>>(fallbackUrl);
           if (fallbackResp.statusCode == 200 &&
               fallbackResp.data != null &&
               fallbackResp.data!.isNotEmpty) {
-            data = fallbackResp.data!.first as Map<String, dynamic>;
+            for (final item in fallbackResp.data!) {
+              if (item is! Map<String, dynamic>) continue;
+              if (item['draft'] == true || item['prerelease'] == true) continue;
+              final tag = item['tag_name']?.toString().trim() ?? '';
+              if (!_semverTagPattern.hasMatch(tag)) continue;
+              if (data == null ||
+                  AppUpdateInfo.isNewerVersion(
+                    tag,
+                    data['tag_name']?.toString() ?? '',
+                  )) {
+                data = item;
+              }
+            }
           }
         } catch (err) {
           AppLogger.warn('UpdateCheckerService', err);
@@ -108,9 +153,16 @@ class UpdateCheckerService {
           );
           if (atomResp.statusCode == 200 && atomResp.data != null) {
             final content = atomResp.data!;
-            final tagMatch = RegExp(r'/releases/tag/([^"]+)').firstMatch(content);
-            if (tagMatch != null) {
-              final tagName = tagMatch.group(1)?.trim() ?? '';
+            final matches = RegExp(r'/releases/tag/([^"]+)').allMatches(content);
+            String tagName = '';
+            for (final m in matches) {
+              final candidate = m.group(1)?.trim() ?? '';
+              if (_semverTagPattern.hasMatch(candidate)) {
+                tagName = candidate;
+                break;
+              }
+            }
+            if (tagName.isNotEmpty) {
               final titleMatch = RegExp(r'<entry>[\s\S]*?<title>(.*?)</title>').firstMatch(content);
               final releaseTitle = titleMatch?.group(1)?.trim() ?? 'Pembaruan The PAMs $tagName';
               final hasUpdate = AppUpdateInfo.isNewerVersion(tagName, currentVersion);
@@ -162,9 +214,11 @@ class UpdateCheckerService {
 
     final savePath = '${targetDir.path}/unpam_update.apk';
     final tempPath = '$savePath.part';
+    final urlMetaPath = '$savePath.url';
 
     final finalFile = File(savePath);
     final tempFile = File(tempPath);
+    final urlMetaFile = File(urlMetaPath);
 
     // Hapus file final lama jika ada agar tidak konflik
     if (await finalFile.exists()) {
@@ -173,6 +227,19 @@ class UpdateCheckerService {
       } catch (err) {
         AppLogger.warn('UpdateCheckerService', err);
       }
+    }
+
+    // Bersihkan .part lama jika URL/versi unduhan berbeda agar tidak korup
+    try {
+      final previousUrl = await urlMetaFile.exists()
+          ? (await urlMetaFile.readAsString()).trim()
+          : '';
+      if (previousUrl != downloadUrl && await tempFile.exists()) {
+        await tempFile.delete();
+      }
+      await urlMetaFile.writeAsString(downloadUrl, flush: true);
+    } catch (err) {
+      AppLogger.warn('UpdateCheckerService', err);
     }
 
     final notifService = NotificationService();

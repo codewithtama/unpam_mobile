@@ -450,10 +450,14 @@ void main() {
       await storage.saveProviderApiKey(AiProviderType.gemini, 'AIzaSy-test-gemini-1\nAIzaSy-test-gemini-2');
       await storage.saveProviderApiKey(AiProviderType.groq, 'gsk_test_groq_key_123');
       await storage.saveProviderApiKey(AiProviderType.openrouter, 'sk-or-v1-test-openrouter-456');
+      await storage.saveProviderApiKey(AiProviderType.bazaarlink, 'bl_test_key_1\nbl_test_key_2');
+      await storage.saveProviderApiKey(AiProviderType.kimi, 'sk-kimi-test-789');
 
       expect(storage.getProviderKeyPool(AiProviderType.gemini).length, 2);
       expect(storage.getProviderApiKey(AiProviderType.groq), 'gsk_test_groq_key_123');
       expect(storage.getProviderApiKey(AiProviderType.openrouter), 'sk-or-v1-test-openrouter-456');
+      expect(storage.getProviderKeyPool(AiProviderType.bazaarlink).length, 2);
+      expect(storage.getProviderApiKey(AiProviderType.kimi), 'sk-kimi-test-789');
     });
 
     test('CloudflareClearanceModal.parseClearancePayload decodes Android double-encoded JSON strings', () {
@@ -728,6 +732,22 @@ void main() {
       ]);
       expect(qwen.first, 'qwen-max');
       expect(qwen, isNot(contains('text-embedding-v3')));
+
+      final bazaarlink = AiService.rankDiscoveredModels(AiProviderType.bazaarlink, [
+        'openai/gpt-4o-mini',
+        'deepseek/deepseek-flash-free',
+        'openai/text-embedding-3-small',
+      ]);
+      expect(bazaarlink.first, 'deepseek/deepseek-flash-free');
+      expect(bazaarlink, isNot(contains('openai/text-embedding-3-small')));
+
+      final kimi = AiService.rankDiscoveredModels(AiProviderType.kimi, [
+        'moonshot-v1-8k',
+        'kimi-k2',
+        'kimi-k3',
+      ]);
+      expect(kimi.first, 'kimi-k3');
+      expect(kimi[1], 'kimi-k2');
     });
 
     test('MentariNativeForumScreen.isOwnForumPost matches student NIM/name and excludes lecturers', () {

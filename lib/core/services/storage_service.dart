@@ -412,8 +412,14 @@ class StorageService {
         return ApiConstants.openaiApiKey;
       case AiProviderType.openrouter:
         return ApiConstants.openrouterApiKey;
+      case AiProviderType.bazaarlink:
+        return ApiConstants.bazaarlinkApiKey;
+      case AiProviderType.kimi:
+        return ApiConstants.kimiApiKey;
       case AiProviderType.freeCloud:
         return null;
+      default:
+        return 'unpam_${provider.name}_api_key';
     }
   }
 

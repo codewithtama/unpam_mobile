@@ -255,8 +255,56 @@ class AiService {
           );
           return res.statusCode == 200;
 
+        case AiProviderType.bazaarlink:
+          final res = await _dio.get<Map<String, dynamic>>(
+            'https://api.bazaarlink.ai/v1/models',
+            options: Options(
+              headers: {'Authorization': 'Bearer $cleanKey'},
+              sendTimeout: const Duration(seconds: 10),
+              receiveTimeout: const Duration(seconds: 15),
+            ),
+          );
+          return res.statusCode == 200;
+
+        case AiProviderType.kimi:
+          final res = await _dio.get<Map<String, dynamic>>(
+            'https://api.moonshot.ai/v1/models',
+            options: Options(
+              headers: {'Authorization': 'Bearer $cleanKey'},
+              sendTimeout: const Duration(seconds: 10),
+              receiveTimeout: const Duration(seconds: 15),
+            ),
+          );
+          return res.statusCode == 200;
+
         case AiProviderType.freeCloud:
           return true;
+
+        case AiProviderType.cloudflare:
+          final cf = _parseCloudflareCredentials(cleanKey);
+          if (cf == null) return false;
+          final res = await _dio.get<Map<String, dynamic>>(
+            'https://api.cloudflare.com/client/v4/accounts/${cf.accountId}/ai/models/search?per_page=1',
+            options: Options(
+              headers: {'Authorization': 'Bearer ${cf.token}'},
+              sendTimeout: const Duration(seconds: 10),
+              receiveTimeout: const Duration(seconds: 15),
+            ),
+          );
+          return res.statusCode == 200;
+
+        default:
+          final spec = _openAiCompatSpecs[provider];
+          if (spec == null) return false;
+          final res = await _dio.get<Map<String, dynamic>>(
+            '${spec.baseUrl}/models',
+            options: Options(
+              headers: {'Authorization': 'Bearer $cleanKey'},
+              sendTimeout: const Duration(seconds: 10),
+              receiveTimeout: const Duration(seconds: 15),
+            ),
+          );
+          return res.statusCode == 200;
       }
     } catch (_) {
       return false;
@@ -685,12 +733,162 @@ class AiService {
         if (lastOpenRouterErr != null) throw lastOpenRouterErr;
         throw Exception('OpenRouter tidak memberikan respons');
 
+      case AiProviderType.bazaarlink:
+        final bazaarModelsToTry = await _resolveModelsForProvider(
+          AiProviderType.bazaarlink,
+          apiKey,
+        );
+        DioException? lastBazaarErr;
+        var onlyBazaarFreeAfter402 = false;
+        for (final m in bazaarModelsToTry) {
+          final isFree = m.endsWith('-free') || m.endsWith(':free');
+          if (onlyBazaarFreeAfter402 && !isFree) continue;
+          try {
+            return await _callOpenAiWithVision(
+              url: 'https://api.bazaarlink.ai/v1/chat/completions',
+              apiKey: apiKey,
+              model: m,
+              systemPrompt: systemPrompt,
+              userPrompt: prompt,
+              imageBytes: imageBytes,
+              mimeType: mimeType,
+              temperature: temperature,
+              maxOutputTokens: maxOutputTokens,
+              jsonMode: jsonMode,
+            );
+          } on DioException catch (e) {
+            lastBazaarErr = e;
+            final code = e.response?.statusCode;
+            if (code == 401 || code == 403) rethrow;
+            if (code == 402) {
+              onlyBazaarFreeAfter402 = true;
+            }
+            continue;
+          }
+        }
+        if (lastBazaarErr != null) throw lastBazaarErr;
+        throw Exception('BazaarLink tidak memberikan respons');
+
+      case AiProviderType.kimi:
+        final kimiModelsToTry = await _resolveModelsForProvider(
+          AiProviderType.kimi,
+          apiKey,
+        );
+        DioException? lastKimiErr;
+        for (final m in kimiModelsToTry) {
+          try {
+            return await _callOpenAiCompatible(
+              url: 'https://api.moonshot.ai/v1/chat/completions',
+              apiKey: apiKey,
+              model: m,
+              systemPrompt: systemPrompt,
+              userPrompt: prompt,
+              temperature: temperature,
+              maxOutputTokens: maxOutputTokens,
+              jsonMode: jsonMode,
+            );
+          } on DioException catch (e) {
+            lastKimiErr = e;
+            final code = e.response?.statusCode;
+            if (code == 401 || code == 403) rethrow;
+            continue;
+          }
+        }
+        if (lastKimiErr != null) throw lastKimiErr;
+        throw Exception('Kimi tidak memberikan respons');
+
       case AiProviderType.freeCloud:
         final cloudMsg = await _askFreeCloudAi(
           prompt: prompt,
           courseName: courseName,
         );
         return cloudMsg.content;
+
+      case AiProviderType.cloudflare:
+        final cf = _parseCloudflareCredentials(apiKey);
+        if (cf == null) {
+          throw Exception(
+            'Format kunci Cloudflare harus ACCOUNT_ID|API_TOKEN.',
+          );
+        }
+        final cfUrl =
+            'https://api.cloudflare.com/client/v4/accounts/${cf.accountId}/ai/v1/chat/completions';
+        final cfModels = await _resolveModelsForProvider(
+          AiProviderType.cloudflare,
+          apiKey,
+        );
+        DioException? lastCfErr;
+        for (final m in cfModels) {
+          try {
+            return await _callOpenAiCompatible(
+              url: cfUrl,
+              apiKey: cf.token,
+              model: m,
+              systemPrompt: systemPrompt,
+              userPrompt: prompt,
+              temperature: temperature,
+              maxOutputTokens: maxOutputTokens,
+              jsonMode: jsonMode,
+            );
+          } on DioException catch (e) {
+            lastCfErr = e;
+            final code = e.response?.statusCode;
+            if (code == 401 || code == 403) rethrow;
+            continue;
+          }
+        }
+        if (lastCfErr != null) throw lastCfErr;
+        throw Exception('Cloudflare Workers AI tidak memberikan respons');
+
+      default:
+        final compatProvider = option.provider;
+        final spec = _openAiCompatSpecs[compatProvider];
+        if (spec == null) {
+          throw Exception('Provider AI ${compatProvider.name} belum dikonfigurasi');
+        }
+        final compatModels = await _resolveModelsForProvider(compatProvider, apiKey);
+        DioException? lastCompatErr;
+        var onlyFreeAfter402 = false;
+        for (final m in compatModels) {
+          final isFree = m.endsWith(':free') || m.endsWith('-free');
+          if (spec.freeOnlyOn402 && onlyFreeAfter402 && !isFree) continue;
+          try {
+            if (spec.supportsVision) {
+              return await _callOpenAiWithVision(
+                url: '${spec.baseUrl}/chat/completions',
+                apiKey: apiKey,
+                model: m,
+                systemPrompt: systemPrompt,
+                userPrompt: prompt,
+                imageBytes: imageBytes,
+                mimeType: mimeType,
+                temperature: temperature,
+                maxOutputTokens: maxOutputTokens,
+                jsonMode: jsonMode,
+              );
+            }
+            return await _callOpenAiCompatible(
+              url: '${spec.baseUrl}/chat/completions',
+              apiKey: apiKey,
+              model: m,
+              systemPrompt: systemPrompt,
+              userPrompt: prompt,
+              temperature: temperature,
+              maxOutputTokens: maxOutputTokens,
+              jsonMode: jsonMode,
+            );
+          } on DioException catch (e) {
+            lastCompatErr = e;
+            final code = e.response?.statusCode;
+            if (code == 401 || code == 403) rethrow;
+            if (code == 402 && spec.freeOnlyOn402) {
+              onlyFreeAfter402 = true;
+            }
+            continue;
+          }
+        }
+        if (lastCompatErr != null) throw lastCompatErr;
+        throw Exception('${compatProvider.name} tidak memberikan respons');
     }
   }
 
@@ -769,6 +967,170 @@ class AiService {
     'openai/gpt-4o-mini',
   ];
 
+  static const List<String> _bazaarlinkCandidateModels = [
+    'deepseek/deepseek-flash-free',
+    'openai/gpt-4o-mini',
+    'deepseek/deepseek-chat',
+    'google/gemini-2.0-flash-001',
+  ];
+
+  static const List<String> _kimiCandidateModels = [
+    'kimi-k2',
+    'kimi-k2-turbo-preview',
+    'kimi-k3',
+    'kimi-latest',
+  ];
+
+  static ({String accountId, String token})? _parseCloudflareCredentials(
+    String raw,
+  ) {
+    final clean = raw.trim();
+    final sep = clean.contains('|') ? '|' : (clean.contains(':') ? ':' : null);
+    if (sep == null) return null;
+    final idx = clean.indexOf(sep);
+    final accountId = clean.substring(0, idx).trim();
+    final token = clean.substring(idx + 1).trim();
+    if (accountId.isEmpty || token.isEmpty) return null;
+    return (accountId: accountId, token: token);
+  }
+
+  static const Map<AiProviderType, ({String baseUrl, List<String> defaultModels, bool supportsVision, bool freeOnlyOn402})>
+      _openAiCompatSpecs = {
+    AiProviderType.mistral: (
+      baseUrl: 'https://api.mistral.ai/v1',
+      defaultModels: ['mistral-large-3', 'ministral-3-14b', 'ministral-3-8b', 'ministral-3-3b'],
+      supportsVision: true,
+      freeOnlyOn402: false,
+    ),
+    AiProviderType.xai: (
+      baseUrl: 'https://api.x.ai/v1',
+      defaultModels: ['grok-2', 'grok-2-mini'],
+      supportsVision: false,
+      freeOnlyOn402: false,
+    ),
+    AiProviderType.cohere: (
+      baseUrl: 'https://api.cohere.com/compatibility/v1',
+      defaultModels: ['command-a-03-2025', 'command-a-reasoning-08-2025', 'c4ai-aya-expanse-32b', 'command-a-vision-07-2025'],
+      supportsVision: true,
+      freeOnlyOn402: false,
+    ),
+    AiProviderType.nvidiaNim: (
+      baseUrl: 'https://integrate.api.nvidia.com/v1',
+      defaultModels: ['deepseek-ai-deepseek-v4-1-flash', 'moonshotai-kimi-k3-1-pro', 'minimaxai-minimax-m3-1-flash', 'nemotron-3-5-super-vl-120b-a12b'],
+      supportsVision: true,
+      freeOnlyOn402: false,
+    ),
+    AiProviderType.ollamaCloud: (
+      baseUrl: 'https://ollama.com/v1',
+      defaultModels: ['deepseek-v4-pro', 'minimax-m3'],
+      supportsVision: false,
+      freeOnlyOn402: false,
+    ),
+    AiProviderType.zhipu: (
+      baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
+      defaultModels: ['glm-4.7-flash', 'glm-4.5-flash', 'glm-4-5-air', 'glm-4.6v-flash'],
+      supportsVision: true,
+      freeOnlyOn402: false,
+    ),
+    AiProviderType.siliconflow: (
+      baseUrl: 'https://api.siliconflow.cn/v1',
+      defaultModels: ['XingChenAGI/Xing4.0-29B', 'tencent/Hunyuan-MT-7B'],
+      supportsVision: false,
+      freeOnlyOn402: false,
+    ),
+    AiProviderType.modelscope: (
+      baseUrl: 'https://api-inference.modelscope.cn/v1',
+      defaultModels: ['Qwen/Qwen3.5-27B', 'Qwen/Qwen3.5-35B-A3B', 'glm-5-1', 'minimax-m3'],
+      supportsVision: false,
+      freeOnlyOn402: false,
+    ),
+    AiProviderType.ovhcloud: (
+      baseUrl: 'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1',
+      defaultModels: ['Qwen3.8-27B', 'Qwen3.6-27B', 'Qwen3.5-397B-A17B', 'Qwen3.5-9B'],
+      supportsVision: false,
+      freeOnlyOn402: false,
+    ),
+    AiProviderType.kiloCode: (
+      baseUrl: 'https://api.kilo.ai/api/gateway',
+      defaultModels: ['nvidia/nemotron-3-ultra-550b-a55b:free', 'nvidia/nemotron-3.5-lightning:free', 'nvidia/nemotron-3.5-super-vl:free', 'reflection-beam-free'],
+      supportsVision: true,
+      freeOnlyOn402: true,
+    ),
+    AiProviderType.llm7: (
+      baseUrl: 'https://api.llm7.io/v1',
+      defaultModels: ['deepseek-v4-pro', 'glm-5-3-flash', 'glm-5-2', 'minimax-m3'],
+      supportsVision: false,
+      freeOnlyOn402: false,
+    ),
+    AiProviderType.aionLabs: (
+      baseUrl: 'https://api.aionlabs.ai/v1',
+      defaultModels: ['aion-labs/aion-3.0', 'aion-labs/aion-3.0-mini', 'aion-labs/aion-2.0', 'aion-labs/aion-rp-llama-3.1-8b'],
+      supportsVision: false,
+      freeOnlyOn402: false,
+    ),
+    AiProviderType.axforge: (
+      baseUrl: 'https://api.axforge.ai/v1',
+      defaultModels: ['glm-5.3-flash', 'qwen3.8-flash-next', 'mimo-v2.6-flash', 'qwen3.8-27b'],
+      supportsVision: false,
+      freeOnlyOn402: false,
+    ),
+    AiProviderType.chutes: (
+      baseUrl: 'https://llm.chutes.ai/v1',
+      defaultModels: ['deepseek-r1', 'llama-3-1-70b'],
+      supportsVision: false,
+      freeOnlyOn402: false,
+    ),
+    AiProviderType.glhf: (
+      baseUrl: 'https://glhf.chat/api/openai/v1',
+      defaultModels: ['llama-3-1-70b', 'mixtral-8x7b'],
+      supportsVision: false,
+      freeOnlyOn402: false,
+    ),
+    AiProviderType.gonkaBroker: (
+      baseUrl: 'https://proxy.gonkabroker.com/v1',
+      defaultModels: ['deepseek-ai/DeepSeek-V4-Flash-0731', 'zai-org/GLM-5.3-Flash', 'MiniMaxAI/MiniMax-M2.7'],
+      supportsVision: false,
+      freeOnlyOn402: false,
+    ),
+    AiProviderType.opencodeZen: (
+      baseUrl: 'https://opencode.ai/zen/v1',
+      defaultModels: ['deepseek-v4-flash', 'deepseek-v4-1-flash', 'deepseek-v4-pro', 'glm-5-2'],
+      supportsVision: false,
+      freeOnlyOn402: false,
+    ),
+    AiProviderType.runcrate: (
+      baseUrl: 'https://api.runcrate.ai/v1',
+      defaultModels: ['deepseek-ai/DeepSeek-V4.1-Flash', 'Qwen/Qwen3.8-Flash', 'zai-org/GLM-5.3-Flash', 'zai-org/GLM-5.3'],
+      supportsVision: false,
+      freeOnlyOn402: false,
+    ),
+    AiProviderType.agnes: (
+      baseUrl: 'https://api.agnes-ai.com/v1',
+      defaultModels: ['agnes-3-0-flash', 'agnes-2-5-flash'],
+      supportsVision: false,
+      freeOnlyOn402: false,
+    ),
+    AiProviderType.cline: (
+      baseUrl: 'https://api.cline.bot/v1',
+      defaultModels: ['cline-free-nemotron-3-5-super-vl', 'nemotron-3-5-lightning'],
+      supportsVision: true,
+      freeOnlyOn402: true,
+    ),
+    AiProviderType.perch: (
+      baseUrl: 'https://api.perch.ai/v1',
+      defaultModels: ['deepseek-v4-1-flash-1017', 'glm-5-3-flash', 'crouton-alpha'],
+      supportsVision: false,
+      freeOnlyOn402: false,
+    ),
+  };
+
+  static const List<String> _cloudflareCandidateModels = [
+    '@cf/google/gemma-4-26b-a4b-it',
+    '@cf/meta/llama-4-scout-17b-16e-instruct',
+    '@cf/zai-org/glm-4.7-flash',
+    '@cf/mistralai/mistral-small-3.1-24b-instruct',
+  ];
+
   String _extractGeminiAnswerText(Map<String, dynamic>? data) {
     if (data == null) return '';
     final candidates = data['candidates'] as List<dynamic>?;
@@ -815,8 +1177,16 @@ class AiService {
         return _openaiCandidateModels;
       case AiProviderType.openrouter:
         return _openrouterCandidateModels;
+      case AiProviderType.bazaarlink:
+        return _bazaarlinkCandidateModels;
+      case AiProviderType.kimi:
+        return _kimiCandidateModels;
+      case AiProviderType.cloudflare:
+        return _cloudflareCandidateModels;
       case AiProviderType.freeCloud:
         return const ['openai'];
+      default:
+        return _openAiCompatSpecs[provider]?.defaultModels ?? const [];
     }
   }
 
@@ -827,7 +1197,8 @@ class AiService {
     List<String> rawIds,
   ) {
     bool isNonChat(String l) =>
-        l.contains('embedding') ||
+        l.contains('embed') ||
+        l.contains('rerank') ||
         l.contains('whisper') ||
         l.contains('tts') ||
         l.contains('audio') ||
@@ -880,9 +1251,15 @@ class AiService {
           if (l.contains('search') || l.contains('instruct')) continue;
           break;
         case AiProviderType.openrouter:
+        case AiProviderType.bazaarlink:
           if (!l.contains('/')) continue;
           break;
+        case AiProviderType.kimi:
+          if (!(l.contains('kimi') || l.contains('moonshot'))) continue;
+          break;
         case AiProviderType.freeCloud:
+          break;
+        default:
           break;
       }
       if (!filtered.contains(id)) filtered.add(id);
@@ -957,8 +1334,33 @@ class AiService {
             }
           }
           return s;
+        case AiProviderType.bazaarlink:
+          var s = 0;
+          if (l.contains('deepseek/deepseek-flash-free')) s += 310;
+          if (l.endsWith('-free') || l.endsWith(':free')) s += 260;
+          if (l.contains('deepseek/deepseek-chat')) s += 280;
+          if (l.contains('openai/gpt-4o-mini')) s += 250;
+          if (l.contains('google/gemini')) s += 240;
+          return s;
+        case AiProviderType.kimi:
+          var s = 0;
+          if (l.contains('kimi-k3')) s += 340;
+          if (l.contains('kimi-k2')) s += 300;
+          if (l.contains('kimi-latest')) s += 260;
+          if (l.contains('turbo')) s += 20;
+          if (l.contains('moonshot')) s += 120;
+          return s;
         case AiProviderType.freeCloud:
           return 100;
+        default:
+          var s = 100;
+          if (l.endsWith(':free') || l.endsWith('-free')) s += 260;
+          if (l.contains('deepseek-v4') || l.contains('v4.1') || l.contains('v4-1')) s += 240;
+          if (l.contains('kimi-k3') || l.contains('glm-5') || l.contains('qwen3.8')) s += 230;
+          if (l.contains('nemotron-3') || l.contains('large-3') || l.contains('command-a')) s += 220;
+          if (l.contains('gemma-4') || l.contains('llama-4') || l.contains('glm-4.7')) s += 210;
+          if (l.contains('flash') || l.contains('pro')) s += 20;
+          return s;
       }
     }
 
@@ -1090,7 +1492,44 @@ class AiService {
           );
           break;
 
+        case AiProviderType.bazaarlink:
+          res = await _dio.get<Map<String, dynamic>>(
+            'https://api.bazaarlink.ai/v1/models',
+            options: Options(
+              headers: {'Authorization': 'Bearer $apiKey'},
+              sendTimeout: const Duration(seconds: 8),
+              receiveTimeout: const Duration(seconds: 10),
+            ),
+          );
+          break;
+
+        case AiProviderType.kimi:
+          res = await _dio.get<Map<String, dynamic>>(
+            'https://api.moonshot.ai/v1/models',
+            options: Options(
+              headers: {'Authorization': 'Bearer $apiKey'},
+              sendTimeout: const Duration(seconds: 8),
+              receiveTimeout: const Duration(seconds: 10),
+            ),
+          );
+          break;
+
         case AiProviderType.freeCloud:
+          break;
+        case AiProviderType.cloudflare:
+          break;
+        default:
+          final spec = _openAiCompatSpecs[provider];
+          if (spec != null) {
+            res = await _dio.get<Map<String, dynamic>>(
+              '${spec.baseUrl}/models',
+              options: Options(
+                headers: {'Authorization': 'Bearer $apiKey'},
+                sendTimeout: const Duration(seconds: 8),
+                receiveTimeout: const Duration(seconds: 10),
+              ),
+            );
+          }
           break;
       }
 

@@ -347,7 +347,21 @@ class _UpdateDialogState extends State<UpdateDialog> {
       actions: [
         if (!_isDownloading) ...[
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () async {
+              await widget.updateService
+                  .skipUpdateVersion(widget.updateInfo.latestVersion);
+              if (context.mounted) Navigator.pop(context);
+            },
+            child: const Text(
+              'Lewati',
+              style: TextStyle(color: AppTheme.textMuted, fontSize: 12),
+            ),
+          ),
+          TextButton(
+            onPressed: () async {
+              await widget.updateService.snoozeUpdatePrompt();
+              if (context.mounted) Navigator.pop(context);
+            },
             child: const Text('Nanti Saja', style: TextStyle(color: AppTheme.textMuted)),
           ),
           if (_errorMessage != null)

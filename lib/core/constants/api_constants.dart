@@ -65,6 +65,8 @@ class ApiConstants {
   static const String qwenApiKey = 'unpam_qwen_api_key';
   static const String openaiApiKey = 'unpam_openai_api_key';
   static const String openrouterApiKey = 'unpam_openrouter_api_key';
+  static const String bazaarlinkApiKey = 'unpam_bazaarlink_api_key';
+  static const String kimiApiKey = 'unpam_kimi_api_key';
 
   // Schedule & Deadline Tracker Keys
   static const String scheduleCacheKey = 'unpam_schedule_cache_v1';

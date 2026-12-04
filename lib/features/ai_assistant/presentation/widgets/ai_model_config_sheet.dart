@@ -48,10 +48,12 @@ class AiModelConfigSheet extends StatefulWidget {
 
 class _AiModelConfigSheetState extends State<AiModelConfigSheet> {
   final TextEditingController _keyController = TextEditingController();
+  final TextEditingController _searchController = TextEditingController();
   final FocusNode _keyFocusNode = FocusNode();
   final ScrollController _scrollController = ScrollController();
 
   AiModelOption? _editingOption;
+  String _providerQuery = '';
   bool _obscure = false;
   bool _isSaving = false;
   String? _statusMessage;
@@ -85,6 +87,7 @@ class _AiModelConfigSheetState extends State<AiModelConfigSheet> {
   void dispose() {
     _keyFocusNode.removeListener(_onFocusChanged);
     _keyController.dispose();
+    _searchController.dispose();
     _keyFocusNode.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -191,8 +194,18 @@ class _AiModelConfigSheetState extends State<AiModelConfigSheet> {
         return Icons.bolt_rounded;
       case AiProviderType.openrouter:
         return Icons.hub_rounded;
+      case AiProviderType.bazaarlink:
+        return Icons.link_rounded;
+      case AiProviderType.kimi:
+        return Icons.nights_stay_rounded;
       case AiProviderType.freeCloud:
         return Icons.cloud_done_rounded;
+      case AiProviderType.cloudflare:
+        return Icons.cloud_queue_rounded;
+      case AiProviderType.nvidiaNim:
+        return Icons.memory_rounded;
+      default:
+        return Icons.auto_awesome_mosaic_rounded;
     }
   }
 
@@ -781,7 +794,46 @@ class _AiModelConfigSheetState extends State<AiModelConfigSheet> {
             ],
           ),
         ),
-        ...aiProv.availableModels.map((opt) {
+        Container(
+          margin: const EdgeInsets.only(bottom: 10),
+          child: TextField(
+            controller: _searchController,
+            onChanged: (v) => setState(() => _providerQuery = v.trim().toLowerCase()),
+            style: TextStyle(fontSize: 13, color: colors.textPrimary),
+            decoration: InputDecoration(
+              hintText: 'Cari provider AI (Gemini, NVIDIA, Kimi, Mistral...)',
+              hintStyle: TextStyle(fontSize: 12.5, color: colors.textMuted),
+              prefixIcon: Icon(Icons.search_rounded, size: 18, color: colors.textMuted),
+              suffixIcon: _providerQuery.isNotEmpty
+                  ? IconButton(
+                      icon: Icon(Icons.close_rounded, size: 16, color: colors.textMuted),
+                      onPressed: () {
+                        _searchController.clear();
+                        setState(() => _providerQuery = '');
+                      },
+                    )
+                  : null,
+              isDense: true,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              filled: true,
+              fillColor: colors.surfaceAlt,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide(color: colors.border),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide(color: colors.border),
+              ),
+            ),
+          ),
+        ),
+        ...aiProv.availableModels.where((opt) {
+          if (_providerQuery.isEmpty) return true;
+          return opt.name.toLowerCase().contains(_providerQuery) ||
+              opt.shortName.toLowerCase().contains(_providerQuery) ||
+              opt.description.toLowerCase().contains(_providerQuery);
+        }).map((opt) {
           final isSelected = opt.id == aiProv.activeModel.id;
           final hasKey = aiProv.hasKeyForModel(opt);
           final isCustomProvider = opt.provider != AiProviderType.freeCloud;
