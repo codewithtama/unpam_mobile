@@ -497,7 +497,10 @@ class _ThePamsRefreshIndicatorState extends State<ThePamsRefreshIndicator> {
       _pullOffset = widget.triggerDistance;
     });
     try {
-      await widget.onRefresh();
+      await Future.wait<void>([
+        widget.onRefresh(),
+        Future<void>.delayed(const Duration(milliseconds: 650)),
+      ]);
     } finally {
       if (mounted) {
         setState(() {

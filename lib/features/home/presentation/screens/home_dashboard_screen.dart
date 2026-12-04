@@ -188,6 +188,21 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
       mentari.fetchCourses(forceRefresh: true),
       schedule.syncScheduleWithPortal(forceRefresh: true),
     ]);
+
+    if (!mounted) return;
+    if (mentari.needsCloudflareVerify) {
+      ThePamsToast.error(
+        context,
+        'Sesi Mentari butuh verifikasi Cloudflare / login ulang.',
+      );
+    } else if (mentari.error != null || portal.biodata.error != null) {
+      ThePamsToast.info(
+        context,
+        'Sebagian data gagal dimuat. Periksa koneksi atau sesi portal.',
+      );
+    } else {
+      ThePamsToast.success(context, 'Data Beranda berhasil diperbarui.');
+    }
   }
 
   Widget _buildForumNotifStatusBar(

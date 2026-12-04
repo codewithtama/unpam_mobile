@@ -772,12 +772,25 @@ class MentariProvider extends ChangeNotifier {
 
   /// Memilih maksimal [maxPerCourse] pertemuan paling relevan (pertemuan aktif + tetangganya)
   /// untuk sinkronisasi topik forum latar belakang agar tidak memicu rate-limit/WAF Cloudflare.
+  static bool _sectionHasForum(MentariSectionModel sec) {
+    return sec.modules.any(
+      (mod) =>
+          (mod.type == MentariModuleType.forum ||
+              mod.kodeTemplate.toUpperCase() == 'FORUM_DISKUSI') &&
+          mod.rawId.isNotEmpty,
+    );
+  }
+
   static List<MentariSectionModel> selectSectionsForForumSync(
     List<MentariSectionModel> sections, {
     required int activeMeetingNumber,
-    int maxPerCourse = 2,
+    int maxPerCourse = 3,
   }) {
-    final valid = sections.where((s) => s.sectionNumber > 0).toList();
+    final withForum =
+        sections.where((s) => s.sectionNumber > 0 && _sectionHasForum(s)).toList();
+    final valid = withForum.isNotEmpty
+        ? withForum
+        : sections.where((s) => s.sectionNumber > 0).toList();
     if (valid.length <= maxPerCourse) return valid;
 
     final ranked = List<MentariSectionModel>.from(valid)
@@ -818,28 +831,52 @@ class MentariProvider extends ChangeNotifier {
         }
       }).catchError((_) {});
 
-      // 1b. Pastikan mata kuliah yang belum punya sections tetap termuat (maks 4 MK)
-      var loadedMissingCount = 0;
-      for (final course in courses) {
-        if (loadedMissingCount >= 4) break;
-        final secs = _courseSections[course.id] ?? course.sections;
-        if (secs.isNotEmpty) continue;
+      // 1b. Pastikan SEMUA mata kuliah yang belum punya sections termuat dulu
+      if (_courses.isEmpty && hasActiveSession) {
         try {
-          final bundle = await _service.fetchCourseDetailBundle(
-            course.id,
-            courseCode: course.courseCode,
-          );
-          if (bundle.$1.isNotEmpty) {
-            _courseSections[course.id] = bundle.$1;
+          final fetched = await _service.fetchEnrolledCourses();
+          if (fetched.isNotEmpty) {
+            _courses = fetched;
+            _hydrateSectionsFromCache(fetched);
           }
-          loadedMissingCount++;
         } catch (err) {
           AppLogger.warn('MentariProvider', err);
-          break;
         }
       }
 
-      // 2. Kumpulkan hanya forum pada pertemuan aktif per mata kuliah (anti-burst WAF)
+      final missingSectionCourses = courses
+          .where((c) => (_courseSections[c.id] ?? c.sections).isEmpty)
+          .toList();
+      var hitSectionCloudflare = false;
+      for (var i = 0;
+          i < missingSectionCourses.length && !hitSectionCloudflare;
+          i += 2) {
+        final batch = missingSectionCourses.skip(i).take(2).toList();
+        await Future.wait(
+          batch.map((course) async {
+            if (hitSectionCloudflare) return;
+            try {
+              final bundle = await _service.fetchCourseDetailBundle(
+                course.id,
+                courseCode: course.courseCode ??
+                    (course.idNumber.isNotEmpty ? course.idNumber : null),
+              );
+              if (bundle.$1.isNotEmpty) {
+                _courseSections[course.id] = bundle.$1;
+              }
+            } on CloudflareChallengeException {
+              hitSectionCloudflare = true;
+            } catch (err) {
+              AppLogger.warn('MentariProvider', err);
+            }
+          }),
+        );
+        if (i + 2 < missingSectionCourses.length && !hitSectionCloudflare) {
+          await Future.delayed(const Duration(milliseconds: 120));
+        }
+      }
+
+      // 2. Kumpulkan forum dari SELURUH mata kuliah (terbuka maupun belum dibuka)
       final forumMetaList = <({
         int courseId,
         String courseCode,
@@ -856,18 +893,13 @@ class MentariProvider extends ChangeNotifier {
         final targetSections = selectSectionsForForumSync(
           secs,
           activeMeetingNumber: step.activeMeetingNumber,
-          maxPerCourse: 2,
+          maxPerCourse: 3,
         );
         for (final sec in targetSections) {
           for (final mod in sec.modules) {
             if ((mod.type == MentariModuleType.forum ||
                     mod.kodeTemplate.toUpperCase() == 'FORUM_DISKUSI') &&
                 mod.rawId.isNotEmpty) {
-              if (mod.isLockedByWarning) {
-                _emptyForumIds.add(mod.rawId);
-                _activeForumIds.remove(mod.rawId);
-                continue;
-              }
               forumMetaList.add((
                 courseId: course.id,
                 courseCode: course.courseCode ?? course.idNumber,

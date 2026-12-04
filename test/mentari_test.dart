@@ -588,6 +588,38 @@ void main() {
       expect(selected.length, 2);
       expect(selected.first.sectionNumber, 12);
       expect(selected.last.sectionNumber, anyOf(11, 13));
+
+      const mixedSections = [
+        MentariSectionModel(
+          id: 10,
+          name: 'Pertemuan 10 (UTS)',
+          summary: '',
+          sectionNumber: 10,
+          modules: [],
+        ),
+        MentariSectionModel(
+          id: 9,
+          name: 'Pertemuan 9',
+          summary: '',
+          sectionNumber: 9,
+          modules: [
+            MentariModuleModel(
+              id: 901,
+              rawId: 'forum-9',
+              name: 'Forum Diskusi',
+              type: MentariModuleType.forum,
+              kodeTemplate: 'FORUM_DISKUSI',
+            ),
+          ],
+        ),
+      ];
+      final onlyForumSec = MentariProvider.selectSectionsForForumSync(
+        mixedSections,
+        activeMeetingNumber: 10,
+        maxPerCourse: 1,
+      );
+      expect(onlyForumSec.length, 1);
+      expect(onlyForumSec.first.sectionNumber, 9);
     });
   });
 }
