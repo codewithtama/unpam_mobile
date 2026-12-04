@@ -157,11 +157,16 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
     if (portal.studentPhotoBytes == null && !portal.isLoadingStudentPhoto) {
       unawaited(portal.fetchStudentPhoto());
     }
-    if ((!mentari.hasCourses || (hasSatuContext && !storage.hasMentariToken)) &&
-        !mentari.isLoading) {
+    final mentariNeedsSync = !mentari.hasCourses ||
+        (hasSatuContext && !storage.hasMentariToken) ||
+        mentari.lastSyncedAt == null ||
+        DateTime.now().difference(mentari.lastSyncedAt!) >
+            const Duration(minutes: 10);
+    if (mentariNeedsSync && !mentari.isLoading) {
       unawaited(
         mentari.fetchCourses(
-          forceRefresh: hasSatuContext && !storage.hasMentariToken,
+          forceRefresh: mentari.hasCourses ||
+              (hasSatuContext && !storage.hasMentariToken),
         ),
       );
     }

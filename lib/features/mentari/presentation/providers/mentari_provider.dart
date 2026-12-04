@@ -30,6 +30,7 @@ class MentariProvider extends ChangeNotifier {
   bool _isLoadingCourses = false;
   bool _isLoadingSections = false;
   bool _isPrefetchingDetails = false;
+  Future<void>? _prefetchFuture;
   bool _isSyncingTopicsAndNotifs = false;
   bool _needsCloudflareVerify = false;
   String? _error;
@@ -623,8 +624,30 @@ class MentariProvider extends ChangeNotifier {
     List<MentariCourseModel> courses, {
     bool forceRefresh = false,
   }) async {
-    if (_isPrefetchingDetails) return;
+    if (_isPrefetchingDetails) {
+      if (!forceRefresh) return;
+      await _prefetchFuture;
+    }
     _isPrefetchingDetails = true;
+    final run = _runPrefetchCourseDetails(
+      courses,
+      forceRefresh: forceRefresh,
+    );
+    _prefetchFuture = run;
+    try {
+      await run;
+    } finally {
+      if (identical(_prefetchFuture, run)) {
+        _prefetchFuture = null;
+      }
+      _isPrefetchingDetails = false;
+    }
+  }
+
+  Future<void> _runPrefetchCourseDetails(
+    List<MentariCourseModel> courses, {
+    bool forceRefresh = false,
+  }) async {
     var anyUpdated = false;
     try {
       final targets = courses
@@ -669,7 +692,6 @@ class MentariProvider extends ChangeNotifier {
         await syncForumTopicsAndNotifications(forceRefresh: forceRefresh);
       }
     } finally {
-      _isPrefetchingDetails = false;
       if (anyUpdated) {
         notifyListeners();
       }
@@ -1043,7 +1065,11 @@ class MentariProvider extends ChangeNotifier {
       _lastSyncedAt = DateTime.now();
       _hydrateSectionsFromCache(result);
       onCoursesOrSectionsSynced?.call();
-      _prefetchCourseDetailsInBackground(result, forceRefresh: forceRefresh);
+      if (forceRefresh) {
+        await _prefetchCourseDetailsInBackground(result, forceRefresh: true);
+      } else {
+        _prefetchCourseDetailsInBackground(result, forceRefresh: false);
+      }
     } on CloudflareChallengeException catch (e) {
       _needsCloudflareVerify = true;
       _error = e.message;
@@ -1076,6 +1102,9 @@ class MentariProvider extends ChangeNotifier {
         _courseParticipants[courseId] = bundle.$2;
       }
       onCoursesOrSectionsSynced?.call();
+      if (forceRefresh) {
+        syncForumTopicsAndNotifications(forceRefresh: true);
+      }
     } on CloudflareChallengeException catch (e) {
       _needsCloudflareVerify = true;
       _error = e.message;
@@ -1098,6 +1127,11 @@ class MentariProvider extends ChangeNotifier {
     _courses = [];
     _courseSections.clear();
     _courseParticipants.clear();
+    _activeForumIds.clear();
+    _emptyForumIds.clear();
+    _forumReplyNotifications = [];
+    _lastSyncedAt = null;
+    _lastForumTopicSyncAt = null;
     notifyListeners();
   }
 }
