@@ -506,7 +506,11 @@ class AiService {
           mimeType: mimeType,
         );
 
-        final msg = _parseQuizAndBuildMessage(resultText, courseName);
+        final msg = _parseQuizAndBuildMessage(
+          resultText,
+          courseName,
+          allowQuizCards: isQuizGenerationRequest(cleanPrompt),
+        );
         if (!hasImage) _cache[cacheKey] = msg;
         return msg;
       } on DioException catch (e) {
@@ -657,12 +661,15 @@ class AiService {
     bool jsonMode = false,
     int thinkingBudget = 256,
   }) async {
+    final quizHint = isQuizGenerationRequest(prompt)
+        ? 'Sertakan 2-3 soal pilihan ganda di akhir dengan format JSON khusus dalam tag ```json_quiz [{"question": "...", "options": ["A. ...", "B. ...", "C. ...", "D. ..."], "correctIndex": 0, "explanation": "..."}] ```. '
+        : 'JANGAN membuat latihan soal pilihan ganda atau blok ```json_quiz``` kecuali diminta secara eksplisit. ';
     final systemPrompt = systemPromptOverride ??
         'Anda adalah UNPAM AI, asisten akademik cerdas untuk mahasiswa Universitas Pamulang. '
             'Jawab pertanyaan atau tugas mahasiswa secara tepat, mendalam, akurat, to-the-point, dan edukatif dalam Bahasa Indonesia yang profesional dan ramah. '
             'Jika pertanyaan adalah soal kuis pilihan ganda, sebutkan opsi jawaban yang benar secara tegas di awal, kemudian berikan pembahasan rasional dan konsep dasarnya. '
             'Jika pertanyaan adalah tugas pemrograman, berikan kode solusi yang bersih, modular, aman, dan siap dijalankan beserta penjelasannya. '
-            'Jika pengguna meminta latihan soal/kuis, sertakan 2-3 soal pilihan ganda di akhir dengan format JSON khusus dalam tag ```json_quiz [{"question": "...", "options": ["A. ...", "B. ...", "C. ...", "D. ..."], "correctIndex": 0, "explanation": "..."}] ```. '
+            '$quizHint'
             'Konteks Mata Kuliah: ${courseName ?? "Umum / Universitas Pamulang"}.';
 
     switch (option.provider) {
@@ -1714,12 +1721,15 @@ class AiService {
     bool jsonMode = false,
     int thinkingBudget = 256,
   }) async {
+    final quizHint = isQuizGenerationRequest(prompt)
+        ? 'Sertakan 2-3 soal pilihan ganda di akhir dengan format JSON khusus dalam tag ```json_quiz [{"question": "...", "options": ["A. ...", "B. ...", "C. ...", "D. ..."], "correctIndex": 0, "explanation": "..."}] ```. '
+        : 'JANGAN membuat latihan soal pilihan ganda atau blok ```json_quiz``` kecuali diminta secara eksplisit. ';
     final systemPrompt = systemPromptOverride ??
         'Anda adalah UNPAM AI, asisten akademik cerdas untuk mahasiswa Universitas Pamulang. '
             'Jawab pertanyaan atau tugas mahasiswa secara tepat, mendalam, akurat, to-the-point, dan edukatif dalam Bahasa Indonesia yang profesional dan ramah. '
             'Jika pertanyaan adalah soal kuis pilihan ganda, sebutkan opsi jawaban yang benar secara tegas di awal, kemudian berikan pembahasan rasional dan konsep dasarnya. '
             'Jika pertanyaan adalah tugas pemrograman, berikan kode solusi yang bersih, modular, aman, dan siap dijalankan beserta penjelasannya. '
-            'Jika pengguna meminta latihan soal/kuis, sertakan 2-3 soal pilihan ganda di akhir dengan format JSON khusus dalam tag ```json_quiz [{"question": "...", "options": ["A. ...", "B. ...", "C. ...", "D. ..."], "correctIndex": 0, "explanation": "..."}] ```. '
+            '$quizHint'
             'Konteks Mata Kuliah: ${courseName ?? "Umum / Universitas Pamulang"}.';
 
     final List<Map<String, dynamic>> parts = [];
@@ -1820,7 +1830,11 @@ class AiService {
 
           final text = _extractGeminiAnswerText(response.data);
           if (text.isNotEmpty) {
-            return _parseQuizAndBuildMessage(text, courseName);
+            return _parseQuizAndBuildMessage(
+              text,
+              courseName,
+              allowQuizCards: isQuizGenerationRequest(prompt),
+            );
           }
         } on DioException catch (e) {
           lastDioError = e;
@@ -1835,7 +1849,11 @@ class AiService {
               );
               final retryText = _extractGeminiAnswerText(retryRes.data);
               if (retryText.isNotEmpty) {
-                return _parseQuizAndBuildMessage(retryText, courseName);
+                return _parseQuizAndBuildMessage(
+                  retryText,
+                  courseName,
+                  allowQuizCards: isQuizGenerationRequest(prompt),
+                );
               }
             } on DioException catch (e2) {
               lastDioError = e2;
@@ -2236,7 +2254,11 @@ class AiService {
             final content = rateLimitNotice != null
                 ? '$rateLimitNotice${answer.trim()}'
                 : answer.trim();
-            return _parseQuizAndBuildMessage(content, courseName);
+            return _parseQuizAndBuildMessage(
+              content,
+              courseName,
+              allowQuizCards: isQuizGenerationRequest(prompt),
+            );
           }
         } catch (err) {
           AppLogger.warn('AiService', err);
@@ -2270,7 +2292,11 @@ class AiService {
         if (rawData.isNotEmpty) {
           final content =
               rateLimitNotice != null ? '$rateLimitNotice$rawData' : rawData;
-          return _parseQuizAndBuildMessage(content, courseName);
+          return _parseQuizAndBuildMessage(
+            content,
+            courseName,
+            allowQuizCards: isQuizGenerationRequest(prompt),
+          );
         }
       } catch (err) {
         AppLogger.warn('AiService', err);
@@ -2289,7 +2315,11 @@ class AiService {
       if (rawData.isNotEmpty) {
         final content =
             rateLimitNotice != null ? '$rateLimitNotice$rawData' : rawData;
-        return _parseQuizAndBuildMessage(content, courseName);
+        return _parseQuizAndBuildMessage(
+          content,
+          courseName,
+          allowQuizCards: isQuizGenerationRequest(prompt),
+        );
       }
     } catch (err) {
       AppLogger.warn('AiService', err);
@@ -2300,27 +2330,67 @@ class AiService {
       prompt: prompt,
       courseName: courseName,
     );
-    return _parseQuizAndBuildMessage(fallbackText, courseName);
+    return _parseQuizAndBuildMessage(
+      fallbackText,
+      courseName,
+      allowQuizCards: isQuizGenerationRequest(prompt),
+    );
   }
 
-  AiMessage _parseQuizAndBuildMessage(String text, String? courseName) {
+  /// Deteksi apakah pengguna memang meminta dibuatkan latihan soal / kuis.
+  static bool isQuizGenerationRequest(String prompt) {
+    final lower = prompt.toLowerCase();
+    const triggers = [
+      'latihan soal',
+      'buatkan kuis',
+      'buat kuis',
+      'buatkan soal',
+      'buat soal',
+      'soal latihan',
+      'contoh soal',
+      'generate quiz',
+      'kuis latihan',
+    ];
+    return triggers.any(lower.contains);
+  }
+
+  AiMessage parseQuizAndBuildMessageForTest(
+    String text,
+    String? courseName, {
+    bool allowQuizCards = false,
+  }) =>
+      _parseQuizAndBuildMessage(
+        text,
+        courseName,
+        allowQuizCards: allowQuizCards,
+      );
+
+  AiMessage _parseQuizAndBuildMessage(
+    String text,
+    String? courseName, {
+    bool allowQuizCards = false,
+  }) {
     List<QuizItem>? quizItems;
     final quizRegex = RegExp(r'```json_quiz\s*([\s\S]*?)\s*```');
-    final match = quizRegex.firstMatch(text);
     String cleanContent = text;
 
-    if (match != null) {
-      try {
-        final jsonStr = match.group(1);
-        if (jsonStr != null) {
-          final List<dynamic> decoded = jsonDecode(jsonStr);
-          quizItems = decoded
-              .map((e) => QuizItem.fromJson(e as Map<String, dynamic>))
-              .toList();
-          cleanContent = text.replaceFirst(match.group(0)!, '').trim();
+    if (!allowQuizCards) {
+      cleanContent = text.replaceAll(quizRegex, '').trim();
+    } else {
+      final match = quizRegex.firstMatch(text);
+      if (match != null) {
+        try {
+          final jsonStr = match.group(1);
+          if (jsonStr != null) {
+            final List<dynamic> decoded = jsonDecode(jsonStr);
+            quizItems = decoded
+                .map((e) => QuizItem.fromJson(e as Map<String, dynamic>))
+                .toList();
+            cleanContent = text.replaceFirst(match.group(0)!, '').trim();
+          }
+        } catch (err) {
+          AppLogger.warn('AiService', err);
         }
-      } catch (err) {
-        AppLogger.warn('AiService', err);
       }
     }
 

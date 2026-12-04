@@ -104,4 +104,49 @@ void main() {
       expect(find.text('Groq • 0.4 dtk'), findsOneWidget);
     });
   });
+
+  group('AiService unsolicited quiz guard', () {
+    test('isQuizGenerationRequest only triggers on explicit quiz requests', () {
+      expect(AiService.isQuizGenerationRequest('halo'), isFalse);
+      expect(AiService.isQuizGenerationRequest('jelaskan apa itu OOP'), isFalse);
+      expect(
+        AiService.isQuizGenerationRequest('buatkan kuis latihan basis data'),
+        isTrue,
+      );
+      expect(
+        AiService.isQuizGenerationRequest('minta latihan soal algoritma'),
+        isTrue,
+      );
+    });
+
+    test('strips json_quiz block when allowQuizCards is false', () async {
+      SharedPreferences.setMockInitialValues({});
+      final storage = await StorageService.getInstance();
+      final service = AiService(storage);
+
+      const rawWithQuiz = '''
+Halo! Ada yang bisa saya bantu?
+```json_quiz
+[{"question": "1+1?", "options": ["A. 1", "B. 2"], "correctIndex": 1, "explanation": "2"}]
+```
+''';
+
+      final blocked = service.parseQuizAndBuildMessageForTest(
+        rawWithQuiz,
+        null,
+        allowQuizCards: false,
+      );
+      expect(blocked.type, AiMessageType.text);
+      expect(blocked.quizItems, isNull);
+      expect(blocked.content, 'Halo! Ada yang bisa saya bantu?');
+
+      final allowed = service.parseQuizAndBuildMessageForTest(
+        rawWithQuiz,
+        null,
+        allowQuizCards: true,
+      );
+      expect(allowed.type, AiMessageType.quiz);
+      expect(allowed.quizItems, hasLength(1));
+    });
+  });
 }

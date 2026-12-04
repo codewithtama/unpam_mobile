@@ -18,6 +18,7 @@ import '../../../../theme/app_theme.dart';
 import '../../../academic/presentation/providers/academic_portal_provider.dart';
 import '../../../ai_assistant/domain/models/ai_message_model.dart';
 import '../../../ai_assistant/presentation/providers/ai_provider.dart';
+import '../../../ai_assistant/presentation/widgets/ai_model_config_sheet.dart';
 import '../../data/code_screenshot_renderer.dart';
 import '../../data/mentari_service.dart';
 import '../../domain/models/mentari_interactive_models.dart';
@@ -460,6 +461,15 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
     );
   }
 
+  void _openAiModelSheet(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => const AiModelConfigSheet(),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
@@ -484,6 +494,42 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
           ],
         ),
         actions: [
+          Center(
+            child: InkWell(
+              borderRadius: BorderRadius.circular(18),
+              onTap: () => _openAiModelSheet(context),
+              child: Container(
+                margin: const EdgeInsets.only(right: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 9,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.18),
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      context.watch<AiProvider>().activeModel.shortName,
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
+                    ),
+                    const SizedBox(width: 2),
+                    const Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      size: 15,
+                      color: Colors.white,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
           IconButton(
             tooltip: 'Muat Ulang Forum',
             icon: const Icon(Icons.refresh_rounded, size: 21),

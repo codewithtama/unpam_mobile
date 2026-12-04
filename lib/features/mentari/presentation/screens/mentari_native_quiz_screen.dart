@@ -8,6 +8,7 @@ import '../../../../core/widgets/liquid_glass.dart';
 import '../../../../core/widgets/the_pams_loading.dart';
 import '../../../../theme/app_theme.dart';
 import '../../../ai_assistant/presentation/providers/ai_provider.dart';
+import '../../../ai_assistant/presentation/widgets/ai_model_config_sheet.dart';
 import '../../domain/models/mentari_interactive_models.dart';
 import '../../domain/models/mentari_module_model.dart';
 import '../providers/mentari_provider.dart';
@@ -528,6 +529,15 @@ class _MentariNativeQuizScreenState extends State<MentariNativeQuizScreen> {
     }
   }
 
+  void _openAiModelSheet(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => const AiModelConfigSheet(),
+    );
+  }
+
   String _formatTimer(int totalSeconds) {
     final safe = totalSeconds < 0 ? 0 : totalSeconds;
     final m = (safe ~/ 60).toString().padLeft(2, '0');
@@ -562,6 +572,42 @@ class _MentariNativeQuizScreenState extends State<MentariNativeQuizScreen> {
           ],
         ),
         actions: [
+          Center(
+            child: InkWell(
+              borderRadius: BorderRadius.circular(18),
+              onTap: () => _openAiModelSheet(context),
+              child: Container(
+                margin: const EdgeInsets.only(right: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 9,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.18),
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      selectedAiName,
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
+                    ),
+                    const SizedBox(width: 2),
+                    const Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      size: 15,
+                      color: Colors.white,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
           if (_questions.isNotEmpty)
             Container(
               margin: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
