@@ -1587,7 +1587,9 @@ class MentariService {
         }
       }
     } on CloudflareChallengeException {
-      rethrow;
+      if (!allowWebFallback || webFetcher == null) {
+        rethrow;
+      }
     } catch (err) {
       AppLogger.warn('MentariService', err);
     }

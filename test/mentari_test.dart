@@ -1,9 +1,12 @@
 import 'dart:convert';
 import 'dart:io';
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:unpam_mobile/core/network/cloudflare_clearance_modal.dart';
+import 'package:unpam_mobile/core/services/storage_service.dart';
 import 'package:unpam_mobile/features/mentari/data/mentari_service.dart';
+import 'package:unpam_mobile/features/mentari/data/mentari_web_fetcher.dart';
 import 'package:unpam_mobile/features/mentari/domain/models/mentari_course_model.dart';
 import 'package:unpam_mobile/features/mentari/domain/models/mentari_interactive_models.dart';
 import 'package:unpam_mobile/features/mentari/domain/models/mentari_module_model.dart';
@@ -643,5 +646,79 @@ void main() {
       expect(identity.ids, containsAll(['241011400123', 'uuid-abc-123']));
       expect(identity.namesLower, contains('tama putra'));
     });
+
+    test(
+      'fetchRawForumTopics falls back to webFetcher when Dio hits Cloudflare',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        final storage = await StorageService.getInstance();
+        await storage.saveMentariToken('header.payload.sig');
+
+        final dio = Dio(BaseOptions(validateStatus: (_) => true));
+        dio.interceptors.add(
+          InterceptorsWrapper(
+            onRequest: (options, handler) {
+              handler.resolve(
+                Response(
+                  requestOptions: options,
+                  statusCode: 403,
+                  headers: Headers.fromMap({
+                    'cf-mitigated': ['challenge'],
+                  }),
+                  data: '<html><title>Just a moment...</title></html>',
+                ),
+              );
+            },
+          ),
+        );
+
+        final fakeFetcher = _FakeForumWebFetcher(storage);
+        final service = MentariService(
+          storage,
+          dio: dio,
+          webFetcher: fakeFetcher,
+        );
+
+        await expectLater(
+          () => service.fetchRawForumTopics('forum-55', allowWebFallback: false),
+          throwsA(isA<CloudflareChallengeException>()),
+        );
+
+        final topics = await service.fetchRawForumTopics(
+          'forum-55',
+          allowWebFallback: true,
+        );
+        expect(topics, hasLength(1));
+        expect(topics.first['id'], 't-1');
+        expect(fakeFetcher.calls, 1);
+      },
+    );
   });
+}
+
+class _FakeForumWebFetcher extends MentariWebFetcher {
+  _FakeForumWebFetcher(super.storage);
+  int calls = 0;
+
+  @override
+  Future<Response<dynamic>> get(
+    String path,
+    Map<String, dynamic>? queryParams, {
+    String? token,
+  }) async {
+    calls++;
+    return Response(
+      requestOptions: RequestOptions(path: path),
+      statusCode: 200,
+      data: {
+        'topics': [
+          {
+            'id': 't-1',
+            'judul': 'Topik Uji',
+            'id_trx_course_sub_section': 'forum-55',
+          },
+        ],
+      },
+    );
+  }
 }

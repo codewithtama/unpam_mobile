@@ -1012,7 +1012,7 @@ class MentariProvider extends ChangeNotifier {
             try {
               final topics = await _service.fetchRawForumTopics(
                 meta.forumId,
-                allowWebFallback: false,
+                allowWebFallback: forceRefresh,
               );
               if (topics.isNotEmpty) {
                 _activeForumIds.add(meta.forumId);

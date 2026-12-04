@@ -2,6 +2,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import '../../../../core/constants/api_constants.dart';
+import '../../../../core/network/cloudflare_clearance_modal.dart';
 import '../../../../core/providers/theme_provider.dart';
 import '../../../../core/services/notification_service.dart';
 import '../../../../core/services/storage_service.dart';
@@ -291,6 +293,40 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                   ),
                 ),
               ),
+              if (scanNote != null &&
+                  scanNote.toLowerCase().contains('cloudflare'))
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    side: const BorderSide(color: AppTheme.dangerRed),
+                    foregroundColor: AppTheme.dangerRed,
+                  ),
+                  onPressed: mentari.isSyncingTopicsAndNotifs
+                      ? null
+                      : () async {
+                          final cleared = await CloudflareClearanceModal.show(
+                            context,
+                            targetUrl: ApiConstants.mentariBaseUrl,
+                            portalTitle: 'Mentari LMS',
+                          );
+                          if (cleared == true && context.mounted) {
+                            mentari.clearCloudflareFlag();
+                            await mentari.syncForumTopicsAndNotifications(
+                              forceRefresh: true,
+                            );
+                          }
+                        },
+                  icon: const Icon(Icons.verified_user_outlined, size: 15),
+                  label: const Text(
+                    'Verifikasi Mentari',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
               OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
                   visualDensity: VisualDensity.compact,
