@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:unpam_mobile/features/ai_assistant/domain/models/ai_message_model.dart';
 import 'package:unpam_mobile/features/ai_assistant/domain/models/ai_model_config.dart';
 import 'package:unpam_mobile/features/ai_assistant/presentation/providers/ai_provider.dart';
+import 'package:unpam_mobile/features/ai_assistant/presentation/widgets/ai_message_content_view.dart';
 import 'package:unpam_mobile/theme/app_theme.dart';
 import 'package:unpam_mobile/features/portal/presentation/widgets/in_page_quick_action_pill.dart';
 
@@ -894,9 +895,9 @@ class _MiniAiOverlayPanelState extends State<MiniAiOverlayPanel> {
               ],
             ),
             const SizedBox(height: 6),
-            SelectableText(
-              msg.content,
-              style: const TextStyle(
+            AiMessageContentView(
+              content: msg.content,
+              baseTextStyle: const TextStyle(
                 fontSize: 12.5,
                 color: AppTheme.textDark,
                 height: 1.42,

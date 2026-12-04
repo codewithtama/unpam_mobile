@@ -8,6 +8,7 @@ import 'package:unpam_mobile/core/widgets/liquid_glass.dart';
 import 'package:unpam_mobile/features/ai_assistant/domain/models/ai_message_model.dart';
 import 'package:unpam_mobile/features/ai_assistant/presentation/providers/ai_provider.dart';
 import 'package:unpam_mobile/theme/app_theme.dart';
+import '../widgets/ai_message_content_view.dart';
 import '../widgets/ai_model_config_sheet.dart';
 import 'ai_paraphrase_screen.dart';
 
@@ -796,13 +797,15 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                 ],
               ),
               const SizedBox(height: 8),
-              Text(
-                msg.content,
-                style: TextStyle(
+              AiMessageContentView(
+                content: msg.content,
+                baseTextStyle: TextStyle(
                   fontSize: 13.5,
                   color: colors.textPrimary,
                   height: 1.45,
                 ),
+                inlineCodeBackground: colors.accentMuted,
+                inlineCodeColor: colors.accent,
               ),
               if (msg.quizItems != null && msg.quizItems!.isNotEmpty) ...[
                 const SizedBox(height: 12),
