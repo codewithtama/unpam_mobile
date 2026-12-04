@@ -2,11 +2,14 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../../../core/widgets/liquid_glass.dart';
 import '../../../../theme/app_theme.dart';
+import '../../domain/models/academic_extra_models.dart';
 import '../../domain/models/academic_grades_model.dart';
 
 import 'package:unpam_mobile/core/widgets/the_pams_loading.dart';
 class GpaChartCard extends StatelessWidget {
   final AcademicGradesResponse? grades;
+  final AcademicHistoryBundle? academicHistory;
+  final double? fallbackIpk;
   final bool isLoading;
   final String? errorMessage;
   final VoidCallback onRefresh;
@@ -14,6 +17,8 @@ class GpaChartCard extends StatelessWidget {
   const GpaChartCard({
     super.key,
     required this.grades,
+    this.academicHistory,
+    this.fallbackIpk,
     required this.isLoading,
     this.errorMessage,
     required this.onRefresh,
@@ -65,13 +70,71 @@ class GpaChartCard extends StatelessWidget {
     return points;
   }
 
+  /// Gabungkan titik grafik dari transkrip `/api/rangkuman-nilai`, riwayat resmi
+  /// `/api/biodata/mahasiswa/akademik`, serta fallback IPK biodata berjalan.
+  static List<({int semester, double ips, double ipk})> buildPoints(
+    AcademicGradesResponse? g, {
+    AcademicHistoryBundle? academicHistory,
+    double? fallbackIpk,
+  }) {
+    final gradePoints = buildPointsFromGrades(g);
+    final historyPoints = <({int semester, double ips, double ipk})>[];
+
+    if (academicHistory != null && academicHistory.semesters.isNotEmpty) {
+      double? parseScore(String? raw) {
+        if (raw == null) return null;
+        final normalized = raw.replaceAll(',', '.').trim();
+        return double.tryParse(normalized);
+      }
+
+      final sorted = List<AcademicSemesterRecord>.from(academicHistory.semesters)
+        ..sort((a, b) {
+          final na = int.tryParse(a.semesterNumber) ?? 0;
+          final nb = int.tryParse(b.semesterNumber) ?? 0;
+          return na.compareTo(nb);
+        });
+
+      for (final rec in sorted) {
+        final sem = int.tryParse(rec.semesterNumber) ?? (historyPoints.length + 1);
+        if (sem <= 0) continue;
+        final parsedIpk = parseScore(rec.ipk);
+        final parsedIps = parseScore(rec.ips);
+        if ((parsedIpk == null || parsedIpk <= 0) &&
+            (parsedIps == null || parsedIps <= 0)) {
+          continue;
+        }
+        final ipk = (parsedIpk ?? parsedIps ?? 0).clamp(0.0, 4.0);
+        final ips = (parsedIps ?? parsedIpk ?? 0).clamp(0.0, 4.0);
+        historyPoints.add((semester: sem, ips: ips, ipk: ipk));
+      }
+    }
+
+    if (gradePoints.length >= historyPoints.length && gradePoints.isNotEmpty) {
+      return gradePoints;
+    }
+    if (historyPoints.isNotEmpty) {
+      return historyPoints;
+    }
+    if (fallbackIpk != null && fallbackIpk > 0) {
+      final clamped = fallbackIpk.clamp(0.0, 4.0);
+      return [(semester: 1, ips: clamped, ipk: clamped)];
+    }
+    return const [];
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    final points = buildPointsFromGrades(grades);
+    final points = buildPoints(
+      grades,
+      academicHistory: academicHistory,
+      fallbackIpk: fallbackIpk,
+    );
     final latestIpk = grades != null && grades!.ipkValue > 0
         ? grades!.ipkValue
-        : (points.isNotEmpty ? points.last.ipk : null);
+        : (points.isNotEmpty
+            ? points.last.ipk
+            : (fallbackIpk != null && fallbackIpk! > 0 ? fallbackIpk : null));
     final latestIps = points.isNotEmpty ? points.last.ips : null;
 
     return LiquidGlassSurface(

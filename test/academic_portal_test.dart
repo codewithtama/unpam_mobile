@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:unpam_mobile/core/services/storage_service.dart';
 import 'package:unpam_mobile/features/academic/data/my_unpam_session.dart';
+import 'package:unpam_mobile/features/academic/presentation/widgets/gpa_chart_card.dart';
 import 'package:unpam_mobile/features/academic/presentation/widgets/student_id_card_sheet.dart';
 import 'package:unpam_mobile/features/academic/data/academic_portal_service.dart';
 import 'package:unpam_mobile/features/academic/domain/models/academic_extra_models.dart';
@@ -567,6 +568,46 @@ void main() {
       });
       expect(app.name, 'LB');
       expect(app.appCode, 'LB');
+    });
+
+    test('GpaChartCard.buildPoints falls back to AcademicHistoryBundle and biodata IPK', () {
+      const history = AcademicHistoryBundle(
+        semesters: [
+          AcademicSemesterRecord(
+            semesterNumber: '2',
+            semesterId: '20251',
+            semesterName: 'GANJIL 2025/2026',
+            statusName: 'AKTIF',
+            ipk: '3,65',
+            ips: '3,75',
+          ),
+          AcademicSemesterRecord(
+            semesterNumber: '1',
+            semesterId: '20242',
+            semesterName: 'GENAP 2024/2025',
+            statusName: 'AKTIF',
+            ipk: '3.55',
+            ips: '3.55',
+          ),
+        ],
+      );
+
+      final pointsFromHistory = GpaChartCard.buildPoints(
+        null,
+        academicHistory: history,
+      );
+      expect(pointsFromHistory.length, 2);
+      expect(pointsFromHistory.first.semester, 1);
+      expect(pointsFromHistory.first.ipk, closeTo(3.55, 0.001));
+      expect(pointsFromHistory.last.semester, 2);
+      expect(pointsFromHistory.last.ips, closeTo(3.75, 0.001));
+
+      final pointsFromFallback = GpaChartCard.buildPoints(
+        null,
+        fallbackIpk: 3.42,
+      );
+      expect(pointsFromFallback.length, 1);
+      expect(pointsFromFallback.first.ipk, closeTo(3.42, 0.001));
     });
   });
 }

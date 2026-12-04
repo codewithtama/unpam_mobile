@@ -54,6 +54,9 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
       if (!portal.grades.hasData && !portal.grades.isLoading) {
         portal.fetchGrades();
       }
+      if (!portal.academicHistory.hasData && !portal.academicHistory.isLoading) {
+        portal.fetchAcademicHistory();
+      }
     });
   }
 
@@ -621,9 +624,19 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: GpaChartCard(
                   grades: grades,
-                  isLoading: portal.grades.isLoading,
-                  errorMessage: portal.grades.error,
-                  onRefresh: () => portal.fetchGrades(forceRefresh: true),
+                  academicHistory: portal.academicHistory.data,
+                  fallbackIpk: double.tryParse(
+                    (effectiveBiodata.ipkSemesterBerjalan ?? '')
+                        .replaceAll(',', '.')
+                        .trim(),
+                  ),
+                  isLoading:
+                      portal.grades.isLoading || portal.academicHistory.isLoading,
+                  errorMessage: portal.grades.error ?? portal.academicHistory.error,
+                  onRefresh: () {
+                    portal.fetchGrades(forceRefresh: true);
+                    portal.fetchAcademicHistory();
+                  },
                 ),
               ),
               const SizedBox(height: 14),

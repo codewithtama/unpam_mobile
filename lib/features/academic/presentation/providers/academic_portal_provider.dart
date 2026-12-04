@@ -207,6 +207,7 @@ class AcademicPortalProvider extends ChangeNotifier {
         fetchBiodata(forceRefresh: true),
         fetchStudentPhoto(forceRefresh: true),
         fetchGrades(forceRefresh: true),
+        fetchAcademicHistory(),
         fetchSchedule(forceRefresh: true),
         fetchAttendanceCourses(forceRefresh: true),
       ]);
