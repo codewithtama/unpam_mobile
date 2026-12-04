@@ -740,34 +740,62 @@ class MentariProvider extends ChangeNotifier {
     }
   }
 
-  String _extractCurrentUserNim() {
-    for (final rawToken in [
+  static ({String primaryNim, Set<String> ids, Set<String> namesLower})
+      extractUserIdentityFromTokens(List<String?> rawTokens) {
+    var primaryNim = '';
+    final ids = <String>{};
+    final namesLower = <String>{};
+
+    for (final rawToken in rawTokens) {
+      if (rawToken == null || rawToken.isEmpty) continue;
+      final parts = rawToken.split('.');
+      if (parts.length < 2) continue;
+      try {
+        final payload = jsonDecode(
+          utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))),
+        );
+        if (payload is! Map) continue;
+
+        for (final key in [
+          'username',
+          'nim',
+          'id',
+          'sub',
+          'user_id',
+          'mahasiswa_id',
+        ]) {
+          final val = (payload[key] ?? '').toString().trim();
+          if (val.isNotEmpty) {
+            ids.add(val);
+            if (primaryNim.isEmpty && (key == 'username' || key == 'nim')) {
+              primaryNim = val;
+            }
+          }
+        }
+        if (primaryNim.isEmpty && ids.isNotEmpty) {
+          primaryNim = ids.first;
+        }
+
+        for (final nameKey in ['nama_mahasiswa', 'nama', 'name', 'full_name']) {
+          final val = (payload[nameKey] ?? '').toString().trim().toLowerCase();
+          if (val.isNotEmpty) {
+            namesLower.add(val);
+          }
+        }
+      } catch (err) {
+        AppLogger.warn('MentariProvider', err);
+      }
+    }
+    return (primaryNim: primaryNim, ids: ids, namesLower: namesLower);
+  }
+
+  ({String primaryNim, Set<String> ids, Set<String> namesLower})
+      _extractCurrentUserIdentity() {
+    return extractUserIdentityFromTokens([
       _storage.getMentariToken(),
       _storage.getMyUnpamToken(),
       _storage.getSatuUnpamToken(),
-    ]) {
-      if (rawToken == null || rawToken.isEmpty) continue;
-      final parts = rawToken.split('.');
-      if (parts.length >= 2) {
-        try {
-          final payload = jsonDecode(
-            utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))),
-          );
-          if (payload is Map) {
-            final nim = (payload['username'] ??
-                    payload['nim'] ??
-                    payload['id'] ??
-                    '')
-                .toString()
-                .trim();
-            if (nim.isNotEmpty) return nim;
-          }
-        } catch (err) {
-          AppLogger.warn('MentariProvider', err);
-        }
-      }
-    }
-    return '';
+    ]);
   }
 
   /// Memilih maksimal [maxPerCourse] pertemuan paling relevan (pertemuan aktif + tetangganya)
@@ -821,7 +849,10 @@ class MentariProvider extends ChangeNotifier {
     _lastForumTopicSyncAt = DateTime.now();
     notifyListeners();
     try {
-      final currentNim = _extractCurrentUserNim();
+      final userIdentity = _extractCurrentUserIdentity();
+      final currentNim = userIdentity.primaryNim;
+      final userIds = userIdentity.ids;
+      final userNamesLower = userIdentity.namesLower;
 
       // 1. Muat pengumuman The PAMs (notice.js) secara paralel
       _service.fetchThePamsNotices(nim: currentNim).then((fetchedNotices) {
@@ -893,7 +924,7 @@ class MentariProvider extends ChangeNotifier {
         final targetSections = selectSectionsForForumSync(
           secs,
           activeMeetingNumber: step.activeMeetingNumber,
-          maxPerCourse: 3,
+          maxPerCourse: 6,
         );
         for (final sec in targetSections) {
           for (final mod in sec.modules) {
@@ -961,7 +992,7 @@ class MentariProvider extends ChangeNotifier {
                 if (tid.isNotEmpty && !topicIds.contains(tid)) {
                   topicIds.add(tid);
                 }
-                if (currentNim.isNotEmpty) {
+                if (userIds.isNotEmpty) {
                   final mhsMap = t['mahasiswa'] is Map ? t['mahasiswa'] as Map : const {};
                   final usrMap = t['user'] is Map ? t['user'] as Map : const {};
                   final candidates = [
@@ -977,7 +1008,7 @@ class MentariProvider extends ChangeNotifier {
                     t['creator_id'],
                   ];
                   final matched = candidates.any(
-                    (c) => c != null && c.toString().trim() == currentNim,
+                    (c) => c != null && userIds.contains(c.toString().trim()),
                   );
                   if (matched && tid.isNotEmpty) {
                     userOwnedIds.add(tid);
@@ -991,16 +1022,26 @@ class MentariProvider extends ChangeNotifier {
                   forumMod,
                   selectedTopicId: tid,
                 );
-                if (currentNim.isNotEmpty) {
-                  for (final post in thread.replies) {
-                    if (post.authorNim == currentNim && post.id.isNotEmpty) {
-                      userOwnedIds.add(post.id);
-                    }
+                bool isPostOwnedByUser(MentariForumPostModel post) {
+                  if (post.authorNim.isNotEmpty &&
+                      userIds.contains(post.authorNim)) {
+                    return true;
+                  }
+                  if (userNamesLower.isNotEmpty &&
+                      userNamesLower.contains(post.authorName.toLowerCase())) {
+                    return true;
+                  }
+                  return false;
+                }
+
+                for (final post in thread.replies) {
+                  if (isPostOwnedByUser(post) && post.id.isNotEmpty) {
+                    userOwnedIds.add(post.id);
                   }
                 }
                 for (final post in thread.replies) {
                   if (post.id.isNotEmpty && !seenReplyIds.add(post.id)) continue;
-                  if (currentNim.isNotEmpty && post.authorNim == currentNim) continue;
+                  if (isPostOwnedByUser(post)) continue;
                   if (post.createdAt.isBefore(recentCutoff)) continue;
 
                   final isReplyToUser = userOwnedIds.isNotEmpty &&

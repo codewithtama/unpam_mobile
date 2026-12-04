@@ -536,8 +536,13 @@ class MentariForumPostModel {
         .toString()
         .trim();
 
-    final parentId =
-        (json['id_parent'] ?? json['id_topic'] ?? '').toString().trim();
+    final parentId = (json['id_parent'] ??
+            json['parent_id'] ??
+            json['reply_to_id'] ??
+            json['id_topic'] ??
+            '')
+        .toString()
+        .trim();
     final topicId =
         (json['_topicId'] ?? json['id_topic'] ?? json['id_topics'] ?? parentId)
             .toString()

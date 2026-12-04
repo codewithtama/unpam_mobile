@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -620,6 +621,27 @@ void main() {
       );
       expect(onlyForumSec.length, 1);
       expect(onlyForumSec.first.sectionNumber, 9);
+
+      final parentReply = MentariForumPostModel.fromJson({
+        'id': 'r-2',
+        'parent_id': 'post-user-1',
+        'konten': 'Setuju dengan pendapat Anda',
+        'mahasiswa': {'nama_mahasiswa': 'MIA HARMIATI', 'nim': '241011400999'},
+      });
+      expect(parentReply.parentId, 'post-user-1');
+
+      final header = base64Url.encode(utf8.encode('{"alg":"HS256"}'));
+      final payload = base64Url.encode(
+        utf8.encode(
+          '{"username":"241011400123","id":"uuid-abc-123","nama_mahasiswa":"TAMA PUTRA"}',
+        ),
+      );
+      final identity = MentariProvider.extractUserIdentityFromTokens([
+        '$header.$payload.sig',
+      ]);
+      expect(identity.primaryNim, '241011400123');
+      expect(identity.ids, containsAll(['241011400123', 'uuid-abc-123']));
+      expect(identity.namesLower, contains('tama putra'));
     });
   });
 }
