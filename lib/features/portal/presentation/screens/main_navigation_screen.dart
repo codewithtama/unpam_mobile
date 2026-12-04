@@ -77,12 +77,35 @@ class MainNavigationScreen extends StatefulWidget {
   State<MainNavigationScreen> createState() => _MainNavigationScreenState();
 }
 
-class _MainNavigationScreenState extends State<MainNavigationScreen> {
+class _MainNavigationScreenState extends State<MainNavigationScreen>
+    with WidgetsBindingObserver {
   int _currentNavIndex = 0;
   final Set<int> _mountedTabs = {0};
   DateTime? _lastBackPressTime;
   bool _isUpdateDialogShowing = false;
   final UpdateCheckerService _updateChecker = UpdateCheckerService();
+  Timer? _forumSyncTimer;
+
+  void _triggerForumNotifSync() {
+    if (!mounted) return;
+    final mentari = context.read<MentariProvider>();
+    if (!mentari.hasActiveSession || !mentari.hasCourses) return;
+    unawaited(mentari.syncForumTopicsAndNotifications());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _triggerForumNotifSync();
+    }
+  }
+
+  @override
+  void dispose() {
+    _forumSyncTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
 
   void _selectTab(int index) {
     final clamped = index.clamp(0, 4);
@@ -96,6 +119,11 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _forumSyncTimer = Timer.periodic(
+      const Duration(minutes: 15),
+      (_) => _triggerForumNotifSync(),
+    );
 
     ScheduleService.globalDeadlineNavigator = (url) {
       if (!mounted) return;
