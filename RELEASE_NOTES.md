@@ -1,6 +1,48 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.70 (Terbaru)
+## Versi 1.0.89 (Terbaru)
+
+- **Card Balasan Forum di Home Selalu Tampil & Cache Lokal**:
+  - Menambahkan cache lokal (`thepams_forum_replies_cache_v1`) serta pembaruan progresif per batch agar card balasan forum minggu ini langsung tampil 0ms saat aplikasi dibuka.
+  - Card tidak lagi otomatis hilang saat diklik untuk membaca forum (hanya hilang jika tombol **X** ditekan), dan tetap memindai forum meskipun ada 1 mata kuliah terkena Cloudflare.
+  - Menambahkan `MentariService.flattenForumReplyMaps` untuk meratakan balasan bersarang (`replies`, `children`, `child`, `balasan`).
+- **Auto-Refresh Hanya saat Cold Start**:
+  - Menghentikan refresh ulang otomatis saat layar HP terkunci/dibuka (`AppLifecycleState.paused -> resumed`), sehingga auto-refresh hanya berjalan saat aplikasi baru dibuka dari awal atau lewat **Pull-to-Refresh**.
+
+## Versi 1.0.88
+
+- **Filter Ketat Forum Aktif & Balasan Minggu Berjalan**:
+  - `hasOpenForum` diselaraskan dengan pertemuan aktif (`getCourseStepStatus`) agar mata kuliah yang forumnya belum dibuka dosen tidak ikut muncul di Beranda.
+  - Balasan forum difilter hanya untuk minggu berjalan (Senin 00:00 – Minggu 23:59), khusus balasan ke post/topik milik Anda, dengan tampilan hingga **10 card** di Beranda.
+- **Logo Aplikasi pada Notifikasi Pop-Up Android**:
+  - Menambahkan small icon monokrom `ic_stat_the_pams.xml` agar ikon status bar tidak kotak polos dan memasang `largeIcon` logo aplikasi berwarna.
+- **Pull-to-Refresh Only**:
+  - Menghapus seluruh tombol refresh manual di layar utama, AppBar, kartu, Sheet Lonceng, dan dialog riwayat rilis agar satu-satunya refresh manual adalah **Pull-to-Refresh**.
+
+## Versi 1.0.86 – 1.0.87
+
+- **Fallback WebView saat Scan Forum Terhalang Cloudflare (`v1.0.87`)**:
+  - Memperbaiki `fetchRawForumTopics` agar langsung fallback ke `webFetcher` (sesi Chromium) saat `Dio` terkena challenge Cloudflare dan menambahkan tombol **Verifikasi Mentari** di Sheet Lonceng.
+- **Scan Penuh 21 Pertemuan & Diagnostik Sheet Lonceng (`v1.0.86`)**:
+  - Memperluas cakupan pemindaian forum ke seluruh 21 pertemuan/MK, membaca identitas NIM/nama dari biodata tersimpan, dan menampilkan ringkasan diagnostik scan (`MK • forum • topik • balasan`).
+
+## Versi 1.0.82 – 1.0.85
+
+- Pencocokan multi-identifier pemilik balasan forum (`NIM`, `userId`, `nama`) serta tombol **Tes Pop-Up** notifikasi di Sheet Lonceng.
+- Pemindaian forum seluruh mata kuliah dengan feedback animasi Pull-to-Refresh (`ThePamsRefreshIndicator`) dan polling otomatis tiap 15 menit.
+
+## Versi 1.0.74 – 1.0.81
+
+- **The PAMs AI & Multi-Provider**:
+  - Persistensi API key seluruh 31 provider AI (termasuk BazaarLink, Kimi, dan 22 provider `tokengratis.id`), diagnostik koneksi, indikator waktu respons AI (detik), output token `4096/6144`, blok kode gelap bergaya IDE, penyederhanaan UI AI & Parafrase, serta pill **Ubah AI** langsung di kuis dan forum.
+- **OTA & Notifikasi Pop-Up**:
+  - Perbaikan loop update OTA & download progress APK serta peluncuran notifikasi pop-up balasan forum.
+
+## Versi 1.0.71 – 1.0.73
+
+- Perbaikan grafik IPK & IPS dengan fallback riwayat akademik, menyembunyikan mata kuliah tanpa forum terbuka di Home, serta sinkronisasi tugas & prefetch Mentari.
+
+## Versi 1.0.70
 
 - **Jadwal Tugas Aktif (Hanya Jika Forum Diskusi Sudah Dibuka)**:
   - Mengubah seluruh istilah *"Tanggungan"* menjadi **Jadwal Tugas Aktif**, dan hanya menghitung pertemuan yang **Forum Diskusinya sudah dibuka dosen** (`hasOpenedTopic`). Jika forum belum dibuka, maka dianggap belum ada tugas.
