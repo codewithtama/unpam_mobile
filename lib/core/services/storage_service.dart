@@ -16,7 +16,7 @@ class StorageService {
   static bool get _useNativeSecureStorage =>
       !kIsWeb && !Platform.environment.containsKey('FLUTTER_TEST');
 
-  static const Set<String> _sensitiveKeys = {
+  static const Set<String> _portalSensitiveKeys = {
     ApiConstants.tokenKey,
     ApiConstants.cookiesKey,
     ApiConstants.satuUnpamTokenKey,
@@ -27,14 +27,15 @@ class StorageService {
     ApiConstants.mentariTokenKey,
     ApiConstants.mentariCookiesKey,
     ApiConstants.mentariSesskeyKey,
-    ApiConstants.geminiApiKey,
-    ApiConstants.groqApiKey,
-    ApiConstants.deepseekApiKey,
-    ApiConstants.claudeApiKey,
-    ApiConstants.qwenApiKey,
-    ApiConstants.openaiApiKey,
-    ApiConstants.openrouterApiKey,
   };
+
+  static Set<String> get _sensitiveKeys => {
+        ..._portalSensitiveKeys,
+        for (final p in AiProviderType.values)
+          if (_getPrefKeyForProvider(p) != null) _getPrefKeyForProvider(p)!,
+      };
+
+  static Set<String> get allManagedSecretKeysForTest => _sensitiveKeys;
 
   StorageService._();
 
@@ -52,16 +53,34 @@ class StorageService {
   /// sekaligus migrasikan otomatis dari `SharedPreferences` lama lalu hapus teks biasanya.
   static Future<void> _hydrateAndMigrateSecureKeys() async {
     Map<String, String> allSecure = const {};
+    var readAllSucceeded = false;
     if (_useNativeSecureStorage) {
       try {
         allSecure = await _secureStorage.readAll();
+        readAllSucceeded = true;
       } catch (err) {
         AppLogger.warn('StorageService', err);
       }
     }
 
+    for (final entry in allSecure.entries) {
+      if (entry.value.isNotEmpty) {
+        _secureCache[entry.key] = entry.value;
+      }
+    }
+
     for (final key in _sensitiveKeys) {
-      final secureVal = allSecure[key];
+      var secureVal = _secureCache[key] ?? allSecure[key];
+      if ((secureVal == null || secureVal.isEmpty) &&
+          _useNativeSecureStorage &&
+          !readAllSucceeded) {
+        try {
+          secureVal = await _secureStorage.read(key: key);
+        } catch (err) {
+          AppLogger.warn('StorageService', err);
+        }
+      }
+
       if (secureVal != null && secureVal.isNotEmpty) {
         _secureCache[key] = secureVal;
         if (_preferences?.containsKey(key) == true) {
@@ -139,6 +158,7 @@ class StorageService {
           await _preferences?.remove(key);
         } catch (err) {
           AppLogger.warn('StorageService', err);
+          await _preferences?.setString(key, value);
         }
       }
     }
@@ -404,7 +424,7 @@ class StorageService {
     }
   }
 
-  String? _getPrefKeyForProvider(AiProviderType provider) {
+  static String? _getPrefKeyForProvider(AiProviderType provider) {
     switch (provider) {
       case AiProviderType.gemini:
         return ApiConstants.geminiApiKey;
