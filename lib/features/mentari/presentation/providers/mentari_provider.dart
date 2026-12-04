@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
+import '../../../../core/constants/api_constants.dart';
 import '../../../../core/network/cloudflare_clearance_modal.dart';
 import '../../../../core/services/notification_service.dart';
 import '../../../../core/services/storage_service.dart';
@@ -33,7 +34,11 @@ class MentariProvider extends ChangeNotifier {
   bool _isPrefetchingDetails = false;
   Future<void>? _prefetchFuture;
   bool _isSyncingTopicsAndNotifs = false;
+  int _lastScannedCourseCount = 0;
   int _lastScannedForumCount = 0;
+  int _lastScannedTopicCount = 0;
+  int _lastScannedReplyCount = 0;
+  String? _lastForumScanNote;
   DateTime? _lastForumScanCompletedAt;
   bool _needsCloudflareVerify = false;
   String? _error;
@@ -53,7 +58,11 @@ class MentariProvider extends ChangeNotifier {
   bool get isLoadingCourses => _isLoadingCourses;
   bool get isLoadingSections => _isLoadingSections;
   bool get isSyncingTopicsAndNotifs => _isSyncingTopicsAndNotifs;
+  int get lastScannedCourseCount => _lastScannedCourseCount;
   int get lastScannedForumCount => _lastScannedForumCount;
+  int get lastScannedTopicCount => _lastScannedTopicCount;
+  int get lastScannedReplyCount => _lastScannedReplyCount;
+  String? get lastForumScanNote => _lastForumScanNote;
   DateTime? get lastForumScanCompletedAt => _lastForumScanCompletedAt;
   bool get needsCloudflareVerify => _needsCloudflareVerify;
   String? get error => _error;
@@ -791,11 +800,34 @@ class MentariProvider extends ChangeNotifier {
 
   ({String primaryNim, Set<String> ids, Set<String> namesLower})
       _extractCurrentUserIdentity() {
-    return extractUserIdentityFromTokens([
+    final base = extractUserIdentityFromTokens([
       _storage.getMentariToken(),
       _storage.getMyUnpamToken(),
       _storage.getSatuUnpamToken(),
     ]);
+    var primaryNim = base.primaryNim;
+    final ids = Set<String>.from(base.ids);
+    final namesLower = Set<String>.from(base.namesLower);
+
+    final cachedBio = _storage.getCachedJson(ApiConstants.myUnpamCachedBiodataKey);
+    if (cachedBio != null && cachedBio.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(cachedBio);
+        if (decoded is Map) {
+          final nim = (decoded['nim'] ?? '').toString().trim();
+          if (nim.isNotEmpty) {
+            ids.add(nim);
+            if (primaryNim.isEmpty) primaryNim = nim;
+          }
+          final nama =
+              (decoded['nama_mahasiswa'] ?? decoded['nama'] ?? '').toString().trim().toLowerCase();
+          if (nama.isNotEmpty) namesLower.add(nama);
+        }
+      } catch (err) {
+        AppLogger.warn('MentariProvider', err);
+      }
+    }
+    return (primaryNim: primaryNim, ids: ids, namesLower: namesLower);
   }
 
   /// Memilih maksimal [maxPerCourse] pertemuan paling relevan (pertemuan aktif + tetangganya)
@@ -847,12 +879,17 @@ class MentariProvider extends ChangeNotifier {
     }
     _isSyncingTopicsAndNotifs = true;
     _lastForumTopicSyncAt = DateTime.now();
+    _lastForumScanNote = null;
     notifyListeners();
     try {
       final userIdentity = _extractCurrentUserIdentity();
       final currentNim = userIdentity.primaryNim;
       final userIds = userIdentity.ids;
       final userNamesLower = userIdentity.namesLower;
+      if (userIds.isEmpty && userNamesLower.isEmpty) {
+        _lastForumScanNote =
+            'Identitas NIM/Nama belum terbaca. Buka tab Mentari/Profil sebentar.';
+      }
 
       // 1. Muat pengumuman The PAMs (notice.js) secara paralel
       _service.fetchThePamsNotices(nim: currentNim).then((fetchedNotices) {
@@ -924,7 +961,7 @@ class MentariProvider extends ChangeNotifier {
         final targetSections = selectSectionsForForumSync(
           secs,
           activeMeetingNumber: step.activeMeetingNumber,
-          maxPerCourse: 6,
+          maxPerCourse: 21,
         );
         for (final sec in targetSections) {
           for (final mod in sec.modules) {
@@ -944,8 +981,15 @@ class MentariProvider extends ChangeNotifier {
         }
       }
 
+      _lastScannedCourseCount = courses.length;
       _lastScannedForumCount = forumMetaList.length;
       if (forumMetaList.isEmpty) {
+        _lastScannedTopicCount = 0;
+        _lastScannedReplyCount = 0;
+        if (hitSectionCloudflare) {
+          _lastForumScanNote =
+              'Terhalang Cloudflare saat memuat MK. Buka tab Mentari sebentar lalu coba lagi.';
+        }
         _lastForumScanCompletedAt = DateTime.now();
         return;
       }
@@ -955,6 +999,8 @@ class MentariProvider extends ChangeNotifier {
       final recentCutoff = now.subtract(const Duration(days: 14));
 
       final newReplyNotifs = <MentariForumReplyNotificationModel>[];
+      var scannedTopicsCount = 0;
+      var scannedRepliesCount = 0;
 
       var hitCloudflare = false;
       const batchSize = 2;
@@ -1017,11 +1063,13 @@ class MentariProvider extends ChangeNotifier {
               }
 
               final seenReplyIds = <String>{};
+              scannedTopicsCount += topicIds.length;
               for (final tid in topicIds) {
                 final thread = await _service.loadForumThread(
                   forumMod,
                   selectedTopicId: tid,
                 );
+                scannedRepliesCount += thread.replies.length;
                 bool isPostOwnedByUser(MentariForumPostModel post) {
                   if (post.authorNim.isNotEmpty &&
                       userIds.contains(post.authorNim)) {
@@ -1084,6 +1132,12 @@ class MentariProvider extends ChangeNotifier {
 
       newReplyNotifs.sort((a, b) => b.createdAt.compareTo(a.createdAt));
       _forumReplyNotifications = newReplyNotifs.take(50).toList();
+      _lastScannedTopicCount = scannedTopicsCount;
+      _lastScannedReplyCount = scannedRepliesCount;
+      if (hitCloudflare || hitSectionCloudflare) {
+        _lastForumScanNote =
+            'Sebagian terhalang Cloudflare. Buka tab Mentari sebentar lalu Cek Sekarang.';
+      }
       _lastForumScanCompletedAt = DateTime.now();
       await _notifyNewForumReplies(_forumReplyNotifications);
 

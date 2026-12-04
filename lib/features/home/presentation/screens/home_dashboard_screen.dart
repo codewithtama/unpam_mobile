@@ -215,10 +215,11 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
         ? '${checkedAt.hour.toString().padLeft(2, '0')}:${checkedAt.minute.toString().padLeft(2, '0')}'
         : null;
     final statusText = mentari.isSyncingTopicsAndNotifs
-        ? 'Sedang memindai forum diskusi...'
+        ? 'Sedang memindai forum diskusi semua MK...'
         : timeStr != null
-            ? 'Terakhir cek $timeStr • ${mentari.lastScannedForumCount} forum dipindai'
+            ? 'Cek $timeStr • ${mentari.lastScannedCourseCount} MK • ${mentari.lastScannedForumCount} forum • ${mentari.lastScannedTopicCount} topik • ${mentari.lastScannedReplyCount} balasan'
             : 'Belum memindai balasan forum';
+    final scanNote = mentari.lastForumScanNote;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -250,6 +251,17 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
               ),
             ],
           ),
+          if (scanNote != null && scanNote.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              scanNote,
+              style: const TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: AppTheme.dangerRed,
+              ),
+            ),
+          ],
           const SizedBox(height: 8),
           Wrap(
             spacing: 8,
