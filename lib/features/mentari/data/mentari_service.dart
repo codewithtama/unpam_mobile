@@ -868,6 +868,44 @@ class MentariService {
     return (topics: List.unmodifiable(parsed), activeTopicMap: active);
   }
 
+  static List<Map<String, dynamic>> flattenForumReplyMaps(
+    List<dynamic> rawData,
+  ) {
+    final result = <Map<String, dynamic>>[];
+    void walk(List<dynamic> items, {String parentId = ''}) {
+      for (final raw in items) {
+        if (raw is! Map) continue;
+        final item = Map<String, dynamic>.from(raw);
+        if (parentId.isNotEmpty &&
+            (item['id_parent'] ??
+                    item['parent_id'] ??
+                    item['reply_to_id'] ??
+                    '')
+                .toString()
+                .trim()
+                .isEmpty) {
+          item['parent_id'] = parentId;
+        }
+        result.add(item);
+        final itemId = (item['id'] ?? '').toString().trim();
+        for (final nestedKey in const [
+          'replies',
+          'children',
+          'child',
+          'balasan',
+        ]) {
+          final nested = item[nestedKey];
+          if (nested is List && nested.isNotEmpty) {
+            walk(nested, parentId: itemId);
+          }
+        }
+      }
+    }
+
+    walk(rawData);
+    return result;
+  }
+
   Future<MentariForumThreadBundle> loadForumThread(
     MentariModuleModel module, {
     String? selectedTopicId,
@@ -963,10 +1001,10 @@ class MentariService {
                       }
                     }
                     if (rMap['data'] is List) {
-                      for (final item in rMap['data'] as List) {
-                        if (item is Map<String, dynamic>) {
-                          replies.add(MentariForumPostModel.fromJson(item));
-                        }
+                      for (final item in flattenForumReplyMaps(
+                        rMap['data'] as List,
+                      )) {
+                        replies.add(MentariForumPostModel.fromJson(item));
                       }
                     }
                   }

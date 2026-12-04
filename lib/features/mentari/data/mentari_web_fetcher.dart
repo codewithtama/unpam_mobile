@@ -653,10 +653,10 @@ class MentariWebFetcher {
           }
         }
         if (rMap['data'] is List) {
-          for (final item in rMap['data'] as List) {
-            if (item is Map<String, dynamic>) {
-              replies.add(MentariForumPostModel.fromJson(item));
-            }
+          for (final item in MentariService.flattenForumReplyMaps(
+            rMap['data'] as List,
+          )) {
+            replies.add(MentariForumPostModel.fromJson(item));
           }
         }
       }

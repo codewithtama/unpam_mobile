@@ -85,7 +85,6 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
   bool _isUpdateDialogShowing = false;
   final UpdateCheckerService _updateChecker = UpdateCheckerService();
   Timer? _forumSyncTimer;
-  bool _wasPausedInBackground = false;
 
   void _triggerForumNotifSync({bool forceRefresh = false}) {
     if (!mounted) return;
@@ -101,16 +100,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.hidden) {
-      _wasPausedInBackground = true;
-      return;
-    }
-    if (state == AppLifecycleState.resumed) {
-      final resumedFromBg = _wasPausedInBackground;
-      _wasPausedInBackground = false;
-      _triggerForumNotifSync(forceRefresh: resumedFromBg);
-    }
+    // Jangan refresh ulang saat layar terkunci / pindah sebentar (hanya saat cold start atau Pull-to-Refresh).
   }
 
   @override

@@ -865,6 +865,35 @@ void main() {
         expect(provider.lastScannedForumCount, 2);
         expect(provider.lastScannedTopicCount, 1);
         expect(provider.hasOpenForum(course), isFalse);
+
+        // Cache lokal harus langsung memuat ulang balasan minggu ini pada instance baru (0ms cold start)
+        final rehydrated = MentariProvider(fakeService, storage);
+        expect(rehydrated.undismissedForumReplyNotifications, hasLength(1));
+        expect(
+          rehydrated.undismissedForumReplyNotifications.first.id,
+          'post-mia-this-week',
+        );
+      },
+    );
+
+    test(
+      'MentariService.flattenForumReplyMaps extracts nested replies with parent_id',
+      () {
+        final flat = MentariService.flattenForumReplyMaps([
+          {
+            'id': 'post-user-1',
+            'konten': 'Jawaban saya',
+            'replies': [
+              {
+                'id': 'post-mia-nested',
+                'konten': 'Balasan nested dari Mia',
+              },
+            ],
+          },
+        ]);
+        expect(flat, hasLength(2));
+        expect(flat.last['id'], 'post-mia-nested');
+        expect(flat.last['parent_id'], 'post-user-1');
       },
     );
 

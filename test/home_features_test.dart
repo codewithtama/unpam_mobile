@@ -1559,7 +1559,7 @@ void main() {
     });
 
     testWidgets(
-      'HomeDashboardScreen auto-refreshes on cold start and on AppLifecycleState.paused -> resumed',
+      'HomeDashboardScreen auto-refreshes on cold start but NOT on AppLifecycleState.paused -> resumed (screen lock/unlock)',
       (tester) async {
         SharedPreferences.setMockInitialValues({});
         final storage = await StorageService.getInstance();
@@ -1615,7 +1615,7 @@ void main() {
 
         final afterBootstrap = countingService.forceCourseRefreshCalls;
 
-        // Simulasikan pindah ke latar belakang lalu buka lagi (paused -> inactive -> resumed)
+        // Simulasikan layar terkunci lalu dibuka (paused -> hidden -> inactive -> resumed): TIDAK boleh refresh ulang
         tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
         tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
         tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
@@ -1628,7 +1628,7 @@ void main() {
 
         expect(
           countingService.forceCourseRefreshCalls,
-          greaterThan(afterBootstrap),
+          equals(afterBootstrap),
         );
       },
     );

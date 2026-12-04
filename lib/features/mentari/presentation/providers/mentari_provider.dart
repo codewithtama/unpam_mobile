@@ -755,9 +755,7 @@ class MentariProvider extends ChangeNotifier {
           await Future.delayed(const Duration(milliseconds: 80));
         }
       }
-      if (!hitCloudflare) {
-        await syncForumTopicsAndNotifications(forceRefresh: forceRefresh);
-      }
+      await syncForumTopicsAndNotifications(forceRefresh: forceRefresh);
     } finally {
       if (anyUpdated) {
         notifyListeners();
@@ -1149,6 +1147,9 @@ class MentariProvider extends ChangeNotifier {
                         createdAt: post.createdAt,
                       ),
                     );
+                    newReplyNotifs.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+                    _forumReplyNotifications = newReplyNotifs.take(50).toList();
+                    notifyListeners();
                   }
                 }
               }
@@ -1183,6 +1184,10 @@ class MentariProvider extends ChangeNotifier {
           'activeForumIds': _activeForumIds.toList(),
           'emptyForumIds': _emptyForumIds.toList(),
         }),
+      );
+      await _storage.saveCachedJson(
+        'thepams_forum_replies_cache_v1',
+        jsonEncode(_forumReplyNotifications.map((e) => e.toJson()).toList()),
       );
 
       notifyListeners();
@@ -1294,6 +1299,22 @@ class MentariProvider extends ChangeNotifier {
         final empty = map['emptyForumIds'] as List<dynamic>? ?? const [];
         _activeForumIds.addAll(active.map((e) => e.toString()));
         _emptyForumIds.addAll(empty.map((e) => e.toString()));
+      }
+      final rawReplies =
+          _storage.getCachedJson('thepams_forum_replies_cache_v1');
+      if (rawReplies != null && rawReplies.isNotEmpty) {
+        final weekRange = currentWeekRange(DateTime.now());
+        final list = jsonDecode(rawReplies) as List<dynamic>;
+        _forumReplyNotifications = list
+            .whereType<Map<String, dynamic>>()
+            .map(MentariForumReplyNotificationModel.fromJson)
+            .where((n) {
+              final localCreated = n.createdAt.toLocal();
+              return !localCreated.isBefore(weekRange.start) &&
+                  localCreated.isBefore(weekRange.endExclusive);
+            })
+            .take(50)
+            .toList();
       }
       final raw = _storage.getMentariCachedCourses();
       if (raw != null && raw.isNotEmpty) {

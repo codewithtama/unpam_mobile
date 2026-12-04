@@ -59,8 +59,6 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
   final TextEditingController _searchController = TextEditingController();
   Timer? _greetingTimer;
   int _lastGreetingHour = DateTime.now().toLocal().hour;
-  DateTime? _lastBackgroundSyncAt;
-  bool _wasPausedInBackground = false;
 
   String _searchQuery = '';
 
@@ -86,19 +84,11 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.hidden) {
-      _wasPausedInBackground = true;
-      return;
-    }
     if (state == AppLifecycleState.resumed && mounted) {
       final currentHour = DateTime.now().toLocal().hour;
       if (currentHour != _lastGreetingHour) {
         setState(() => _lastGreetingHour = currentHour);
       }
-      final resumedFromBg = _wasPausedInBackground;
-      _wasPausedInBackground = false;
-      _syncStaleSessionsSilently(forceAutoRefresh: resumedFromBg);
     }
   }
 
@@ -110,49 +100,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
     super.dispose();
   }
 
-  void _syncStaleSessionsSilently({bool forceAutoRefresh = false}) {
-    if (!mounted) return;
-    final session = context.read<MyUnpamSession>();
-    final storage = context.read<StorageService>();
-    final portal = context.read<AcademicPortalProvider>();
-    final mentari = context.read<MentariProvider>();
-    final schedule = context.read<ScheduleProvider>();
-
-    final now = DateTime.now();
-    final isPastInterval = _lastBackgroundSyncAt == null ||
-        now.difference(_lastBackgroundSyncAt!) > const Duration(minutes: 15);
-
-    final myToken = session.myUnpamAuthToken;
-    final hasSatuSession = storage.getSatuUnpamToken() != null ||
-        storage.getSatuUnpamSsoTicket() != null ||
-        storage.getSatuUnpamCookies() != null;
-    final myUnpamNeedsSilentRefresh = !session.needsLogin &&
-        !session.isRefreshing &&
-        hasSatuSession &&
-        (myToken == null ||
-            !PortalTokenUtils.isTokenFresh(
-              myToken,
-              leeway: const Duration(minutes: 2),
-            ));
-
-    if (!forceAutoRefresh && !isPastInterval && !myUnpamNeedsSilentRefresh) {
-      return;
-    }
-    _lastBackgroundSyncAt = now;
-
-    if (myUnpamNeedsSilentRefresh || (!session.needsLogin && session.hasToken)) {
-      unawaited(portal.fetchBiodata(forceRefresh: myUnpamNeedsSilentRefresh));
-    }
-    if (mentari.hasActiveSession && !mentari.isLoading) {
-      unawaited(mentari.fetchCourses(forceRefresh: forceAutoRefresh || isPastInterval));
-    }
-    if (forceAutoRefresh && !schedule.isScheduleLoading) {
-      unawaited(schedule.syncScheduleWithPortal());
-    }
-  }
-
   Future<void> _bootstrapData() async {
-    _lastBackgroundSyncAt = DateTime.now();
     final session = context.read<MyUnpamSession>();
     final storage = context.read<StorageService>();
     final portal = context.read<AcademicPortalProvider>();
@@ -820,7 +768,6 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                           child: _ForumRepliesHomeSection(
                             replies: replies,
                             onOpenReply: (r) {
-                              mentari.dismissForumReplyNotification(r.id);
                               Navigator.of(ctx).push(
                                 MaterialPageRoute(
                                   builder: (_) => MentariNativeForumScreen(

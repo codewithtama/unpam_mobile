@@ -665,6 +665,41 @@ class MentariForumReplyNotificationModel {
     required this.contentPreview,
     required this.createdAt,
   });
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'courseId': courseId,
+        'courseCode': courseCode,
+        'courseName': courseName,
+        'subSectionId': subSectionId,
+        'sectionTitle': sectionTitle,
+        'topicId': topicId,
+        'topicTitle': topicTitle,
+        'authorName': authorName,
+        'roleLabel': roleLabel,
+        'contentPreview': contentPreview,
+        'createdAt': createdAt.toIso8601String(),
+      };
+
+  factory MentariForumReplyNotificationModel.fromJson(
+    Map<String, dynamic> json,
+  ) {
+    return MentariForumReplyNotificationModel(
+      id: (json['id'] ?? '').toString(),
+      courseId: (json['courseId'] as num?)?.toInt() ?? 0,
+      courseCode: (json['courseCode'] ?? '').toString(),
+      courseName: (json['courseName'] ?? '').toString(),
+      subSectionId: (json['subSectionId'] ?? '').toString(),
+      sectionTitle: (json['sectionTitle'] ?? '').toString(),
+      topicId: (json['topicId'] ?? '').toString(),
+      topicTitle: (json['topicTitle'] ?? '').toString(),
+      authorName: (json['authorName'] ?? '').toString(),
+      roleLabel: (json['roleLabel'] ?? 'Mahasiswa').toString(),
+      contentPreview: (json['contentPreview'] ?? '').toString(),
+      createdAt: DateTime.tryParse((json['createdAt'] ?? '').toString()) ??
+          DateTime.now(),
+    );
+  }
 }
 
 /// Model Pengumuman The PAMs (porting dari `notice.js`)
