@@ -16,6 +16,7 @@ import '../../../../core/widgets/the_pams_loading.dart';
 import '../../../../core/widgets/the_pams_toast.dart';
 import '../../../../theme/app_theme.dart';
 import '../../../academic/presentation/providers/academic_portal_provider.dart';
+import '../../../ai_assistant/domain/models/ai_message_model.dart';
 import '../../../ai_assistant/presentation/providers/ai_provider.dart';
 import '../../data/code_screenshot_renderer.dart';
 import '../../data/mentari_service.dart';
@@ -309,9 +310,13 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
         courseName: widget.courseTitle,
       );
       if (!mounted) return;
+      final durText =
+          AiMessage.formatResponseSeconds(aiProv.lastResponseDurationMs);
       setState(() {
         _replyController.text = draft.trim();
-        _lastDraftAiName = aiProv.lastUsedAiLabel;
+        _lastDraftAiName = durText != null
+            ? '${aiProv.lastUsedAiLabel} • $durText'
+            : aiProv.lastUsedAiLabel;
       });
       if (openPreviewAfter && !widget.autoStartAiSolve && mounted) {
         await _showAiDraftPreviewSheet(

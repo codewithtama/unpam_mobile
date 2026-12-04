@@ -52,6 +52,8 @@ class AiMessage {
   final List<QuizItem>? quizItems;
   final String? relatedCourseName;
   final Uint8List? imageBytes;
+  final int? responseDurationMs;
+  final String? providerLabel;
 
   AiMessage({
     required this.id,
@@ -62,5 +64,35 @@ class AiMessage {
     this.quizItems,
     this.relatedCourseName,
     this.imageBytes,
+    this.responseDurationMs,
+    this.providerLabel,
   });
+
+  AiMessage copyWith({
+    int? responseDurationMs,
+    String? providerLabel,
+  }) {
+    return AiMessage(
+      id: id,
+      content: content,
+      isUser: isUser,
+      timestamp: timestamp,
+      type: type,
+      quizItems: quizItems,
+      relatedCourseName: relatedCourseName,
+      imageBytes: imageBytes,
+      responseDurationMs: responseDurationMs ?? this.responseDurationMs,
+      providerLabel: providerLabel ?? this.providerLabel,
+    );
+  }
+
+  /// Format durasi respons AI ke satuan detik (mis. `0.4 dtk`, `1.2 dtk`).
+  static String? formatResponseSeconds(int? durationMs) {
+    if (durationMs == null || durationMs < 0) return null;
+    final seconds = durationMs / 1000.0;
+    final formatted = durationMs < 100
+        ? seconds.toStringAsFixed(2)
+        : seconds.toStringAsFixed(1);
+    return '$formatted dtk';
+  }
 }

@@ -783,14 +783,53 @@ class _MiniAiOverlayPanelState extends State<MiniAiOverlayPanel> {
                   color: AppTheme.accentGold,
                 ),
                 const SizedBox(width: 5),
-                const Expanded(
-                  child: Text(
-                    'The PAMs AI',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.bold,
-                      color: AppTheme.primaryBlue,
-                    ),
+                Expanded(
+                  child: Builder(
+                    builder: (context) {
+                      final durationText =
+                          AiMessage.formatResponseSeconds(msg.responseDurationMs);
+                      final metaParts = <String>[
+                        if (msg.providerLabel != null &&
+                            msg.providerLabel!.trim().isNotEmpty)
+                          msg.providerLabel!.trim(),
+                        if (durationText != null) durationText,
+                      ];
+                      final metaLabel = metaParts.join(' • ');
+                      return Wrap(
+                        spacing: 6,
+                        runSpacing: 2,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          const Text(
+                            'The PAMs AI',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.bold,
+                              color: AppTheme.primaryBlue,
+                            ),
+                          ),
+                          if (metaLabel.isNotEmpty)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 1.5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppTheme.primaryBlue.withOpacity(0.08),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                metaLabel,
+                                style: const TextStyle(
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppTheme.primaryBlue,
+                                ),
+                              ),
+                            ),
+                        ],
+                      );
+                    },
                   ),
                 ),
                 if (msg.id != 'welcome_msg') ...[

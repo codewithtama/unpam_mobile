@@ -292,9 +292,13 @@ extension _MentariForumAiSheets on _MentariNativeForumScreenState {
         courseName: widget.courseTitle,
       );
       if (!mounted) return;
+      final durText =
+          AiMessage.formatResponseSeconds(aiProv.lastResponseDurationMs);
       _updateState(() {
         _generatedQuestions = questions;
-        _lastQuestionsAiName = aiProv.lastUsedAiLabel;
+        _lastQuestionsAiName = durText != null
+            ? '${aiProv.lastUsedAiLabel} • $durText'
+            : aiProv.lastUsedAiLabel;
       });
     } catch (e) {
       if (!mounted) return;
@@ -324,9 +328,13 @@ extension _MentariForumAiSheets on _MentariNativeForumScreenState {
         courseName: widget.courseTitle,
       );
       if (!mounted) return;
+      final durText =
+          AiMessage.formatResponseSeconds(aiProv.lastResponseDurationMs);
       _updateState(() {
         _replyController.text = draft.trim();
-        _lastDraftAiName = aiProv.lastUsedAiLabel;
+        _lastDraftAiName = durText != null
+            ? '${aiProv.lastUsedAiLabel} • $durText'
+            : aiProv.lastUsedAiLabel;
       });
       ThePamsToast.success(
         context,

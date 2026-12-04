@@ -29,6 +29,8 @@ class AiProvider extends ChangeNotifier {
 
   String get lastUsedAiLabel => _aiService.lastUsedAiLabel;
 
+  int? get lastResponseDurationMs => _aiService.lastResponseDurationMs;
+
   bool get autoFailoverEnabled => _storage.isAiAutoFailoverEnabled();
 
   Future<void> setAutoFailoverEnabled(bool enabled) async {

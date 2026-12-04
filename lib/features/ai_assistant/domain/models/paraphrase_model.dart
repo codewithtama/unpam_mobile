@@ -40,6 +40,8 @@ class ParaphraseResult {
   final int originalWordCount;
   final int resultWordCount;
   final String? citationAdvice;
+  final int? responseDurationMs;
+  final String? providerLabel;
 
   const ParaphraseResult({
     required this.originalText,
@@ -48,7 +50,25 @@ class ParaphraseResult {
     required this.originalWordCount,
     required this.resultWordCount,
     this.citationAdvice,
+    this.responseDurationMs,
+    this.providerLabel,
   });
+
+  ParaphraseResult copyWith({
+    int? responseDurationMs,
+    String? providerLabel,
+  }) {
+    return ParaphraseResult(
+      originalText: originalText,
+      paraphrasedText: paraphrasedText,
+      mode: mode,
+      originalWordCount: originalWordCount,
+      resultWordCount: resultWordCount,
+      citationAdvice: citationAdvice,
+      responseDurationMs: responseDurationMs ?? this.responseDurationMs,
+      providerLabel: providerLabel ?? this.providerLabel,
+    );
+  }
 
   static int countWords(String text) {
     final clean = text.trim();

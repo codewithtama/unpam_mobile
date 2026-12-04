@@ -5,6 +5,7 @@ import 'package:unpam_mobile/core/widgets/campus_curved_header.dart';
 import 'package:unpam_mobile/core/widgets/liquid_glass.dart';
 import 'package:unpam_mobile/core/widgets/responsive_layout.dart';
 import 'package:unpam_mobile/core/widgets/the_pams_loading.dart';
+import 'package:unpam_mobile/features/ai_assistant/domain/models/ai_message_model.dart';
 import 'package:unpam_mobile/features/ai_assistant/domain/models/paraphrase_model.dart';
 import 'package:unpam_mobile/features/ai_assistant/presentation/providers/ai_provider.dart';
 import 'package:unpam_mobile/theme/app_theme.dart';
@@ -624,6 +625,45 @@ class _AiParaphraseScreenState extends State<AiParaphraseScreen> {
                         ),
                       ),
                     ),
+                    if (res.providerLabel != null ||
+                        res.responseDurationMs != null) ...[
+                      const SizedBox(width: 6),
+                      Builder(
+                        builder: (context) {
+                          final dur = AiMessage.formatResponseSeconds(
+                            res.responseDurationMs,
+                          );
+                          final meta = [
+                            if (res.providerLabel != null &&
+                                res.providerLabel!.trim().isNotEmpty)
+                              res.providerLabel!.trim(),
+                            if (dur != null) dur,
+                          ].join(' • ');
+                          if (meta.isEmpty) return const SizedBox.shrink();
+                          return Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: colors.accentMuted,
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(
+                                color: colors.accent.withOpacity(0.25),
+                              ),
+                            ),
+                            child: Text(
+                              meta,
+                              style: TextStyle(
+                                fontSize: 10,
+                                color: colors.accent,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ],
                   ],
                 ),
                 Container(

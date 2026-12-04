@@ -29,8 +29,11 @@ class AiService {
   int _roundRobinOffset = 0;
   DateTime? _rateLimitedUntil;
   String? _lastUsedAiLabel;
+  int? _lastResponseDurationMs;
 
   List<String> get lastProviderErrors => List.unmodifiable(_lastProviderErrors);
+
+  int? get lastResponseDurationMs => _lastResponseDurationMs;
 
   String get lastUsedAiLabel {
     final recorded = _lastUsedAiLabel?.trim() ?? '';
@@ -415,6 +418,7 @@ class AiService {
     // 1. Cek Cache jika teks saja (hemat waktu & kuota token)
     if (!hasImage && _cache.containsKey(cacheKey)) {
       final cached = _cache[cacheKey]!;
+      _lastResponseDurationMs = 0;
       return AiMessage(
         id: DateTime.now().millisecondsSinceEpoch.toString(),
         content: cached.content,
@@ -423,8 +427,41 @@ class AiService {
         type: cached.type,
         quizItems: cached.quizItems,
         relatedCourseName: cached.relatedCourseName,
+        responseDurationMs: 0,
+        providerLabel: cached.providerLabel ?? lastUsedAiLabel,
       );
     }
+
+    final sw = Stopwatch()..start();
+    final rawMessage = await _askAssistantNetwork(
+      cleanPrompt: cleanPrompt,
+      hasImage: hasImage,
+      activeOption: activeOption,
+      cacheKey: cacheKey,
+      courseName: courseName,
+      availableCourses: availableCourses,
+      imageBytes: imageBytes,
+      mimeType: mimeType,
+    );
+    sw.stop();
+    final elapsedMs = sw.elapsedMilliseconds;
+    _lastResponseDurationMs = elapsedMs;
+    return rawMessage.copyWith(
+      responseDurationMs: elapsedMs,
+      providerLabel: rawMessage.providerLabel ?? lastUsedAiLabel,
+    );
+  }
+
+  Future<AiMessage> _askAssistantNetwork({
+    required String cleanPrompt,
+    required bool hasImage,
+    required AiModelOption activeOption,
+    required String cacheKey,
+    String? courseName,
+    List<String>? availableCourses,
+    Uint8List? imageBytes,
+    String? mimeType,
+  }) async {
 
     final apiKey = _storage.getProviderApiKey(activeOption.provider);
     final now = DateTime.now();
@@ -2480,6 +2517,7 @@ class AiService {
     bool jsonMode = false,
     int thinkingBudget = 0,
   }) async {
+    final sw = Stopwatch()..start();
     final res = await _askRawLlmWithMeta(
       systemPrompt: systemPrompt,
       userPrompt: userPrompt,
@@ -2488,6 +2526,8 @@ class AiService {
       jsonMode: jsonMode,
       thinkingBudget: thinkingBudget,
     );
+    sw.stop();
+    _lastResponseDurationMs = sw.elapsedMilliseconds;
     if (res != null && res.text.isNotEmpty) return res.text;
 
     // Fallback lokal cerdas anti-gagal
@@ -2586,6 +2626,7 @@ class AiService {
         'Topik / Konteks Diskusi:\n"""\n$topic\n"""\n\n'
         'Tuliskan tanggapan diskusi forum yang lengkap dan utuh hingga selesai dalam teks biasa yang rapi (tanpa tanda ** atau #):';
 
+    final sw = Stopwatch()..start();
     final raw = await askRawLlm(
       systemPrompt: systemPrompt,
       userPrompt: userPrompt,
@@ -2594,11 +2635,14 @@ class AiService {
       thinkingBudget: 0,
     );
     final cleaned = cleanPlainForumText(raw);
-    return _completeIfTruncated(
+    final completed = await _completeIfTruncated(
       systemPrompt: systemPrompt,
       partialText: cleaned,
       maxOutputTokens: 1200,
     );
+    sw.stop();
+    _lastResponseDurationMs = sw.elapsedMilliseconds;
+    return completed;
   }
 
   /// Membuat 4 pertanyaan diskusi berbobot untuk ditanyakan mahasiswa kepada dosen (porting dari discus.js)
@@ -2672,6 +2716,7 @@ class AiService {
         '- Berikan persetujuan, tambahan sudut pandang baru, contoh nyata, atau penguatan argumen yang relevan dengan topik utama dosen.\n'
         '- JANGAN gunakan format Markdown (jangan pakai tanda bintang **, pagar #, atau backtick). Gunakan teks biasa yang rapi dalam 1-2 paragraf.';
 
+    final sw = Stopwatch()..start();
     final raw = await askRawLlm(
       systemPrompt: systemPrompt,
       userPrompt: userPrompt,
@@ -2680,11 +2725,14 @@ class AiService {
       thinkingBudget: 0,
     );
     final cleaned = cleanPlainForumText(raw);
-    return _completeIfTruncated(
+    final completed = await _completeIfTruncated(
       systemPrompt: systemPrompt,
       partialText: cleaned,
       maxOutputTokens: 900,
     );
+    sw.stop();
+    _lastResponseDurationMs = sw.elapsedMilliseconds;
+    return completed;
   }
 
   /// Ekstrak daftar teks opsi jawaban baik dari List<String> maupun List<Map>
@@ -3349,6 +3397,8 @@ class AiService {
       originalWordCount: origWords,
       resultWordCount: resWords,
       citationAdvice: citationAdvice,
+      responseDurationMs: _lastResponseDurationMs,
+      providerLabel: lastUsedAiLabel,
     );
   }
 }

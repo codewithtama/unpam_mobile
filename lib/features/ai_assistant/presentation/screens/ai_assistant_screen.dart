@@ -693,6 +693,14 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
       );
     }
 
+    final durationText = AiMessage.formatResponseSeconds(msg.responseDurationMs);
+    final metaParts = <String>[
+      if (msg.providerLabel != null && msg.providerLabel!.trim().isNotEmpty)
+        msg.providerLabel!.trim(),
+      if (durationText != null) durationText,
+    ];
+    final metaLabel = metaParts.join(' • ');
+
     // Assistant Message Bubble
     return Align(
       alignment: Alignment.centerLeft,
@@ -719,30 +727,75 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(4),
-                        decoration: BoxDecoration(
-                          color: colors.accentMuted,
-                          shape: BoxShape.circle,
+                  Expanded(
+                    child: Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(4),
+                              decoration: BoxDecoration(
+                                color: colors.accentMuted,
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(
+                                Icons.auto_awesome_rounded,
+                                size: 14,
+                                color: colors.accent,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              'The PAMs AI',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
+                                color: colors.accent,
+                              ),
+                            ),
+                          ],
                         ),
-                        child: Icon(
-                          Icons.auto_awesome_rounded,
-                          size: 14,
-                          color: colors.accent,
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        'The PAMs AI',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                          color: colors.accent,
-                        ),
-                      ),
-                    ],
+                        if (metaLabel.isNotEmpty)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: colors.accentMuted,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: colors.accent.withOpacity(0.22),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  (msg.responseDurationMs ?? 9999) < 1500
+                                      ? Icons.bolt_rounded
+                                      : Icons.schedule_rounded,
+                                  size: 11,
+                                  color: colors.accent,
+                                ),
+                                const SizedBox(width: 3),
+                                Text(
+                                  metaLabel,
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w700,
+                                    color: colors.accent,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
                   IconButton(
                     icon: Icon(
