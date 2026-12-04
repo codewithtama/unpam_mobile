@@ -524,7 +524,9 @@ class MentariForumPostModel {
 
     final authorNim = (json['nim'] ??
             mhs['nim'] ??
+            mhs['username'] ??
             userObj['nim'] ??
+            userObj['username'] ??
             json['username'] ??
             json['created_by'] ??
             json['user_id'] ??

@@ -311,6 +311,88 @@ class AiService {
     }
   }
 
+  /// Menguji API key secara nyata dengan mengirim prompt singkat dan mengembalikan
+  /// pesan diagnostik detail (kode HTTP, saldo, model, atau balasan tes).
+  Future<({bool ok, String message, String? sampleReply})>
+      testProviderConnectionDetailed(
+    AiModelOption option,
+    String rawKey,
+  ) async {
+    final pool = StorageService.parseKeyPool(rawKey);
+    if (pool.isEmpty) {
+      return (
+        ok: false,
+        message: 'Kunci API masih kosong.',
+        sampleReply: null,
+      );
+    }
+    final cleanKey = pool.first;
+    try {
+      final reply = await _executeModelCall(
+        option: option,
+        apiKey: cleanKey,
+        prompt: 'Balas hanya dengan kata: OK',
+        systemPromptOverride: 'Jawab singkat maksimal 3 kata.',
+        temperature: 0.1,
+        maxOutputTokens: 20,
+      );
+      final trimmed = reply.trim();
+      if (trimmed.isNotEmpty) {
+        return (
+          ok: true,
+          message: 'Berhasil! ${option.shortName} merespons normal ("$trimmed").',
+          sampleReply: trimmed,
+        );
+      }
+      return (
+        ok: false,
+        message: '${option.shortName} merespons kosong tanpa teks.',
+        sampleReply: null,
+      );
+    } on DioException catch (e) {
+      final code = e.response?.statusCode;
+      if (code == 401 || code == 403) {
+        return (
+          ok: false,
+          message: '${option.shortName} menolak kunci (HTTP $code). Periksa API key atau izin akun.',
+          sampleReply: null,
+        );
+      }
+      if (code == 402) {
+        return (
+          ok: false,
+          message: '${option.shortName}: saldo/kredit habis (HTTP 402).',
+          sampleReply: null,
+        );
+      }
+      if (code == 404) {
+        return (
+          ok: false,
+          message: '${option.shortName}: endpoint atau model tidak ditemukan (HTTP 404).',
+          sampleReply: null,
+        );
+      }
+      if (code == 429) {
+        return (
+          ok: false,
+          message: '${option.shortName}: kuota sedang penuh (HTTP 429). Coba lagi sebentar.',
+          sampleReply: null,
+        );
+      }
+      return (
+        ok: false,
+        message: _friendlyProviderError(option.shortName, e),
+        sampleReply: null,
+      );
+    } catch (e) {
+      return (
+        ok: false,
+        message: '${option.shortName} gagal dihubungi: $e',
+        sampleReply: null,
+      );
+    }
+  }
+
   /// Backward compatibility untuk validasi Gemini API Key
   Future<bool> validateGeminiApiKey(String key) async {
     return validateApiKey(AiProviderType.gemini, key);
@@ -392,6 +474,19 @@ class AiService {
         return msg;
       } on DioException catch (e) {
         final code = e.response?.statusCode;
+        final strictMode = !_storage.isAiAutoFailoverEnabled();
+        if (strictMode) {
+          return AiMessage(
+            id: DateTime.now().millisecondsSinceEpoch.toString(),
+            content:
+                '[Error ${activeOption.shortName}] ${_friendlyProviderError(activeOption.shortName, e)}'
+                '${code != null ? " (HTTP $code)" : ""}\n\n'
+                'Mode "Kunci ke AI Terpilih" aktif sehingga tidak dialihkan ke AI lain.',
+            isUser: false,
+            timestamp: DateTime.now(),
+            relatedCourseName: courseName,
+          );
+        }
         if (code == 429) {
           _rateLimitedUntil = now.add(const Duration(seconds: 45));
           if (!hasImage) {
@@ -422,6 +517,17 @@ class AiService {
           );
         }
       } catch (e) {
+        if (!_storage.isAiAutoFailoverEnabled()) {
+          return AiMessage(
+            id: DateTime.now().millisecondsSinceEpoch.toString(),
+            content:
+                '[Error ${activeOption.shortName}] $e\n\n'
+                'Mode "Kunci ke AI Terpilih" aktif sehingga tidak dialihkan ke AI lain.',
+            isUser: false,
+            timestamp: DateTime.now(),
+            relatedCourseName: courseName,
+          );
+        }
         if (!hasImage) {
           return await _askFreeCloudAi(
             prompt: cleanPrompt,
@@ -2258,6 +2364,11 @@ class AiService {
           );
         }
       }
+    }
+
+    if (!_storage.isAiAutoFailoverEnabled() &&
+        activeOption.provider != AiProviderType.freeCloud) {
+      return null;
     }
 
     // 2. Auto-failover ke provider lain yang memiliki API key tersimpan (Gemini / Groq / OpenRouter / dll)

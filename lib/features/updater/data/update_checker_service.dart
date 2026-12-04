@@ -191,6 +191,18 @@ class UpdateCheckerService {
     return null;
   }
 
+  static bool shouldResetPartialDownload({
+    int? statusCode,
+    required int existingBytes,
+    required int rangeFailures,
+  }) {
+    if (existingBytes <= 0) return false;
+    if (statusCode == 416 || statusCode == 400 || statusCode == 403) {
+      return true;
+    }
+    return rangeFailures >= 2;
+  }
+
   /// Mengunduh APK pembaruan dengan fitur resumable (Range request),
   /// toleransi screen-off (auto-retry & reconnect), dan background notification.
   Future<OpenResult> downloadAndInstallApk({
@@ -243,17 +255,21 @@ class UpdateCheckerService {
     }
 
     final notifService = NotificationService();
-    const int maxRetries = 10;
+    const int maxRetries = 5;
     int retryCount = 0;
+    int rangeFailureCount = 0;
+    bool disableRange = false;
     bool isCompleted = false;
     int totalBytes = 0;
 
     // Timeout khusus pengunduhan berkas biner agar tahan saat layar ponsel mati / sleep
     final downloadDio = Dio(
       BaseOptions(
-        connectTimeout: const Duration(seconds: 45),
+        connectTimeout: const Duration(seconds: 30),
         receiveTimeout: const Duration(minutes: 5),
-        sendTimeout: const Duration(seconds: 45),
+        sendTimeout: const Duration(seconds: 30),
+        followRedirects: true,
+        maxRedirects: 10,
         headers: {
           'Accept': '*/*',
           'User-Agent': 'UNPAM-Mobile-App',
@@ -272,7 +288,7 @@ class UpdateCheckerService {
       }
 
       int existingBytes = 0;
-      if (await tempFile.exists()) {
+      if (!disableRange && await tempFile.exists()) {
         existingBytes = await tempFile.length();
       }
 
@@ -285,7 +301,7 @@ class UpdateCheckerService {
       IOSink? sink;
       try {
         final Map<String, dynamic> headers = {'Accept': '*/*'};
-        if (existingBytes > 0) {
+        if (!disableRange && existingBytes > 0) {
           headers['Range'] = 'bytes=$existingBytes-';
         }
 
@@ -398,14 +414,37 @@ class UpdateCheckerService {
           rethrow;
         }
 
-        // Informasikan ke dialog bahwa koneksi sedang dipulihkan secara otomatis
-        final percent = totalBytes > 0 && await tempFile.exists()
-            ? ' (${((await tempFile.length() / totalBytes) * 100).toInt()}%)'
-            : '';
-        onStatusChanged?.call('Menyambung kembali unduhan$percent...');
+        final statusCode = e is DioException ? e.response?.statusCode : null;
+        if (existingBytes > 0 && !disableRange) {
+          rangeFailureCount++;
+        }
+        if (shouldResetPartialDownload(
+          statusCode: statusCode,
+          existingBytes: existingBytes,
+          rangeFailures: rangeFailureCount,
+        )) {
+          disableRange = true;
+          totalBytes = 0;
+          if (await tempFile.exists()) {
+            try {
+              await tempFile.delete();
+            } catch (_) {}
+          }
+          onStatusChanged?.call('Mengulang unduhan bersih dari awal...');
+        } else {
+          final reason = statusCode != null
+              ? 'HTTP $statusCode'
+              : (e is DioException && e.type == DioExceptionType.connectionTimeout
+                  ? 'Timeout'
+                  : 'Koneksi terputus');
+          final percent = totalBytes > 0 && await tempFile.exists()
+              ? ' (${((await tempFile.length() / totalBytes) * 100).toInt()}%)'
+              : '';
+          onStatusChanged?.call('Menyambung kembali ($reason)$percent...');
+        }
 
         // Backoff bergradasi (1s, 2s, 3s...) sebelum mencoba menyambung kembali
-        await Future.delayed(Duration(milliseconds: 1000 * retryCount.clamp(1, 4)));
+        await Future.delayed(Duration(milliseconds: 1000 * retryCount.clamp(1, 3)));
       }
     }
 
@@ -419,7 +458,12 @@ class UpdateCheckerService {
     }
 
     // Pindahkan dari file sementara (.part) ke file target (.apk)
-    await tempFile.rename(savePath);
+    try {
+      await tempFile.rename(savePath);
+    } catch (_) {
+      await tempFile.copy(savePath);
+      await tempFile.delete();
+    }
 
     final finalDownloadedFile = File(savePath);
     if (!await finalDownloadedFile.exists() || await finalDownloadedFile.length() == 0) {

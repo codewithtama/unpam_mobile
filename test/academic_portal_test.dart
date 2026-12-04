@@ -8,6 +8,7 @@ import 'package:unpam_mobile/core/services/storage_service.dart';
 import 'package:unpam_mobile/features/academic/data/my_unpam_session.dart';
 import 'package:unpam_mobile/features/academic/presentation/widgets/gpa_chart_card.dart';
 import 'package:unpam_mobile/features/academic/presentation/widgets/student_id_card_sheet.dart';
+import 'package:unpam_mobile/theme/app_theme.dart';
 import 'package:unpam_mobile/features/academic/data/academic_portal_service.dart';
 import 'package:unpam_mobile/features/academic/domain/models/academic_extra_models.dart';
 import 'package:unpam_mobile/features/academic/domain/models/academic_grades_model.dart';
@@ -608,6 +609,49 @@ void main() {
       );
       expect(pointsFromFallback.length, 1);
       expect(pointsFromFallback.first.ipk, closeTo(3.42, 0.001));
+    });
+
+    testWidgets('GpaChartCard renders chart from AcademicHistoryBundle when grades is null', (tester) async {
+      const history = AcademicHistoryBundle(
+        semesters: [
+          AcademicSemesterRecord(
+            semesterNumber: '1',
+            semesterId: '20242',
+            semesterName: 'GENAP 2024/2025',
+            statusName: 'AKTIF',
+            ipk: '3.55',
+            ips: '3.55',
+          ),
+          AcademicSemesterRecord(
+            semesterNumber: '2',
+            semesterId: '20251',
+            semesterName: 'GANJIL 2025/2026',
+            statusName: 'AKTIF',
+            ipk: '3.65',
+            ips: '3.75',
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: Scaffold(
+            body: GpaChartCard(
+              grades: null,
+              academicHistory: history,
+              isLoading: false,
+              errorMessage: 'Network error on /api/rangkuman-nilai',
+              onRefresh: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('IPK 3.65'), findsOneWidget);
+      expect(find.text('IPS 3.75'), findsOneWidget);
+      expect(find.textContaining('Gagal memuat data nilai'), findsNothing);
     });
   });
 }

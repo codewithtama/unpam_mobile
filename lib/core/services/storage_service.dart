@@ -334,6 +334,14 @@ class StorageService {
     await _preferences?.setString(ApiConstants.activeAiModelKey, modelId);
   }
 
+  bool isAiAutoFailoverEnabled() {
+    return _preferences?.getBool('unpam_ai_auto_failover_enabled') ?? true;
+  }
+
+  Future<void> setAiAutoFailoverEnabled(bool enabled) async {
+    await _preferences?.setBool('unpam_ai_auto_failover_enabled', enabled);
+  }
+
   String getActiveAiModelId() {
     final stored = _preferences?.getString(ApiConstants.activeAiModelKey);
     if (stored != null && stored.isNotEmpty) return stored;

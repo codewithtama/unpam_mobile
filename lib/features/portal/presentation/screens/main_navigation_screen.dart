@@ -16,8 +16,10 @@ import '../../../ai_assistant/presentation/screens/ai_assistant_screen.dart';
 import '../../../ai_assistant/presentation/screens/ai_paraphrase_screen.dart';
 import '../../../auth/presentation/widgets/biometric_vault_sheet.dart';
 import '../../../home/presentation/screens/home_dashboard_screen.dart';
+import '../../../mentari/domain/models/mentari_module_model.dart';
 import '../../../mentari/presentation/providers/mentari_provider.dart';
 import '../../../mentari/presentation/screens/mentari_home_screen.dart';
+import '../../../mentari/presentation/screens/mentari_native_forum_screen.dart';
 import '../../../schedule/data/deadline_reminder_service.dart';
 import '../../../schedule/data/schedule_service.dart';
 import '../../../schedule/presentation/providers/schedule_provider.dart';
@@ -150,6 +152,28 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
       onDeadlineTap: (payload) {
         if (!mounted) return;
         _selectTab(1);
+      },
+      onForumReplyTap: (data) {
+        if (!mounted) return;
+        final subSectionId = (data['subSectionId'] ?? '').toString().trim();
+        if (subSectionId.isEmpty) return;
+        final courseName = (data['courseName'] ?? 'Forum Diskusi').toString();
+        final sectionTitle = (data['sectionTitle'] ?? '').toString();
+        Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => MentariNativeForumScreen(
+              module: MentariModuleModel(
+                id: int.tryParse(subSectionId) ?? subSectionId.hashCode,
+                name: 'Forum Diskusi',
+                rawId: subSectionId,
+                type: MentariModuleType.forum,
+                kodeTemplate: 'FORUM_DISKUSI',
+              ),
+              courseTitle: courseName,
+              sectionTitle: sectionTitle,
+            ),
+          ),
+        );
       },
     );
 

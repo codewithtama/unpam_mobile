@@ -16,6 +16,7 @@ import '../../../academic/presentation/widgets/sso_auth_modal.dart';
 import '../../../ai_assistant/presentation/screens/ai_assistant_screen.dart';
 import '../../../ai_assistant/presentation/screens/ai_paraphrase_screen.dart';
 import '../../../mentari/domain/models/mentari_course_model.dart';
+import '../../../mentari/domain/models/mentari_interactive_models.dart';
 import '../../../mentari/domain/models/mentari_module_model.dart';
 import '../../../mentari/presentation/providers/mentari_provider.dart';
 import '../../../mentari/presentation/screens/mentari_course_detail_screen.dart';
@@ -647,6 +648,43 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                         onOpenMentari: () => widget.onSwitchTab(3),
                       ),
                     ),
+                    Consumer<MentariProvider>(
+                      builder: (ctx, mentari, __) {
+                        final replies =
+                            mentari.undismissedForumReplyNotifications;
+                        if (replies.isEmpty) return const SizedBox.shrink();
+                        return Padding(
+                          padding: const EdgeInsets.only(top: 12),
+                          child: _ForumRepliesHomeSection(
+                            replies: replies,
+                            onOpenReply: (r) {
+                              mentari.dismissForumReplyNotification(r.id);
+                              Navigator.of(ctx).push(
+                                MaterialPageRoute(
+                                  builder: (_) => MentariNativeForumScreen(
+                                    module: MentariModuleModel(
+                                      id: int.tryParse(r.subSectionId) ??
+                                          r.subSectionId.hashCode,
+                                      name: r.topicTitle.isNotEmpty
+                                          ? r.topicTitle
+                                          : 'Forum Diskusi',
+                                      rawId: r.subSectionId,
+                                      type: MentariModuleType.forum,
+                                      kodeTemplate: 'FORUM_DISKUSI',
+                                    ),
+                                    courseTitle: r.courseName,
+                                    sectionTitle: r.sectionTitle,
+                                    courseCode: r.courseCode,
+                                  ),
+                                ),
+                              );
+                            },
+                            onDismiss: (r) =>
+                                mentari.dismissForumReplyNotification(r.id),
+                          ),
+                        );
+                      },
+                    ),
                     const SizedBox(height: 12),
                     const _AiQuickBar(),
                     const SizedBox(height: 14),
@@ -876,6 +914,182 @@ class _GlobalSearchBar extends StatelessWidget {
           contentPadding:
               const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
         ),
+      ),
+    );
+  }
+}
+
+class _ForumRepliesHomeSection extends StatelessWidget {
+  final List<MentariForumReplyNotificationModel> replies;
+  final void Function(MentariForumReplyNotificationModel reply) onOpenReply;
+  final void Function(MentariForumReplyNotificationModel reply) onDismiss;
+
+  const _ForumRepliesHomeSection({
+    required this.replies,
+    required this.onOpenReply,
+    required this.onDismiss,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final visible = replies.take(3).toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(Icons.mark_chat_unread_rounded, size: 16, color: colors.accent),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                'Balasan Forum (${replies.length})',
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w800,
+                  color: colors.textPrimary,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        for (var i = 0; i < visible.length; i++) ...[
+          if (i > 0) const SizedBox(height: 8),
+          _ForumReplyHomeCard(
+            reply: visible[i],
+            onOpen: () => onOpenReply(visible[i]),
+            onDismiss: () => onDismiss(visible[i]),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _ForumReplyHomeCard extends StatelessWidget {
+  final MentariForumReplyNotificationModel reply;
+  final VoidCallback onOpen;
+  final VoidCallback onDismiss;
+
+  const _ForumReplyHomeCard({
+    required this.reply,
+    required this.onOpen,
+    required this.onDismiss,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final isLecturer = reply.roleLabel == 'Dosen';
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: colors.accent.withValues(alpha: 0.35),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        reply.authorName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                          color: colors.accent,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: (isLecturer
+                                ? AppTheme.accentGold
+                                : colors.accent)
+                            .withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        reply.roleLabel,
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          color: isLecturer
+                              ? AppTheme.accentGold
+                              : colors.accent,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                tooltip: 'Tandai dibaca',
+                onPressed: onDismiss,
+                icon: Icon(
+                  Icons.close_rounded,
+                  size: 16,
+                  color: colors.textMuted,
+                ),
+              ),
+            ],
+          ),
+          Text(
+            '${reply.courseName} • ${reply.sectionTitle}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: colors.textMuted,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            reply.contentPreview,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 12,
+              color: colors.textPrimary,
+              height: 1.35,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              style: TextButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              ),
+              onPressed: onOpen,
+              icon: const Icon(Icons.visibility_outlined, size: 15),
+              label: const Text(
+                'Lihat Diskusi',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

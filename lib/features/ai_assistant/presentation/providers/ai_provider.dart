@@ -29,6 +29,13 @@ class AiProvider extends ChangeNotifier {
 
   String get lastUsedAiLabel => _aiService.lastUsedAiLabel;
 
+  bool get autoFailoverEnabled => _storage.isAiAutoFailoverEnabled();
+
+  Future<void> setAutoFailoverEnabled(bool enabled) async {
+    await _storage.setAiAutoFailoverEnabled(enabled);
+    notifyListeners();
+  }
+
   List<AiModelOption> get availableModels => AiModelOption.availableModels;
 
   bool get hasKeyForActiveModel {
@@ -83,6 +90,34 @@ class AiProvider extends ChangeNotifier {
       notifyListeners();
     }
     return isValid;
+  }
+
+  Future<({bool ok, String message, String? sampleReply})>
+      testProviderKeyDetailed(AiModelOption option, String key) {
+    return _aiService.testProviderConnectionDetailed(option, key);
+  }
+
+  Future<({bool ok, String message, String? sampleReply})>
+      validateAndSaveProviderApiKeyDetailed(
+    AiModelOption option,
+    String key,
+  ) async {
+    final clean = key.trim();
+    if (clean.isEmpty) {
+      await removeProviderApiKey(option.provider);
+      return (
+        ok: true,
+        message: 'Kunci ${option.shortName} dihapus.',
+        sampleReply: null,
+      );
+    }
+
+    final res = await _aiService.testProviderConnectionDetailed(option, clean);
+    if (res.ok) {
+      await _storage.saveProviderApiKey(option.provider, clean);
+      notifyListeners();
+    }
+    return res;
   }
 
   Future<void> removeProviderApiKey(AiProviderType provider) async {

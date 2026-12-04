@@ -25,6 +25,7 @@ class MentariProvider extends ChangeNotifier {
   /// Set ID sub_section `FORUM_DISKUSI` yang masih kosong/belum dibuka dosen (`emptyForumIds` di `taskSnapshot.js`)
   final Set<String> _emptyForumIds = {};
   List<MentariForumReplyNotificationModel> _forumReplyNotifications = [];
+  final Set<String> _dismissedForumReplyIds = {};
   List<ThePamsNoticeModel> _notices = [];
   final Set<String> _readNoticeIds = {};
   bool _isLoadingCourses = false;
@@ -67,6 +68,20 @@ class MentariProvider extends ChangeNotifier {
 
   List<MentariForumReplyNotificationModel> get forumReplyNotifications =>
       _forumReplyNotifications;
+  List<MentariForumReplyNotificationModel>
+      get undismissedForumReplyNotifications => _forumReplyNotifications
+          .where((n) => !_dismissedForumReplyIds.contains(n.id))
+          .toList();
+
+  void dismissForumReplyNotification(String id) {
+    if (_dismissedForumReplyIds.add(id)) {
+      _storage.saveCachedJson(
+        'thepams_dismissed_forum_replies_v1',
+        jsonEncode(_dismissedForumReplyIds.take(150).toList()),
+      );
+      notifyListeners();
+    }
+  }
   List<ThePamsNoticeModel> get notices => _notices;
   int get unreadNoticeCount =>
       _notices.where((n) => !_readNoticeIds.contains(n.id)).length;
@@ -176,6 +191,7 @@ class MentariProvider extends ChangeNotifier {
       _emptyForumIds.add(forumRawId);
       _activeForumIds.remove(forumRawId);
     }
+    notifyListeners();
   }
 
   /// Apakah forum pada pertemuan ini sudah diverifikasi memiliki topik aktif dari dosen
@@ -870,65 +886,87 @@ class MentariProvider extends ChangeNotifier {
                 return;
               }
 
-              // Cek balasan pada topik aktif untuk mencari balasan dosen/teman terhadap postingan user minggu ini
-              final thread = await _service.loadForumThread(
-                MentariModuleModel(
-                  id: meta.forumId.hashCode,
-                  rawId: meta.forumId,
-                  name: 'Forum Diskusi',
-                  type: MentariModuleType.forum,
-                ),
+              // Cek balasan pada SEMUA topik aktif di forum (hingga 5 topik) seperti token.js
+              final forumMod = MentariModuleModel(
+                id: meta.forumId.hashCode,
+                rawId: meta.forumId,
+                name: 'Forum Diskusi',
+                type: MentariModuleType.forum,
               );
 
               final userOwnedIds = <String>{};
-              if (currentNim.isNotEmpty) {
-                for (final t in topics) {
-                  final tOwner = (t['nim'] ??
-                          t['username'] ??
-                          (t['mahasiswa'] is Map ? t['mahasiswa']['nim'] : null) ??
-                          t['created_by'] ??
-                          t['user_id'] ??
-                          '')
-                      .toString()
-                      .trim();
-                  if (tOwner == currentNim && t['id'] != null) {
-                    userOwnedIds.add(t['id'].toString());
-                  }
+              final topicIds = <String>[];
+              for (final t in topics.take(5)) {
+                final tid = (t['id'] ?? '').toString().trim();
+                if (tid.isNotEmpty && !topicIds.contains(tid)) {
+                  topicIds.add(tid);
                 }
-                for (final post in thread.replies) {
-                  if (post.authorNim == currentNim) {
-                    userOwnedIds.add(post.id);
+                if (currentNim.isNotEmpty) {
+                  final mhsMap = t['mahasiswa'] is Map ? t['mahasiswa'] as Map : const {};
+                  final usrMap = t['user'] is Map ? t['user'] as Map : const {};
+                  final candidates = [
+                    t['nim'],
+                    t['username'],
+                    mhsMap['nim'],
+                    mhsMap['username'],
+                    usrMap['nim'],
+                    usrMap['username'],
+                    t['created_by'],
+                    t['user_id'],
+                    t['author_id'],
+                    t['creator_id'],
+                  ];
+                  final matched = candidates.any(
+                    (c) => c != null && c.toString().trim() == currentNim,
+                  );
+                  if (matched && tid.isNotEmpty) {
+                    userOwnedIds.add(tid);
                   }
                 }
               }
 
-              for (final post in thread.replies) {
-                if (currentNim.isNotEmpty && post.authorNim == currentNim) continue;
-                if (post.createdAt.isBefore(mondayStart)) continue;
+              final seenReplyIds = <String>{};
+              for (final tid in topicIds) {
+                final thread = await _service.loadForumThread(
+                  forumMod,
+                  selectedTopicId: tid,
+                );
+                if (currentNim.isNotEmpty) {
+                  for (final post in thread.replies) {
+                    if (post.authorNim == currentNim && post.id.isNotEmpty) {
+                      userOwnedIds.add(post.id);
+                    }
+                  }
+                }
+                for (final post in thread.replies) {
+                  if (post.id.isNotEmpty && !seenReplyIds.add(post.id)) continue;
+                  if (currentNim.isNotEmpty && post.authorNim == currentNim) continue;
+                  if (post.createdAt.isBefore(mondayStart)) continue;
 
-                final isReplyToUser = userOwnedIds.isNotEmpty &&
-                    (userOwnedIds.contains(post.parentId) ||
-                        userOwnedIds.contains(post.topicId));
-                if (isReplyToUser || post.isLecturer) {
-                  final preview = post.content.length > 100
-                      ? '${post.content.substring(0, 100)}...'
-                      : post.content;
-                  newReplyNotifs.add(
-                    MentariForumReplyNotificationModel(
-                      id: post.id,
-                      courseId: meta.courseId,
-                      courseCode: meta.courseCode,
-                      courseName: meta.courseName,
-                      subSectionId: meta.forumId,
-                      sectionTitle: meta.sectionTitle,
-                      topicId: thread.topicId,
-                      topicTitle: thread.topicTitle,
-                      authorName: post.authorName,
-                      roleLabel: post.isLecturer ? 'Dosen' : 'Mahasiswa',
-                      contentPreview: preview,
-                      createdAt: post.createdAt,
-                    ),
-                  );
+                  final isReplyToUser = userOwnedIds.isNotEmpty &&
+                      (userOwnedIds.contains(post.parentId) ||
+                          userOwnedIds.contains(post.topicId));
+                  if (isReplyToUser || post.isLecturer) {
+                    final preview = post.content.length > 100
+                        ? '${post.content.substring(0, 100)}...'
+                        : post.content;
+                    newReplyNotifs.add(
+                      MentariForumReplyNotificationModel(
+                        id: post.id,
+                        courseId: meta.courseId,
+                        courseCode: meta.courseCode,
+                        courseName: meta.courseName,
+                        subSectionId: meta.forumId,
+                        sectionTitle: meta.sectionTitle,
+                        topicId: thread.topicId,
+                        topicTitle: thread.topicTitle,
+                        authorName: post.authorName,
+                        roleLabel: post.isLecturer ? 'Dosen' : 'Mahasiswa',
+                        contentPreview: preview,
+                        createdAt: post.createdAt,
+                      ),
+                    );
+                  }
                 }
               }
             } on CloudflareChallengeException {
@@ -971,33 +1009,35 @@ class MentariProvider extends ChangeNotifier {
     final prefs = _storage.rawPreferences;
     const prefKey = 'thepams_notified_forum_reply_ids_v1';
     final existing = prefs.getStringList(prefKey);
-    if (existing == null) {
-      // Seed awal agar tidak membanjiri notifikasi saat baru pasang fitur
-      await prefs.setStringList(
-        prefKey,
-        replies.map((r) => r.id).take(100).toList(),
-      );
-      return;
-    }
-    final seen = existing.toSet();
+    final seen = existing?.toSet() ?? <String>{};
     final fresh = replies.where((r) => r.id.isNotEmpty && !seen.contains(r.id)).toList();
     if (fresh.isEmpty) return;
 
     final notif = NotificationService();
+    final target = fresh.first;
+    final payload = jsonEncode({
+      'type': 'forum_reply',
+      'courseId': target.courseId,
+      'courseName': target.courseName,
+      'subSectionId': target.subSectionId,
+      'sectionTitle': target.sectionTitle,
+      'topicId': target.topicId,
+    });
+
     if (fresh.length == 1) {
-      final r = fresh.first;
       await notif.showForumReplyNotification(
-        id: 3100 + (r.id.hashCode.abs() % 500),
-        title: 'Balasan Baru di Forum • ${r.courseName}',
-        body: '${r.authorName} (${r.roleLabel}): ${r.contentPreview}',
+        id: 3100 + (target.id.hashCode.abs() % 500),
+        title: 'Balasan Baru di Forum • ${target.courseName}',
+        body: '${target.authorName} (${target.roleLabel}): ${target.contentPreview}',
+        payload: payload,
       );
     } else {
-      final latest = fresh.first;
       await notif.showForumReplyNotification(
         id: 3100,
         title: '${fresh.length} Balasan Baru di Forum Diskusi',
         body:
-            'Terbaru dari ${latest.authorName} di ${latest.courseName}: ${latest.contentPreview}',
+            'Terbaru dari ${target.authorName} di ${target.courseName}: ${target.contentPreview}',
+        payload: payload,
       );
     }
 
@@ -1048,6 +1088,12 @@ class MentariProvider extends ChangeNotifier {
       if (rawReadNotices != null && rawReadNotices.isNotEmpty) {
         final list = jsonDecode(rawReadNotices) as List<dynamic>;
         _readNoticeIds.addAll(list.map((e) => e.toString()));
+      }
+      final rawDismissed =
+          _storage.getCachedJson('thepams_dismissed_forum_replies_v1');
+      if (rawDismissed != null && rawDismissed.isNotEmpty) {
+        final list = jsonDecode(rawDismissed) as List<dynamic>;
+        _dismissedForumReplyIds.addAll(list.map((e) => e.toString()));
       }
       final rawTopicStatus =
           _storage.getCachedJson('thepams_forum_topic_status_v1');

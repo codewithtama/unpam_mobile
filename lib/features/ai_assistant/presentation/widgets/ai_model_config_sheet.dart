@@ -132,36 +132,47 @@ class _AiModelConfigSheetState extends State<AiModelConfigSheet> {
     final text = _keyController.text.trim();
     setState(() {
       _isSaving = true;
-      _statusMessage = 'Sedang memeriksa kunci ${option.shortName}...';
+      _statusMessage = 'Menguji & memverifikasi kunci ${option.shortName}...';
       _isSuccess = null;
     });
 
-    final ok = await aiProv.validateAndSaveProviderApiKey(
-      option.provider,
+    final res = await aiProv.validateAndSaveProviderApiKeyDetailed(
+      option,
       text,
     );
 
     if (!mounted) return;
     setState(() {
       _isSaving = false;
-      if (ok) {
-        _statusMessage =
-            'Berhasil! ${option.shortName} sudah terpasang dan siap dipakai.';
-        _isSuccess = true;
-      } else {
-        _statusMessage =
-            'Kunci tidak cocok atau belum bisa terhubung. Silakan cek kembali.';
-        _isSuccess = false;
-      }
+      _statusMessage = res.message;
+      _isSuccess = res.ok;
     });
 
-    if (ok) {
+    if (res.ok && text.isNotEmpty) {
       await aiProv.setActiveModel(option.id);
       await Future.delayed(const Duration(milliseconds: 550));
       if (mounted) {
         setState(() => _editingOption = null);
       }
     }
+  }
+
+  Future<void> _handleTestChat(AiModelOption option, AiProvider aiProv) async {
+    FocusScope.of(context).unfocus();
+    final text = _keyController.text.trim();
+    setState(() {
+      _isSaving = true;
+      _statusMessage = 'Mengirim tes chat ke ${option.shortName}...';
+      _isSuccess = null;
+    });
+
+    final res = await aiProv.testProviderKeyDetailed(option, text);
+    if (!mounted) return;
+    setState(() {
+      _isSaving = false;
+      _statusMessage = res.message;
+      _isSuccess = res.ok;
+    });
   }
 
   Future<void> _handleDelete(AiModelOption option, AiProvider aiProv) async {
@@ -371,7 +382,7 @@ class _AiModelConfigSheetState extends State<AiModelConfigSheet> {
                               ),
                               minimumSize: const Size(0, 48),
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
+                                horizontal: 12,
                               ),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(12),
@@ -387,13 +398,38 @@ class _AiModelConfigSheetState extends State<AiModelConfigSheet> {
                             label: const Text(
                               'Hapus',
                               style: TextStyle(
-                                fontSize: 13,
+                                fontSize: 12.5,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
                           ),
-                          const SizedBox(width: 10),
+                          const SizedBox(width: 8),
                         ],
+                        OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: colors.accent,
+                            side: BorderSide(
+                              color: colors.accent.withValues(alpha: 0.4),
+                            ),
+                            minimumSize: const Size(0, 48),
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          onPressed: _isSaving
+                              ? null
+                              : () => _handleTestChat(activeOption, aiProv),
+                          icon: const Icon(Icons.play_arrow_rounded, size: 18),
+                          label: const Text(
+                            'Tes',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
                         Expanded(
                           child: ElevatedButton.icon(
                             style: ElevatedButton.styleFrom(
@@ -792,6 +828,34 @@ class _AiModelConfigSheetState extends State<AiModelConfigSheet> {
                 ),
               ),
             ],
+          ),
+        ),
+        Container(
+          margin: const EdgeInsets.only(bottom: 10),
+          decoration: BoxDecoration(
+            color: colors.surfaceAlt,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: colors.border),
+          ),
+          child: SwitchListTile.adaptive(
+            dense: true,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+            value: aiProv.autoFailoverEnabled,
+            onChanged: (v) => aiProv.setAutoFailoverEnabled(v),
+            title: Text(
+              'Pindah Otomatis jika AI Penuh/Error',
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: colors.textPrimary,
+              ),
+            ),
+            subtitle: Text(
+              aiProv.autoFailoverEnabled
+                  ? 'Aktif: jika AI utama gagal, otomatis pindah ke AI lain.'
+                  : 'Mati: tetap pakai AI terpilih & tampilkan error asli API key.',
+              style: TextStyle(fontSize: 11, color: colors.textMuted),
+            ),
           ),
         ),
         Container(

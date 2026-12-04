@@ -33,12 +33,21 @@ class NotificationService {
   static const String deadlineChannelDesc =
       'Pengingat tenggat waktu tugas, kuis, dan ujian perkuliahan.';
 
+  static const String forumReplyChannelId = 'the_pams_forum_reply_v2';
+  static const String forumReplyChannelName = 'Balasan Forum Diskusi';
+  static const String forumReplyChannelDesc =
+      'Notifikasi pop-up saat dosen atau teman membalas jawaban Anda di forum.';
+
+  void Function(Map<String, dynamic> data)? onForumReplyNotificationTap;
+  Map<String, dynamic>? _pendingForumReplyPayload;
+
   DateTime _lastNotifUpdateTime = DateTime.fromMillisecondsSinceEpoch(0);
   int _lastReportedProgress = -1;
 
   Future<void> initialize({
     void Function(AppUpdateInfo info)? onUpdateTap,
     void Function(String? payload)? onDeadlineTap,
+    void Function(Map<String, dynamic> data)? onForumReplyTap,
   }) async {
     if (onUpdateTap != null) {
       onUpdateNotificationTap = onUpdateTap;
@@ -55,6 +64,15 @@ class NotificationService {
         final pending = _pendingDeadlinePayload;
         WidgetsBinding.instance.addPostFrameCallback((_) {
           onDeadlineNotificationTap?.call(pending);
+        });
+      }
+    }
+    if (onForumReplyTap != null) {
+      onForumReplyNotificationTap = onForumReplyTap;
+      if (_pendingForumReplyPayload != null) {
+        final pending = _pendingForumReplyPayload!;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          onForumReplyNotificationTap?.call(pending);
         });
       }
     }
@@ -80,6 +98,11 @@ class NotificationService {
         if (payload != null && payload.isNotEmpty) {
           try {
             final data = jsonDecode(payload);
+            if (data is Map<String, dynamic> && data['type'] == 'forum_reply') {
+              _pendingForumReplyPayload = data;
+              onForumReplyNotificationTap?.call(data);
+              return;
+            }
             if (data is Map<String, dynamic> && data['type'] == 'deadline') {
               _pendingDeadlinePayload = payload;
               onDeadlineNotificationTap?.call(payload);
@@ -132,6 +155,18 @@ class NotificationService {
         showBadge: true,
       );
       await androidPlugin?.createNotificationChannel(deadlineChannel);
+
+      const forumReplyChannel = AndroidNotificationChannel(
+        forumReplyChannelId,
+        forumReplyChannelName,
+        description: forumReplyChannelDesc,
+        importance: Importance.max,
+        playSound: true,
+        enableVibration: true,
+        enableLights: true,
+        showBadge: true,
+      );
+      await androidPlugin?.createNotificationChannel(forumReplyChannel);
     }
 
     // Periksa apakah aplikasi dibuka langsung dari ketukan notifikasi saat status terminated
@@ -143,7 +178,14 @@ class NotificationService {
         final rawPayload = launchDetails.notificationResponse!.payload!;
         try {
           final data = jsonDecode(rawPayload);
-          if (data is Map<String, dynamic> && data['type'] == 'deadline') {
+          if (data is Map<String, dynamic> && data['type'] == 'forum_reply') {
+            _pendingForumReplyPayload = data;
+            if (onForumReplyNotificationTap != null) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                onForumReplyNotificationTap?.call(data);
+              });
+            }
+          } else if (data is Map<String, dynamic> && data['type'] == 'deadline') {
             _pendingDeadlinePayload = rawPayload;
             if (onDeadlineNotificationTap != null) {
               WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -301,7 +343,7 @@ class NotificationService {
     }
   }
 
-  /// Menampilkan notifikasi lokal saat ada balasan baru pada jawaban/topik forum pengguna.
+  /// Menampilkan notifikasi pop-up (heads-up seperti WA/Telegram) saat ada balasan baru di forum.
   Future<void> showForumReplyNotification({
     required int id,
     required String title,
@@ -310,19 +352,26 @@ class NotificationService {
   }) async {
     try {
       if (!_isInitialized) await initialize();
-      const androidDetails = AndroidNotificationDetails(
-        deadlineChannelId,
-        deadlineChannelName,
-        channelDescription: deadlineChannelDesc,
+      final androidDetails = AndroidNotificationDetails(
+        forumReplyChannelId,
+        forumReplyChannelName,
+        channelDescription: forumReplyChannelDesc,
         importance: Importance.max,
-        priority: Priority.high,
+        priority: Priority.max,
+        category: AndroidNotificationCategory.message,
+        ticker: title,
         playSound: true,
         enableVibration: true,
+        enableLights: true,
+        styleInformation: BigTextStyleInformation(
+          body,
+          contentTitle: title,
+        ),
         icon: '@mipmap/ic_launcher',
       );
-      const details = NotificationDetails(
+      final details = NotificationDetails(
         android: androidDetails,
-        iOS: DarwinNotificationDetails(
+        iOS: const DarwinNotificationDetails(
           presentAlert: true,
           presentBadge: true,
           presentSound: true,

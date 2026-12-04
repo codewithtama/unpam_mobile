@@ -19,6 +19,8 @@ import 'package:unpam_mobile/features/academic/presentation/widgets/gpa_chart_ca
 import 'package:unpam_mobile/features/academic/presentation/widgets/sso_auth_modal.dart';
 import 'package:unpam_mobile/features/ai_assistant/data/ai_service.dart';
 import 'package:unpam_mobile/features/ai_assistant/domain/models/ai_model_config.dart';
+import 'package:unpam_mobile/features/ai_assistant/presentation/providers/ai_provider.dart';
+import 'package:unpam_mobile/features/ai_assistant/presentation/widgets/ai_model_config_sheet.dart';
 import 'package:unpam_mobile/features/home/presentation/screens/home_dashboard_screen.dart';
 import 'package:unpam_mobile/features/mentari/data/code_screenshot_renderer.dart';
 import 'package:unpam_mobile/features/mentari/data/mentari_service.dart';
@@ -442,6 +444,180 @@ void main() {
       expect(find.text('Menu Lainnya'), findsNothing);
     });
 
+    testWidgets('HomeDashboardScreen hides courses without open forum and filters AI providers in sheet', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final storage = await StorageService.getInstance();
+      await storage.resetAll();
+
+      const openCourse = MentariCourseModel(
+        id: 101,
+        fullName: 'ALGORITMA TERBUKA',
+        shortName: 'ALG101',
+        courseCode: 'ALG101',
+        sections: [
+          MentariSectionModel(
+            id: 1,
+            name: 'Pertemuan 1',
+            sectionNumber: 1,
+            summary: '',
+            modules: [
+              MentariModuleModel(
+                id: 5001,
+                rawId: 'forum-open-101',
+                name: 'Forum Diskusi 1',
+                type: MentariModuleType.forum,
+                kodeTemplate: 'FORUM_DISKUSI',
+              ),
+            ],
+          ),
+        ],
+      );
+      const closedCourse = MentariCourseModel(
+        id: 102,
+        fullName: 'MATKUL BELUM BUKA',
+        shortName: 'MTB102',
+        courseCode: 'MTB102',
+        sections: [
+          MentariSectionModel(
+            id: 2,
+            name: 'Pertemuan 1',
+            sectionNumber: 1,
+            summary: '',
+            modules: [
+              MentariModuleModel(
+                id: 5002,
+                rawId: 'forum-closed-102',
+                name: 'Forum Diskusi 1',
+                type: MentariModuleType.forum,
+                kodeTemplate: 'FORUM_DISKUSI',
+              ),
+            ],
+          ),
+        ],
+      );
+
+      await storage.saveMentariCachedCourses(
+        jsonEncode([openCourse.toJson(), closedCourse.toJson()]),
+      );
+      await storage.saveMentariCachedCourseDetail(
+        openCourse.id,
+        jsonEncode(openCourse.sections.map((s) => s.toJson()).toList()),
+      );
+      await storage.saveMentariCachedCourseDetail(
+        closedCourse.id,
+        jsonEncode(closedCourse.sections.map((s) => s.toJson()).toList()),
+      );
+
+      final mentariProvider = MentariProvider(MentariService(storage), storage);
+      await mentariProvider.fetchCourses(forceRefresh: false);
+      mentariProvider.markForumTopicVerifiedForTest('forum-open-101', hasTopic: true);
+      mentariProvider.markForumTopicVerifiedForTest('forum-closed-102', hasTopic: false);
+
+      expect(mentariProvider.hasOpenForum(openCourse), isTrue);
+      expect(mentariProvider.hasOpenForum(closedCourse), isFalse);
+
+      mentariProvider.dismissForumReplyNotification('notif-123');
+      final rehydrated = MentariProvider(MentariService(storage), storage);
+      expect(
+        rehydrated.undismissedForumReplyNotifications.any((n) => n.id == 'notif-123'),
+        isFalse,
+      );
+
+      final session = MyUnpamSession(storage);
+      final academicService = AcademicPortalService(session, storage);
+      final scheduleService = ScheduleService(storage.rawPreferences);
+
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            Provider<StorageService>.value(value: storage),
+            ChangeNotifierProvider(create: (_) => ThemeProvider(storage)),
+            ChangeNotifierProvider.value(value: session),
+            ChangeNotifierProvider(create: (_) => AcademicPortalProvider(academicService)),
+            ChangeNotifierProvider.value(value: mentariProvider),
+            ChangeNotifierProvider(
+              create: (_) => ScheduleProvider(
+                scheduleService,
+                storage.rawPreferences,
+                academicPortalService: academicService,
+              ),
+            ),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: Scaffold(
+              body: HomeDashboardScreen(
+                onSwitchTab: (_) {},
+                onCheckUpdate: () {},
+                onOpenAiTools: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump();
+      mentariProvider.markForumTopicVerifiedForTest('forum-open-101', hasTopic: true);
+      mentariProvider.markForumTopicVerifiedForTest('forum-closed-102', hasTopic: false);
+      await tester.pump();
+
+      expect(mentariProvider.courses.length, 2);
+      expect(mentariProvider.hasOpenForum(mentariProvider.courses.first), isTrue);
+
+      expect(
+        find.text('ALGORITMA TERBUKA', skipOffstage: false),
+        findsOneWidget,
+      );
+      expect(
+        find.text('MATKUL BELUM BUKA', skipOffstage: false),
+        findsNothing,
+      );
+
+      final aiService = AiService(storage);
+      final aiProvider = AiProvider(aiService, storage);
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            Provider<StorageService>.value(value: storage),
+            ChangeNotifierProvider(create: (_) => ThemeProvider(storage)),
+            ChangeNotifierProvider.value(value: aiProvider),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: const Scaffold(body: AiModelConfigSheet()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField).first, 'kimi');
+      await tester.pumpAndSettle();
+      expect(find.text('Kimi (Moonshot AI)'), findsOneWidget);
+      expect(find.text('BazaarLink AI'), findsNothing);
+
+      await tester.enterText(find.byType(TextField).first, 'nvidia');
+      await tester.pumpAndSettle();
+      expect(find.text('NVIDIA NIM'), findsOneWidget);
+
+      expect(aiProvider.autoFailoverEnabled, isTrue);
+      await tester.tap(find.text('Pindah Otomatis jika AI Penuh/Error'));
+      await tester.pumpAndSettle();
+      expect(aiProvider.autoFailoverEnabled, isFalse);
+
+      final emptyDiag = await aiService.testProviderConnectionDetailed(
+        AiModelOption.getById('kimi'),
+        '   ',
+      );
+      expect(emptyDiag.ok, isFalse);
+      expect(emptyDiag.message, contains('kosong'));
+    });
+
     test('StorageService supports storing multiple AI provider keys simultaneously (Gemini, Groq, OpenRouter)', () async {
       SharedPreferences.setMockInitialValues({});
       final storage = await StorageService.getInstance();
@@ -748,6 +924,26 @@ void main() {
       ]);
       expect(kimi.first, 'kimi-k3');
       expect(kimi[1], 'kimi-k2');
+    });
+
+    test('MentariForumPostModel.fromJson resolves owner NIM across user.username and created_by fallbacks', () {
+      final fromUser = MentariForumPostModel.fromJson(const {
+        'id': 'post-1',
+        'konten': 'Jawaban saya',
+        'user': {'username': '241011400123'},
+        'id_parent': 'topic-1',
+      });
+      expect(fromUser.authorNim, '241011400123');
+      expect(fromUser.parentId, 'topic-1');
+
+      final fromCreatedBy = MentariForumPostModel.fromJson(const {
+        'id': 'post-2',
+        'konten': 'Balasan teman',
+        'created_by': '241011400999',
+        'id_parent': 'post-1',
+      });
+      expect(fromCreatedBy.authorNim, '241011400999');
+      expect(fromCreatedBy.parentId, 'post-1');
     });
 
     test('MentariNativeForumScreen.isOwnForumPost matches student NIM/name and excludes lecturers', () {
