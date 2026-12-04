@@ -1,6 +1,18 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.69 (Terbaru)
+## Versi 1.0.70 (Terbaru)
+
+- **Jadwal Tugas Aktif (Hanya Jika Forum Diskusi Sudah Dibuka)**:
+  - Mengubah seluruh istilah *"Tanggungan"* menjadi **Jadwal Tugas Aktif**, dan hanya menghitung pertemuan yang **Forum Diskusinya sudah dibuka dosen** (`hasOpenedTopic`). Jika forum belum dibuka, maka dianggap belum ada tugas.
+  - Menambahkan filter cepat **Semua** vs **Jadwal Tugas Aktif** di tab E-Learning (`MentariHomeScreen`).
+- **Notifikasi Balasan Forum Diskusi**:
+  - Mengaktifkan notifikasi lokal Android saat ada balasan baru terhadap jawaban/topik Anda di forum diskusi (anti-duplikat per ID balasan).
+  - Menampilkan daftar **Balasan Forum Diskusi** di sheet notifikasi Beranda dengan 1-tap langsung membuka `MentariNativeForumScreen`.
+- **Optimasi Startup, RAM, & Dependency**:
+  - Memindahkan inisialisasi notifikasi ke mode non-blocking setelah `runApp()` untuk mempercepat *cold-start*.
+  - Menambahkan `cacheWidth` pada gambar lampiran & galeri forum untuk menghemat RAM, serta menghapus package mati `liquid_glass_widgets`.
+
+## Versi 1.0.69
 
 - **Perbaikan Bug Tanda `$1` pada Balasan AI**:
   - Mengganti `.replaceAll(..., r'$1')` menjadi `.replaceAllMapped(...)` di `AiService.cleanPlainForumText` dan `MentariWebFetcher.plainTextToHtmlParagraphs` sehingga teks berformat tebal/miring dari AI tampil utuh tanpa berubah menjadi `$1`.

@@ -1110,6 +1110,7 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
                                             child: Image.network(
                                               allImages[imgIdx],
                                               headers: headers,
+                                              cacheWidth: 960,
                                               fit: BoxFit.cover,
                                               errorBuilder: (_, __, ___) =>
                                                   const SizedBox.shrink(),

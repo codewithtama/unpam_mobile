@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -37,15 +38,13 @@ void main() async {
     ..maximumSize = 100
     ..maximumSizeBytes = 50 << 20;
 
-  // Jalankan inisialisasi awal secara paralel (tanpa shader pre-warm berat)
+  // Jalankan hanya inisialisasi krusial sebelum frame pertama agar cold-start lebih cepat
   final results = await Future.wait<dynamic>([
     initializeDateFormatting('id_ID', null),
-    NotificationService().initialize(),
-    DeadlineReminderService().initialize(),
     StorageService.getInstance(),
   ]);
 
-  final storage = results[3] as StorageService;
+  final storage = results[1] as StorageService;
   final aiService = AiService(storage);
   final biometricService = BiometricAuthService(prefs: storage.rawPreferences);
   final scheduleService = ScheduleService(storage.rawPreferences);
@@ -100,6 +99,10 @@ void main() async {
       ),
     ),
   );
+
+  // Inisialisasi notifikasi & pengingat secara non-blocking setelah UI tampil
+  unawaited(NotificationService().initialize());
+  unawaited(DeadlineReminderService().initialize());
 }
 
 class ThePamsApp extends StatelessWidget {

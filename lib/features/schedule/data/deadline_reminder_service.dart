@@ -213,7 +213,7 @@ class DeadlineReminderService {
 
     await showImmediateReminder(
       notifId: 2999,
-      title: 'The Pams • ${counts.total} Tanggungan Mentari',
+      title: 'The Pams • ${counts.total} Jadwal Tugas Aktif',
       body:
           '${parts.join(", ")} belum selesai. Ketuk untuk membuka ruang kelas Mentari.',
       payload: jsonEncode({

@@ -301,6 +301,45 @@ class NotificationService {
     }
   }
 
+  /// Menampilkan notifikasi lokal saat ada balasan baru pada jawaban/topik forum pengguna.
+  Future<void> showForumReplyNotification({
+    required int id,
+    required String title,
+    required String body,
+    String? payload,
+  }) async {
+    try {
+      if (!_isInitialized) await initialize();
+      const androidDetails = AndroidNotificationDetails(
+        deadlineChannelId,
+        deadlineChannelName,
+        channelDescription: deadlineChannelDesc,
+        importance: Importance.max,
+        priority: Priority.high,
+        playSound: true,
+        enableVibration: true,
+        icon: '@mipmap/ic_launcher',
+      );
+      const details = NotificationDetails(
+        android: androidDetails,
+        iOS: DarwinNotificationDetails(
+          presentAlert: true,
+          presentBadge: true,
+          presentSound: true,
+        ),
+      );
+      await _plugin.show(
+        id: id,
+        title: title,
+        body: body,
+        notificationDetails: details,
+        payload: payload,
+      );
+    } catch (err) {
+      AppLogger.warn('NotificationService', err);
+    }
+  }
+
   /// Menghapus notifikasi progress pengunduhan setelah selesai / dibatalkan
   Future<void> cancelDownloadNotification() async {
     try {

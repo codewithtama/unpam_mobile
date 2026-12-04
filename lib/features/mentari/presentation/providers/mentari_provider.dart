@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import '../../../../core/network/cloudflare_clearance_modal.dart';
+import '../../../../core/services/notification_service.dart';
 import '../../../../core/services/storage_service.dart';
 import '../../../academic/domain/models/student_biodata_model.dart';
 import '../../../schedule/domain/models/schedule_model.dart';
@@ -394,24 +395,13 @@ class MentariProvider extends ChangeNotifier {
                       m.rawId.isNotEmpty,
                   orElse: () => null,
                 );
-        // Hanya masukkan pertemuan yang benar-benar sudah dibuka dosen (topik forum terverifikasi aktif)
-        // atau memiliki penugasan terstruktur yang sudah diisi soal/berkas oleh dosen
+        // Hanya hitung pertemuan jika forum diskusi sudah dibuka dosen.
+        // Jika forum diskusi belum dibuka, maka dianggap belum ada tugas.
         final hasOpenedTopic =
             forumMod != null && isForumVerifiedActive(forumMod.rawId);
-        final hasOpenedAssignment = section.modules.any(
-          (m) =>
-              m.type == MentariModuleType.assign &&
-              m.rawId.isNotEmpty &&
-              !isModuleCompleted(m) &&
-              ((m.fileUrl?.trim().isNotEmpty == true) ||
-                  (m.description != null &&
-                      MentariQuizQuestionModel.stripHtml(m.description!)
-                          .isNotEmpty)),
-        );
-        if (!hasOpenedTopic && !hasOpenedAssignment) continue;
-        // Lewati pertemuan yang E-Learning-nya sudah tuntas (mis. Kuesioner selesai) jika tidak ada tugas terbuka
-        if (section.isElearningCompleted && !hasOpenedAssignment) continue;
-        if (forumMod != null && isForumVerifiedEmpty(forumMod.rawId) && !hasOpenedAssignment) {
+        if (!hasOpenedTopic) continue;
+        if (section.isElearningCompleted) continue;
+        if (isForumVerifiedEmpty(forumMod.rawId)) {
           continue;
         }
 
@@ -496,27 +486,14 @@ class MentariProvider extends ChangeNotifier {
                 );
         final hasOpenedTopic =
             forumMod != null && isForumVerifiedActive(forumMod.rawId);
-        final hasOpenedAssignment = section.modules.any(
-          (m) =>
-              m.type == MentariModuleType.assign &&
-              m.rawId.isNotEmpty &&
-              !isModuleCompleted(m) &&
-              ((m.fileUrl?.trim().isNotEmpty == true) ||
-                  (m.description != null &&
-                      MentariQuizQuestionModel.stripHtml(m.description!)
-                          .isNotEmpty)),
-        );
-        if (!hasOpenedTopic && !hasOpenedAssignment) continue;
-        if (section.isElearningCompleted && !hasOpenedAssignment) continue;
+        if (!hasOpenedTopic) continue;
+        if (section.isElearningCompleted) continue;
 
         for (final mod in section.modules) {
           if (mod.rawId.isEmpty || isModuleCompleted(mod)) continue;
           if (mod.isLockedByWarning ||
               (mod.warningAlert != null &&
                   mod.warningAlert!.trim().isNotEmpty)) {
-            continue;
-          }
-          if (!hasOpenedTopic && mod.type != MentariModuleType.assign) {
             continue;
           }
           if (mod.type == MentariModuleType.quiz) {
@@ -925,6 +902,7 @@ class MentariProvider extends ChangeNotifier {
 
       newReplyNotifs.sort((a, b) => b.createdAt.compareTo(a.createdAt));
       _forumReplyNotifications = newReplyNotifs.take(50).toList();
+      await _notifyNewForumReplies(_forumReplyNotifications);
 
       // Simpan cache status topik forum seperti `thepams_forum_topic_status_v1`
       await _storage.saveCachedJson(
@@ -941,6 +919,47 @@ class MentariProvider extends ChangeNotifier {
     } finally {
       _isSyncingTopicsAndNotifs = false;
     }
+  }
+
+  Future<void> _notifyNewForumReplies(
+    List<MentariForumReplyNotificationModel> replies,
+  ) async {
+    if (replies.isEmpty) return;
+    final prefs = _storage.rawPreferences;
+    const prefKey = 'thepams_notified_forum_reply_ids_v1';
+    final existing = prefs.getStringList(prefKey);
+    if (existing == null) {
+      // Seed awal agar tidak membanjiri notifikasi saat baru pasang fitur
+      await prefs.setStringList(
+        prefKey,
+        replies.map((r) => r.id).take(100).toList(),
+      );
+      return;
+    }
+    final seen = existing.toSet();
+    final fresh = replies.where((r) => r.id.isNotEmpty && !seen.contains(r.id)).toList();
+    if (fresh.isEmpty) return;
+
+    final notif = NotificationService();
+    if (fresh.length == 1) {
+      final r = fresh.first;
+      await notif.showForumReplyNotification(
+        id: 3100 + (r.id.hashCode.abs() % 500),
+        title: 'Balasan Baru di Forum • ${r.courseName}',
+        body: '${r.authorName} (${r.roleLabel}): ${r.contentPreview}',
+      );
+    } else {
+      final latest = fresh.first;
+      await notif.showForumReplyNotification(
+        id: 3100,
+        title: '${fresh.length} Balasan Baru di Forum Diskusi',
+        body:
+            'Terbaru dari ${latest.authorName} di ${latest.courseName}: ${latest.contentPreview}',
+      );
+    }
+
+    final updated = <String>{...fresh.map((r) => r.id), ...seen}.take(120).toList();
+    await prefs.setStringList(prefKey, updated);
   }
 
   void markModuleCompleted(int moduleId) {

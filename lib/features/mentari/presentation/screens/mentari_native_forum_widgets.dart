@@ -105,6 +105,7 @@ class _ForumImageGalleryViewerState extends State<_ForumImageGalleryViewer> {
                       : Image.network(
                           widget.networkUrls[idx],
                           headers: widget.networkHeaders,
+                          cacheWidth: 1440,
                           fit: BoxFit.contain,
                           loadingBuilder: (_, child, progress) {
                             if (progress == null) return child;

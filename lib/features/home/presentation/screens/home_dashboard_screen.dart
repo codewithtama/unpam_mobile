@@ -16,8 +16,10 @@ import '../../../academic/presentation/widgets/sso_auth_modal.dart';
 import '../../../ai_assistant/presentation/screens/ai_assistant_screen.dart';
 import '../../../ai_assistant/presentation/screens/ai_paraphrase_screen.dart';
 import '../../../mentari/domain/models/mentari_course_model.dart';
+import '../../../mentari/domain/models/mentari_module_model.dart';
 import '../../../mentari/presentation/providers/mentari_provider.dart';
 import '../../../mentari/presentation/screens/mentari_course_detail_screen.dart';
+import '../../../mentari/presentation/screens/mentari_native_forum_screen.dart';
 import '../../../schedule/domain/models/schedule_model.dart';
 import '../../../schedule/presentation/providers/schedule_provider.dart';
 
@@ -221,6 +223,8 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
         builder: (_, mentari, __) {
           final activeDeadlines = mentari.extractPendingDeadlines();
           final summary = mentari.getPendingSummaryCounts();
+          final forumReplies = mentari.forumReplyNotifications;
+          final hasNothing = activeDeadlines.isEmpty && forumReplies.isEmpty;
 
           return DraggableScrollableSheet(
             expand: false,
@@ -257,7 +261,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Notifikasi Tanggungan Aktif',
+                              'Jadwal Tugas Aktif & Forum',
                               style: TextStyle(
                                 fontSize: 16.5,
                                 fontWeight: FontWeight.w800,
@@ -265,12 +269,12 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                               ),
                             ),
                             Text(
-                              activeDeadlines.isEmpty
-                                  ? 'Tidak ada tanggungan aktif saat ini'
-                                  : '${summary.total} Tanggungan Aktif (${summary.quiz} Kuis, ${summary.forum} Forum, ${summary.tugas} Tugas)',
+                              hasNothing
+                                  ? 'Belum ada tugas aktif atau balasan baru'
+                                  : '${summary.total} Jadwal Tugas Aktif • ${forumReplies.length} Balasan Forum',
                               style: TextStyle(
                                 fontSize: 11.5,
-                                color: activeDeadlines.isEmpty
+                                color: hasNothing
                                     ? colors.textMuted
                                     : colors.accent,
                                 fontWeight: FontWeight.w600,
@@ -300,7 +304,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                   ),
                   const SizedBox(height: 12),
                   Expanded(
-                    child: activeDeadlines.isEmpty
+                    child: hasNothing
                         ? Center(
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
@@ -313,7 +317,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                                 ),
                                 const SizedBox(height: 8),
                                 Text(
-                                  'Semua Beres!',
+                                  'Belum Ada Tugas Aktif',
                                   style: TextStyle(
                                     fontSize: 15,
                                     fontWeight: FontWeight.w800,
@@ -322,7 +326,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
-                                  'Tidak ada kuis, forum diskusi, atau tugas yang belum selesai pada pertemuan aktif.',
+                                  'Forum diskusi pertemuan yang belum dibuka dosen tidak dihitung sebagai tugas.',
                                   textAlign: TextAlign.center,
                                   style: TextStyle(
                                     fontSize: 12,
@@ -332,69 +336,184 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                               ],
                             ),
                           )
-                        : ListView.separated(
+                        : ListView(
                             controller: scrollCtrl,
-                            itemCount: activeDeadlines.length,
-                            separatorBuilder: (_, __) =>
-                                const SizedBox(height: 8),
-                            itemBuilder: (_, idx) {
-                              final d = activeDeadlines[idx];
-                              return InkWell(
-                                borderRadius: BorderRadius.circular(14),
-                                onTap: () {
-                                  Navigator.pop(ctx);
-                                  widget.onSwitchTab(3);
-                                },
-                                child: LiquidGlassSurface(
-                                  borderRadius: 16,
-                                  padding: const EdgeInsets.all(12),
-                                  child: Row(
-                                    children: [
-                                      const Icon(
-                                        Icons.assignment_late_rounded,
-                                        color: AppTheme.accentGold,
-                                        size: 20,
-                                      ),
-                                      const SizedBox(width: 10),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              d.namaTugas,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
-                                                fontSize: 13.5,
-                                                fontWeight: FontWeight.w700,
-                                                color: colors.textPrimary,
-                                              ),
-                                            ),
-                                            const SizedBox(height: 2),
-                                            Text(
-                                              d.namaMataKuliah,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
-                                                fontSize: 11.5,
-                                                color: colors.textMuted,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                      Icon(
-                                        Icons.chevron_right_rounded,
-                                        color: colors.textMuted,
-                                      ),
-                                    ],
+                            children: [
+                              if (forumReplies.isNotEmpty) ...[
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 8),
+                                  child: Text(
+                                    'Balasan Forum Diskusi (${forumReplies.length})',
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w800,
+                                      color: colors.textPrimary,
+                                    ),
                                   ),
                                 ),
-                              );
-                            },
-                          ),
-                  ),
+                                for (final r in forumReplies) ...[
+                                  InkWell(
+                                    borderRadius: BorderRadius.circular(14),
+                                    onTap: () {
+                                      Navigator.pop(ctx);
+                                      Navigator.of(context).push(
+                                        MaterialPageRoute(
+                                          builder: (_) =>
+                                              MentariNativeForumScreen(
+                                            module: MentariModuleModel(
+                                              id: int.tryParse(r.subSectionId) ??
+                                                  0,
+                                              name: r.topicTitle.isNotEmpty
+                                                  ? r.topicTitle
+                                                  : 'Forum Diskusi',
+                                              rawId: r.subSectionId,
+                                              type: MentariModuleType.forum,
+                                              kodeTemplate: 'FORUM_DISKUSI',
+                                            ),
+                                            courseTitle: r.courseName,
+                                            sectionTitle: r.sectionTitle,
+                                            courseCode: r.courseCode,
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                    child: LiquidGlassSurface(
+                                      borderRadius: 16,
+                                      padding: const EdgeInsets.all(12),
+                                      child: Row(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Icon(
+                                            Icons.forum_rounded,
+                                            color: colors.accent,
+                                            size: 20,
+                                          ),
+                                          const SizedBox(width: 10),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  '${r.authorName} (${r.roleLabel})',
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontSize: 13,
+                                                    fontWeight: FontWeight.w800,
+                                                    color: colors.textPrimary,
+                                                  ),
+                                                ),
+                                                const SizedBox(height: 2),
+                                                Text(
+                                                  '${r.courseName} • ${r.sectionTitle}',
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontSize: 11,
+                                                    fontWeight: FontWeight.w600,
+                                                    color: colors.accent,
+                                                  ),
+                                                ),
+                                                const SizedBox(height: 4),
+                                                Text(
+                                                  r.contentPreview,
+                                                  maxLines: 2,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontSize: 12,
+                                                    color: colors.textMuted,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          Icon(
+                                            Icons.chevron_right_rounded,
+                                            color: colors.textMuted,
+                                            size: 18,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                ],
+                                const SizedBox(height: 8),
+                              ],
+                              if (activeDeadlines.isNotEmpty) ...[
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 8),
+                                  child: Text(
+                                    'Jadwal Tugas Aktif (${activeDeadlines.length})',
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w800,
+                                      color: colors.textPrimary,
+                                    ),
+                                  ),
+                                ),
+                                for (final d in activeDeadlines) ...[
+                                  InkWell(
+                                    borderRadius: BorderRadius.circular(14),
+                                    onTap: () {
+                                      Navigator.pop(ctx);
+                                      widget.onSwitchTab(3);
+                                    },
+                                    child: LiquidGlassSurface(
+                                      borderRadius: 16,
+                                      padding: const EdgeInsets.all(12),
+                                      child: Row(
+                                        children: [
+                                          const Icon(
+                                            Icons.assignment_late_rounded,
+                                            color: AppTheme.accentGold,
+                                            size: 20,
+                                          ),
+                                          const SizedBox(width: 10),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  d.namaTugas,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontSize: 13.5,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: colors.textPrimary,
+                                                  ),
+                                                ),
+                                                const SizedBox(height: 2),
+                                                Text(
+                                                  d.namaMataKuliah,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontSize: 11.5,
+                                                    color: colors.textMuted,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                ],
+                              ],
+                            ],
+                          ),                  ),
                 ],
               ),
             ),
@@ -442,7 +561,8 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                           photoBytes: portal.studentPhotoBytes,
                           isDarkMode: themeProv.isDarkMode,
                           hasNotif:
-                              mentari.getPendingSummaryCounts().total > 0,
+                              mentari.getPendingSummaryCounts().total > 0 ||
+                                  mentari.forumReplyNotifications.isNotEmpty,
                           onTapProfile: () {
                             Navigator.of(ctx).push(
                               MaterialPageRoute(
@@ -934,8 +1054,8 @@ class _MentariOverviewBanner extends StatelessWidget {
                     const SizedBox(width: 6),
                     Text(
                       hasPending
-                          ? '$pendingTotal tanggungan aktif'
-                          : 'Semua pertemuan beres',
+                          ? '$pendingTotal Jadwal Tugas Aktif'
+                          : 'Belum ada tugas aktif',
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 11.5,

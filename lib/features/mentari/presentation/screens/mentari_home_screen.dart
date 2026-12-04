@@ -8,6 +8,7 @@ import '../../../../core/widgets/liquid_glass.dart';
 import '../../../../core/widgets/responsive_layout.dart';
 import '../../../../theme/app_theme.dart';
 import '../../../academic/presentation/widgets/sso_auth_modal.dart';
+import '../../domain/models/mentari_course_model.dart';
 import '../../domain/models/mentari_interactive_models.dart';
 import '../providers/mentari_provider.dart';
 import '../widgets/mentari_course_card.dart';
@@ -29,6 +30,7 @@ class MentariHomeScreen extends StatefulWidget {
 
 class _MentariHomeScreenState extends State<MentariHomeScreen> {
   String? _selectedSemesterCode;
+  bool _onlyPending = false;
 
   @override
   void initState() {
@@ -278,6 +280,22 @@ class _MentariHomeScreenState extends State<MentariHomeScreen> {
             .where((c) => (c.idSemesterRegistrasi ?? '') == activeSemCode)
             .toList();
 
+    bool hasCoursePending(MentariCourseModel course) {
+      final step = provider.getCourseStepStatus(course);
+      if (!step.hasLoadedSections || step.forumNotOpenedByLecturer) {
+        return false;
+      }
+      return !step.pretestDone ||
+          !step.forumDone ||
+          !step.posttestDone ||
+          !step.questionnaireDone;
+    }
+
+    final pendingCoursesCount = filtered.where(hasCoursePending).length;
+    final visibleCourses = _onlyPending
+        ? filtered.where(hasCoursePending).toList()
+        : filtered;
+
     final semesterTitle = _formatSemesterTitle(activeSemCode);
 
     return Column(
@@ -525,12 +543,43 @@ class _MentariHomeScreenState extends State<MentariHomeScreen> {
                   ),
                   if (filtered.isNotEmpty)
                     SliverPadding(
+                      padding: EdgeInsets.fromLTRB(hPad, 0, hPad, 8),
+                      sliver: SliverToBoxAdapter(
+                        child: Row(
+                          children: [
+                            ChoiceChip(
+                              label: Text('Semua (${filtered.length})'),
+                              selected: !_onlyPending,
+                              onSelected: (_) {
+                                if (_onlyPending) {
+                                  setState(() => _onlyPending = false);
+                                }
+                              },
+                            ),
+                            const SizedBox(width: 8),
+                            ChoiceChip(
+                              label: Text(
+                                'Jadwal Tugas Aktif ($pendingCoursesCount)',
+                              ),
+                              selected: _onlyPending,
+                              onSelected: (_) {
+                                if (!_onlyPending) {
+                                  setState(() => _onlyPending = true);
+                                }
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  if (visibleCourses.isNotEmpty)
+                    SliverPadding(
                       padding: EdgeInsets.fromLTRB(hPad, 4, hPad, 28),
                       sliver: SliverToBoxAdapter(
                         child: AdaptiveResponsiveRows(
                           runSpacing: 12,
                           children: [
-                            for (final course in filtered)
+                            for (final course in visibleCourses)
                               MentariCourseCard(
                                 course: course,
                                 progressPercent: provider
