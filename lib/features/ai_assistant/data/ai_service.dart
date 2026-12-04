@@ -10,14 +10,16 @@ import 'package:unpam_mobile/core/utils/app_logger.dart';
 class AiService {
   static const int quizBatchSize = 3;
   static const int crossCheckThreshold = 85;
+  static const int defaultChatMaxOutputTokens = 4096;
+  static const int quizBatchMaxOutputTokens = 6144;
   static const Duration slotCooldownDuration = Duration(seconds: 65);
 
   final StorageService _storage;
   final Dio _dio = Dio(
     BaseOptions(
       connectTimeout: const Duration(seconds: 15),
-      receiveTimeout: const Duration(seconds: 45),
-      sendTimeout: const Duration(seconds: 15),
+      receiveTimeout: const Duration(seconds: 90),
+      sendTimeout: const Duration(seconds: 20),
     ),
   );
 
@@ -48,26 +50,68 @@ class AiService {
     }
   }
 
+  static String? _extractServerErrorMessage(dynamic data) {
+    if (data is Map) {
+      final errObj = data['error'];
+      if (errObj is Map && errObj['message'] != null) {
+        return errObj['message'].toString().trim();
+      }
+      if (errObj is String && errObj.trim().isNotEmpty) {
+        return errObj.trim();
+      }
+      if (data['message'] != null) {
+        return data['message'].toString().trim();
+      }
+      if (data['detail'] != null) {
+        return data['detail'].toString().trim();
+      }
+    } else if (data is String && data.trim().isNotEmpty) {
+      return data.trim();
+    }
+    return null;
+  }
+
+  static String friendlyProviderErrorForTest(String providerLabel, Object err) =>
+      _friendlyProviderError(providerLabel, err);
+
   static String _friendlyProviderError(String providerLabel, Object err) {
     if (err is DioException) {
       final code = err.response?.statusCode;
+      final serverMsg = _extractServerErrorMessage(err.response?.data);
+      final shortServerMsg = serverMsg != null && serverMsg.length > 140
+          ? '${serverMsg.substring(0, 140)}...'
+          : serverMsg;
       if (code == 429) {
-        return '$providerLabel: kuota sedang penuh, tunggu sebentar atau ganti pilihan AI.';
+        return '$providerLabel: kuota sedang penuh (HTTP 429).';
       }
       if (code == 401 || code == 403) {
-        return '$providerLabel: kunci AI belum aktif atau salah.';
+        return '$providerLabel: kunci AI ditolak atau tidak punya akses (HTTP $code).';
+      }
+      if (code == 402) {
+        return '$providerLabel: saldo/kredit habis (HTTP 402).';
       }
       if (code == 404) {
-        return '$providerLabel: pilihan model belum tersedia untuk kunci ini.';
+        return '$providerLabel: endpoint atau model tidak ditemukan (HTTP 404).';
+      }
+      if (code != null) {
+        return shortServerMsg != null && shortServerMsg.isNotEmpty
+            ? '$providerLabel (HTTP $code): $shortServerMsg'
+            : '$providerLabel: error server (HTTP $code).';
       }
       if (err.type == DioExceptionType.connectionTimeout ||
           err.type == DioExceptionType.receiveTimeout ||
           err.type == DioExceptionType.sendTimeout ||
           err.type == DioExceptionType.connectionError) {
-        return '$providerLabel: koneksi internet sedang lambat atau terputus.';
+        final detail = err.message?.trim();
+        return detail != null && detail.isNotEmpty
+            ? '$providerLabel: koneksi gagal/timeout ($detail).'
+            : '$providerLabel: koneksi internet lambat atau server tidak terjangkau.';
+      }
+      if (shortServerMsg != null && shortServerMsg.isNotEmpty) {
+        return '$providerLabel: $shortServerMsg';
       }
     }
-    return '$providerLabel: sedang tidak dapat dihubungi.';
+    return '$providerLabel: gagal dihubungi ($err).';
   }
 
   static String _slotKey(AiProviderType provider, String apiKey) {
@@ -111,7 +155,7 @@ class AiService {
   AiService(this._storage) {
     _dio.options = BaseOptions(
       connectTimeout: const Duration(seconds: 25),
-      receiveTimeout: const Duration(seconds: 45),
+      receiveTimeout: const Duration(seconds: 90),
       headers: {'Content-Type': 'application/json'},
     );
   }
@@ -316,7 +360,7 @@ class AiService {
 
   /// Menguji API key secara nyata dengan mengirim prompt singkat dan mengembalikan
   /// pesan diagnostik detail (kode HTTP, saldo, model, atau balasan tes).
-  Future<({bool ok, String message, String? sampleReply})>
+  Future<({bool ok, String message, String? sampleReply, bool canSaveAnyway})>
       testProviderConnectionDetailed(
     AiModelOption option,
     String rawKey,
@@ -327,6 +371,7 @@ class AiService {
         ok: false,
         message: 'Kunci API masih kosong.',
         sampleReply: null,
+        canSaveAnyway: false,
       );
     }
     final cleanKey = pool.first;
@@ -337,7 +382,8 @@ class AiService {
         prompt: 'Balas hanya dengan kata: OK',
         systemPromptOverride: 'Jawab singkat maksimal 3 kata.',
         temperature: 0.1,
-        maxOutputTokens: 20,
+        maxOutputTokens: 120,
+        thinkingBudget: 0,
       );
       final trimmed = reply.trim();
       if (trimmed.isNotEmpty) {
@@ -345,20 +391,44 @@ class AiService {
           ok: true,
           message: 'Berhasil! ${option.shortName} merespons normal ("$trimmed").',
           sampleReply: trimmed,
+          canSaveAnyway: true,
+        );
+      }
+      final modelsOk = await validateApiKey(option.provider, cleanKey);
+      if (modelsOk) {
+        return (
+          ok: true,
+          message:
+              'Kunci ${option.shortName} terverifikasi aktif (daftar model dapat diakses).',
+          sampleReply: null,
+          canSaveAnyway: true,
         );
       }
       return (
         ok: false,
         message: '${option.shortName} merespons kosong tanpa teks.',
         sampleReply: null,
+        canSaveAnyway: true,
       );
     } on DioException catch (e) {
       final code = e.response?.statusCode;
       if (code == 401 || code == 403) {
         return (
           ok: false,
-          message: '${option.shortName} menolak kunci (HTTP $code). Periksa API key atau izin akun.',
+          message:
+              '${option.shortName} menolak kunci (HTTP $code). Periksa API key atau izin akun.',
           sampleReply: null,
+          canSaveAnyway: false,
+        );
+      }
+      // Jika chat model default gagal selain 401/403, coba cek GET /models
+      if (await validateApiKey(option.provider, cleanKey)) {
+        return (
+          ok: true,
+          message:
+              'Kunci ${option.shortName} valid & aktif (endpoint model OK; tes chat sempat HTTP ${code ?? "-"}).',
+          sampleReply: null,
+          canSaveAnyway: true,
         );
       }
       if (code == 402) {
@@ -366,32 +436,47 @@ class AiService {
           ok: false,
           message: '${option.shortName}: saldo/kredit habis (HTTP 402).',
           sampleReply: null,
+          canSaveAnyway: true,
         );
       }
       if (code == 404) {
         return (
           ok: false,
-          message: '${option.shortName}: endpoint atau model tidak ditemukan (HTTP 404).',
+          message:
+              '${option.shortName}: endpoint atau model tidak ditemukan (HTTP 404).',
           sampleReply: null,
+          canSaveAnyway: true,
         );
       }
       if (code == 429) {
         return (
           ok: false,
-          message: '${option.shortName}: kuota sedang penuh (HTTP 429). Coba lagi sebentar.',
+          message:
+              '${option.shortName}: kuota sedang penuh (HTTP 429). Coba lagi sebentar.',
           sampleReply: null,
+          canSaveAnyway: true,
         );
       }
       return (
         ok: false,
         message: _friendlyProviderError(option.shortName, e),
         sampleReply: null,
+        canSaveAnyway: true,
       );
     } catch (e) {
+      if (await validateApiKey(option.provider, cleanKey)) {
+        return (
+          ok: true,
+          message: 'Kunci ${option.shortName} terverifikasi aktif.',
+          sampleReply: null,
+          canSaveAnyway: true,
+        );
+      }
       return (
         ok: false,
         message: '${option.shortName} gagal dihubungi: $e',
         sampleReply: null,
+        canSaveAnyway: true,
       );
     }
   }
@@ -627,7 +712,7 @@ class AiService {
     Uint8List? imageBytes,
     String? mimeType,
     double temperature = 0.4,
-    int maxOutputTokens = 1800,
+    int maxOutputTokens = defaultChatMaxOutputTokens,
     bool jsonMode = false,
     int thinkingBudget = 256,
   }) async {
@@ -657,7 +742,7 @@ class AiService {
     Uint8List? imageBytes,
     String? mimeType,
     double temperature = 0.4,
-    int maxOutputTokens = 1800,
+    int maxOutputTokens = defaultChatMaxOutputTokens,
     bool jsonMode = false,
     int thinkingBudget = 256,
   }) async {
@@ -1717,7 +1802,7 @@ class AiService {
     Uint8List? imageBytes,
     String? mimeType,
     double temperature = 0.4,
-    int maxOutputTokens = 1800,
+    int maxOutputTokens = defaultChatMaxOutputTokens,
     bool jsonMode = false,
     int thinkingBudget = 256,
   }) async {
@@ -1884,7 +1969,7 @@ class AiService {
     Uint8List? imageBytes,
     String? mimeType,
     double temperature = 0.4,
-    int maxOutputTokens = 1800,
+    int maxOutputTokens = defaultChatMaxOutputTokens,
     bool jsonMode = false,
   }) async {
     final List<Map<String, dynamic>> contentParts = [];
@@ -1990,7 +2075,7 @@ class AiService {
     required String userPrompt,
     Map<String, String>? extraHeaders,
     double temperature = 0.4,
-    int maxOutputTokens = 1600,
+    int maxOutputTokens = defaultChatMaxOutputTokens,
     bool jsonMode = false,
   }) async {
     final headers = <String, String>{
@@ -2063,7 +2148,7 @@ class AiService {
     String? mimeType,
     Map<String, String>? extraHeaders,
     double temperature = 0.4,
-    int maxOutputTokens = 1600,
+    int maxOutputTokens = defaultChatMaxOutputTokens,
     bool jsonMode = false,
   }) async {
     final List<Map<String, dynamic>> userContent = [];
@@ -2411,7 +2496,7 @@ class AiService {
     required String systemPrompt,
     required String userPrompt,
     double temperature = 0.35,
-    int maxOutputTokens = 1400,
+    int maxOutputTokens = defaultChatMaxOutputTokens,
     bool jsonMode = false,
     int thinkingBudget = 0,
     Set<AiProviderType> excludeProviders = const {},
@@ -2583,7 +2668,7 @@ class AiService {
     required String systemPrompt,
     required String userPrompt,
     double temperature = 0.35,
-    int maxOutputTokens = 1200,
+    int maxOutputTokens = defaultChatMaxOutputTokens,
     bool jsonMode = false,
     int thinkingBudget = 0,
   }) async {
@@ -2701,14 +2786,14 @@ class AiService {
       systemPrompt: systemPrompt,
       userPrompt: userPrompt,
       temperature: 0.35,
-      maxOutputTokens: 2600,
+      maxOutputTokens: defaultChatMaxOutputTokens,
       thinkingBudget: 0,
     );
     final cleaned = cleanPlainForumText(raw);
     final completed = await _completeIfTruncated(
       systemPrompt: systemPrompt,
       partialText: cleaned,
-      maxOutputTokens: 1200,
+      maxOutputTokens: 2048,
     );
     sw.stop();
     _lastResponseDurationMs = sw.elapsedMilliseconds;
@@ -2791,14 +2876,14 @@ class AiService {
       systemPrompt: systemPrompt,
       userPrompt: userPrompt,
       temperature: 0.35,
-      maxOutputTokens: 1800,
+      maxOutputTokens: defaultChatMaxOutputTokens,
       thinkingBudget: 0,
     );
     final cleaned = cleanPlainForumText(raw);
     final completed = await _completeIfTruncated(
       systemPrompt: systemPrompt,
       partialText: cleaned,
-      maxOutputTokens: 900,
+      maxOutputTokens: 2048,
     );
     sw.stop();
     _lastResponseDurationMs = sw.elapsedMilliseconds;
@@ -3181,7 +3266,7 @@ class AiService {
         systemPrompt: batchSystemPrompt,
         userPrompt: userPrompt,
         temperature: 0.0,
-        maxOutputTokens: 3500,
+        maxOutputTokens: quizBatchMaxOutputTokens,
         jsonMode: true,
         thinkingBudget: 1024,
       );
@@ -3201,7 +3286,7 @@ class AiService {
             systemPrompt: batchSystemPrompt,
             userPrompt: buildBatchUserPrompt(singlePos),
             temperature: 0.0,
-            maxOutputTokens: 1600,
+            maxOutputTokens: 2048,
             jsonMode: true,
             thinkingBudget: 1024,
           );
@@ -3238,7 +3323,7 @@ class AiService {
           systemPrompt: batchSystemPrompt,
           userPrompt: buildBatchUserPrompt(lowConfPositions),
           temperature: 0.0,
-          maxOutputTokens: 2400,
+          maxOutputTokens: defaultChatMaxOutputTokens,
           jsonMode: true,
           thinkingBudget: 1024,
           excludeProviders: {primaryRes.provider},
@@ -3250,7 +3335,7 @@ class AiService {
               '$batchSystemPrompt\nPERHATIAN KHUSUS: Periksa ulang soal-soal berikut dengan ekstra hati-hati terhadap jebakan kata dan hitungan.',
           userPrompt: buildBatchUserPrompt(lowConfPositions),
           temperature: 0.0,
-          maxOutputTokens: 2400,
+          maxOutputTokens: defaultChatMaxOutputTokens,
           jsonMode: true,
           thinkingBudget: 1536,
           allowCloudFallback: false,
@@ -3446,7 +3531,7 @@ class AiService {
       systemPrompt: systemPrompt,
       userPrompt: userPrompt,
       temperature: 0.4,
-      maxOutputTokens: 1800,
+      maxOutputTokens: defaultChatMaxOutputTokens,
       thinkingBudget: 0,
     );
     sw.stop();

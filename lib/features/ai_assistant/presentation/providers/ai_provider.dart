@@ -95,8 +95,9 @@ class AiProvider extends ChangeNotifier {
   }
 
   Future<({bool ok, String message, String? sampleReply})>
-      testProviderKeyDetailed(AiModelOption option, String key) {
-    return _aiService.testProviderConnectionDetailed(option, key);
+      testProviderKeyDetailed(AiModelOption option, String key) async {
+    final res = await _aiService.testProviderConnectionDetailed(option, key);
+    return (ok: res.ok, message: res.message, sampleReply: res.sampleReply);
   }
 
   Future<({bool ok, String message, String? sampleReply})>
@@ -118,8 +119,18 @@ class AiProvider extends ChangeNotifier {
     if (res.ok) {
       await _storage.saveProviderApiKey(option.provider, clean);
       notifyListeners();
+      return (ok: true, message: res.message, sampleReply: res.sampleReply);
     }
-    return res;
+    if (res.canSaveAnyway) {
+      await _storage.saveProviderApiKey(option.provider, clean);
+      notifyListeners();
+      return (
+        ok: true,
+        message: 'Kunci ${option.shortName} disimpan (Catatan: ${res.message})',
+        sampleReply: null,
+      );
+    }
+    return (ok: false, message: res.message, sampleReply: null);
   }
 
   Future<void> removeProviderApiKey(AiProviderType provider) async {
