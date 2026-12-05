@@ -18,6 +18,7 @@ import '../../../mentari/presentation/providers/mentari_provider.dart';
 import '../../../schedule/presentation/providers/schedule_provider.dart';
 import '../../data/my_unpam_session.dart';
 import '../providers/academic_portal_provider.dart';
+import 'login_tutorial_sheet.dart';
 
 import 'package:unpam_mobile/core/widgets/the_pams_toast.dart';
 import 'package:unpam_mobile/core/utils/app_logger.dart';
@@ -109,6 +110,7 @@ class _SsoAuthModalState extends State<SsoAuthModal> {
   bool _prefilledInitialNim = false;
   DateTime? _handoffStartedAt;
   String? _loadError;
+  bool _showGuideBanner = true;
   String _currentStepText = 'Masuk akun Satu UNPAM & selesaikan OTP Telegram.';
   Timer? _tokenPollTimer;
 
@@ -183,6 +185,15 @@ class _SsoAuthModalState extends State<SsoAuthModal> {
       const Duration(milliseconds: 1400),
       (_) => _pollWebViewForSession(),
     );
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final hidden =
+          _storage.rawPreferences.getBool(hideLoginTutorialPrefKey) ?? false;
+      if (!hidden) {
+        showLoginTutorialDialog(context, prefs: _storage.rawPreferences);
+      }
+    });
   }
 
   @override
@@ -655,6 +666,19 @@ class _SsoAuthModalState extends State<SsoAuthModal> {
     );
   }
 
+  String _contextualGuideText() {
+    if (!_satuDone) {
+      return '1) Login Satu UNPAM + OTP. Setelah masuk dashboard, lanjut klik My UNPAM & Mentari.';
+    }
+    if (!_myUnpamDone) {
+      return '2) Jika belum berpindah otomatis, klik kartu My UNPAM di dashboard agar data akademik sinkron.';
+    }
+    if (!_mentariDone) {
+      return '3) My UNPAM aktif! Sekarang klik kartu Mentari (jika belum otomatis) agar data LMS dapat diambil.';
+    }
+    return 'Ketiga portal sudah terhubung penuh. Menyinkronkan data...';
+  }
+
   Widget _stepChip(String label, bool done, AppColorTokens colors) {
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -712,6 +736,12 @@ class _SsoAuthModalState extends State<SsoAuthModal> {
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: 'Tutorial Login',
+            icon: const Icon(Icons.help_outline_rounded),
+            onPressed: () =>
+                showLoginTutorialDialog(context, prefs: _storage.rawPreferences),
+          ),
           if (bioProv.hasSavedCredentials)
             IconButton(
               tooltip: 'Isi Otomatis NIM & Password (Biometric)',
@@ -758,6 +788,69 @@ class _SsoAuthModalState extends State<SsoAuthModal> {
                 ],
               ),
             ),
+            if (_showGuideBanner && !_finished)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.fromLTRB(12, 7, 8, 7),
+                decoration: BoxDecoration(
+                  color: AppTheme.primaryBlue.withValues(alpha: 0.08),
+                  border: Border(bottom: BorderSide(color: colors.border)),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.info_outline_rounded,
+                      size: 16,
+                      color: AppTheme.primaryBlue,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        _contextualGuideText(),
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          height: 1.3,
+                          color: colors.textPrimary,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      style: TextButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        minimumSize: const Size(0, 32),
+                      ),
+                      onPressed: () => showLoginTutorialDialog(
+                        context,
+                        prefs: _storage.rawPreferences,
+                      ),
+                      child: const Text(
+                        'Panduan',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      constraints: const BoxConstraints(
+                        minWidth: 28,
+                        minHeight: 28,
+                      ),
+                      padding: EdgeInsets.zero,
+                      tooltip: 'Tutup panduan singkat',
+                      icon: Icon(
+                        Icons.close_rounded,
+                        size: 16,
+                        color: colors.textMuted,
+                      ),
+                      onPressed: () => setState(() => _showGuideBanner = false),
+                    ),
+                  ],
+                ),
+              ),
             if (_isLoading)
               LinearProgressIndicator(
                 value: _progress > 0 ? _progress / 100.0 : null,

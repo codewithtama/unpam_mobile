@@ -1095,7 +1095,6 @@ void main() {
           'user_nim': '241011750123',
           'user_fullname': 'ANDI PRATAMA',
         });
-        final prefs = await SharedPreferences.getInstance();
         final storage = await StorageService.getInstance();
 
         final header = base64Url.encode(utf8.encode('{"alg":"HS256"}'));

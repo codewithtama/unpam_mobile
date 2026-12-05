@@ -1,6 +1,12 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.94 (Terbaru)
+## Versi 1.0.95 (Terbaru)
+
+- **Tutorial Login 3 Langkah di Halaman Login SSO**:
+  - Menambahkan dialog panduan otomatis saat pengguna masuk ke halaman login (`SsoAuthModal`) yang menjelaskan alur wajib **1. Login Satu UNPAM → 2. Klik/Buka My UNPAM → 3. Klik/Buka Mentari** agar seluruh data akademik dan LMS dapat diambil dan sinkron penuh.
+  - Dilengkapi opsi **"Jangan tampilkan otomatis lagi"**, tombol bantuan **`?`** di AppBar, serta banner panduan kontekstual di bawah indikator progres login.
+
+## Versi 1.0.94
 
 - **Baca Soal PDF Tugas Terstruktur & Modul Otomatis dengan AI**:
   - `MentariNativeAssignmentScreen` kini mendukung tombol **Baca Soal & Modul PDF Otomatis** serta ekstraksi otomatis saat **Buat Jawaban AI** memakai cache lokal TTL 7 hari.
