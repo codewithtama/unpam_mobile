@@ -62,7 +62,9 @@ class DeadlineReminderService {
           NotificationService.deadlineChannelName,
           channelDescription: NotificationService.deadlineChannelDesc,
           importance: Importance.max,
-          priority: Priority.high,
+          priority: Priority.max,
+          visibility: NotificationVisibility.public,
+          audioAttributesUsage: AudioAttributesUsage.notificationEvent,
           icon: NotificationService.androidSmallIconName,
           largeIcon: DrawableResourceAndroidBitmap(
             NotificationService.androidLargeIconName,
@@ -95,7 +97,9 @@ class DeadlineReminderService {
         NotificationService.deadlineChannelName,
         channelDescription: NotificationService.deadlineChannelDesc,
         importance: Importance.max,
-        priority: Priority.high,
+        priority: Priority.max,
+        visibility: NotificationVisibility.public,
+        audioAttributesUsage: AudioAttributesUsage.notificationEvent,
         icon: NotificationService.androidSmallIconName,
         largeIcon: DrawableResourceAndroidBitmap(
           NotificationService.androidLargeIconName,

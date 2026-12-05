@@ -1,6 +1,15 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.96 (Terbaru)
+## Versi 1.0.97 (Terbaru)
+
+- **Perbaikan Notifikasi Pop-Up Melayang & Layar Kunci di HP**:
+  - Kanal notifikasi diperbarui (forum, deadline, pembaruan, pengingat API key) dan kanal lama dihapus agar Android tidak lagi menahan pengaturan prioritas lama sehingga banner melayang (heads-up) bisa muncul.
+  - Notifikasi kini tampil penuh di layar kunci (`visibility: public`) dengan prioritas maksimal.
+  - Tombol **Tes Pop-Up** memakai ID notifikasi baru setiap kali ditekan sehingga banner tidak tertahan oleh notifikasi tes sebelumnya.
+  - Menambahkan tombol **Atur Pop-Up** di Beranda yang membuka langsung pengaturan kanal/notifikasi Android (untuk mengaktifkan Notifikasi Mengambang & Layar Kunci di HP Xiaomi/OPPO/vivo/Realme/Samsung).
+  - Ikon notifikasi dilindungi dari penyusutan resource pada build rilis.
+
+## Versi 1.0.96
 
 - **Notifikasi & Pengingat Pasang API Key AI**:
   - Menambahkan notifikasi pop-up Android (dengan jeda 24 jam) dan banner pengingat di Beranda ketika pengguna belum memasang API key AI, yang langsung mengarahkan ke halaman pengaturan API key saat diketuk.

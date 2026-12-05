@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import '../../features/updater/domain/models/app_update_info.dart';
 
@@ -19,7 +20,11 @@ class NotificationService {
   void Function(String? payload)? onDeadlineNotificationTap;
   String? _pendingDeadlinePayload;
 
-  static const String _channelId = 'the_pams_update_channel_v1';
+  static const MethodChannel _settingsChannel = MethodChannel(
+    'com.unpam.mobile.lms/notification_settings',
+  );
+
+  static const String _channelId = 'the_pams_update_channel_v2';
   static const String _channelName = 'Pembaruan Aplikasi The PAMs';
   static const String _channelDesc = 'Pemberitahuan ketika versi baru aplikasi The PAMs tersedia.';
 
@@ -28,7 +33,7 @@ class NotificationService {
   static const String _downloadChannelDesc = 'Menampilkan kemajuan pengunduhan pembaruan APK The PAMs';
   static const int _downloadNotificationId = 1002;
 
-  static const String deadlineChannelId = 'the_pams_deadline_reminder_v1';
+  static const String deadlineChannelId = 'the_pams_deadline_reminder_v2';
   static const String deadlineChannelName = 'Reminder Deadline Akademik';
   static const String deadlineChannelDesc =
       'Pengingat tenggat waktu tugas, kuis, dan ujian perkuliahan.';
@@ -37,12 +42,12 @@ class NotificationService {
   static const String androidLargeIconName = 'ic_notif_logo';
   static const Color androidAccentColor = Color(0xFF1D4ED8);
 
-  static const String forumReplyChannelId = 'the_pams_forum_reply_v2';
+  static const String forumReplyChannelId = 'the_pams_forum_reply_v3';
   static const String forumReplyChannelName = 'Balasan Forum Diskusi';
   static const String forumReplyChannelDesc =
       'Notifikasi pop-up saat dosen atau teman membalas jawaban Anda di forum.';
 
-  static const String aiKeyReminderChannelId = 'the_pams_ai_key_reminder_v1';
+  static const String aiKeyReminderChannelId = 'the_pams_ai_key_reminder_v2';
   static const String aiKeyReminderChannelName = 'Pengingat Konfigurasi AI';
   static const String aiKeyReminderChannelDesc =
       'Pengingat untuk memasang API key AI agar seluruh fitur AI berjalan maksimal.';
@@ -148,6 +153,22 @@ class NotificationService {
 
     if (Platform.isAndroid) {
       final androidPlugin = _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+      // Hapus kanal versi lama agar Android tidak men-cache prioritas rendah / pengaturan lama.
+      const legacyChannelIds = [
+        'the_pams_update_channel_v1',
+        'the_pams_deadline_reminder_v1',
+        'the_pams_forum_reply_v1',
+        'the_pams_forum_reply_v2',
+        'the_pams_ai_key_reminder_v1',
+      ];
+      for (final legacyId in legacyChannelIds) {
+        try {
+          await androidPlugin?.deleteNotificationChannel(channelId: legacyId);
+        } catch (err) {
+          AppLogger.warn('NotificationService', err);
+        }
+      }
+
       const channel = AndroidNotificationChannel(
         _channelId,
         _channelName,
@@ -301,6 +322,82 @@ class NotificationService {
     return requestPermission();
   }
 
+  /// Mengevaluasi dari daftar kanal Android apakah [channelId] layak tampil heads-up.
+  @visibleForTesting
+  static bool isChannelHeadsUpEligibleFromList(
+    List<AndroidNotificationChannel>? channels,
+    String channelId,
+  ) {
+    if (channels == null || channels.isEmpty) return true;
+    for (final channel in channels) {
+      if (channel.id == channelId) {
+        return channel.importance.value >= Importance.high.value;
+      }
+    }
+    return true;
+  }
+
+  /// Memeriksa apakah kanal notifikasi masih berstatus High/Max di pengaturan OS Android.
+  Future<bool> isChannelHeadsUpEligible(String channelId) async {
+    if (kIsWeb || !Platform.isAndroid) return true;
+    try {
+      if (!_isInitialized) await initialize();
+      final androidPlugin = _plugin.resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
+      final channels = await androidPlugin?.getNotificationChannels();
+      return isChannelHeadsUpEligibleFromList(channels, channelId);
+    } catch (err) {
+      AppLogger.warn('NotificationService', err);
+      return true;
+    }
+  }
+
+  /// Membuka pengaturan kanal notifikasi Android secara langsung (untuk mengaktifkan pop-up/layar kunci).
+  Future<bool> openChannelNotificationSettings(String channelId) async {
+    if (kIsWeb || !Platform.isAndroid) return false;
+    try {
+      final opened = await _settingsChannel.invokeMethod<bool>(
+        'openChannelNotificationSettings',
+        {'channelId': channelId},
+      );
+      return opened ?? false;
+    } catch (err) {
+      AppLogger.warn('NotificationService', err);
+      return false;
+    }
+  }
+
+  /// Membuka pengaturan notifikasi aplikasi di Android.
+  Future<bool> openAppNotificationSettings() async {
+    if (kIsWeb || !Platform.isAndroid) return false;
+    try {
+      final opened = await _settingsChannel.invokeMethod<bool>(
+        'openAppNotificationSettings',
+      );
+      return opened ?? false;
+    } catch (err) {
+      AppLogger.warn('NotificationService', err);
+      return false;
+    }
+  }
+
+  /// Menghasilkan ID notifikasi tes yang unik agar Android tidak menganggapnya update diam-diam.
+  @visibleForTesting
+  static int nextTestNotificationId({int? nowMillis}) {
+    final ts = nowMillis ?? DateTime.now().millisecondsSinceEpoch;
+    return 3900 + (ts % 900);
+  }
+
+  /// Mengirim notifikasi tes pop-up dengan ID baru setiap kali dipanggil.
+  Future<bool> showTestPopupNotification() {
+    return showForumReplyNotification(
+      id: nextTestNotificationId(),
+      title: 'Tes Notifikasi Forum • The PAMs',
+      body: 'Notifikasi pop-up & layar kunci The PAMs di HP Anda aktif.',
+      payload: '{"type":"forum_reply_test"}',
+    );
+  }
+
   /// Menampilkan notifikasi banner melayang (heads-up) di status bar HP
   Future<void> showUpdateNotification(AppUpdateInfo updateInfo) async {
     if (!updateInfo.hasUpdate) return;
@@ -318,7 +415,9 @@ class NotificationService {
         _channelName,
         channelDescription: _channelDesc,
         importance: Importance.max,
-        priority: Priority.high,
+        priority: Priority.max,
+        visibility: NotificationVisibility.public,
+        audioAttributesUsage: AudioAttributesUsage.notificationEvent,
         showWhen: true,
         icon: androidSmallIconName,
         largeIcon: const DrawableResourceAndroidBitmap(androidLargeIconName),
@@ -457,6 +556,8 @@ class NotificationService {
         channelDescription: forumReplyChannelDesc,
         importance: Importance.max,
         priority: Priority.max,
+        visibility: NotificationVisibility.public,
+        audioAttributesUsage: AudioAttributesUsage.notificationEvent,
         category: AndroidNotificationCategory.message,
         ticker: title,
         playSound: true,
@@ -515,7 +616,9 @@ class NotificationService {
         aiKeyReminderChannelName,
         channelDescription: aiKeyReminderChannelDesc,
         importance: Importance.max,
-        priority: Priority.high,
+        priority: Priority.max,
+        visibility: NotificationVisibility.public,
+        audioAttributesUsage: AudioAttributesUsage.notificationEvent,
         category: AndroidNotificationCategory.recommendation,
         ticker: title,
         playSound: true,

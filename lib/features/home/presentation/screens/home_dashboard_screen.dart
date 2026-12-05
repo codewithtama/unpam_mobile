@@ -272,23 +272,24 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                   foregroundColor: colors.textPrimary,
                 ),
                 onPressed: () async {
-                  final sent = await NotificationService().showForumReplyNotification(
-                    id: 3999,
-                    title: 'Tes Notifikasi Forum • The PAMs',
-                    body:
-                        'Notifikasi pop-up balasan forum di HP Anda berfungsi normal.',
-                    payload: '{"type":"forum_reply_test"}',
-                  );
+                  final notif = NotificationService();
+                  final sent = await notif.showTestPopupNotification();
+                  final channelEligible = sent
+                      ? await notif.isChannelHeadsUpEligible(
+                          NotificationService.forumReplyChannelId,
+                        )
+                      : false;
                   if (!context.mounted) return;
-                  if (sent) {
+                  if (sent && channelEligible) {
                     ThePamsToast.info(
                       context,
-                      'Pop-up tes dikirim ke status bar Android.',
+                      'Pop-up tes dikirim. Jika hanya masuk laci, ketuk tombol Atur Pop-Up di sebelah.',
                     );
                   } else {
-                    ThePamsToast.error(
+                    await _showHeadsUpSettingsDialog(
                       context,
-                      'Izin notifikasi Android belum aktif. Aktifkan notifikasi The PAMs di Pengaturan HP.',
+                      permissionGranted: sent,
+                      channelEligible: channelEligible,
                     );
                   }
                 },
@@ -298,7 +299,91 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                   style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
                 ),
               ),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  side: BorderSide(color: colors.border),
+                  foregroundColor: colors.textPrimary,
+                ),
+                onPressed: () async {
+                  final notif = NotificationService();
+                  final permitted = await notif.areNotificationsEnabled();
+                  final channelEligible = await notif.isChannelHeadsUpEligible(
+                    NotificationService.forumReplyChannelId,
+                  );
+                  if (!context.mounted) return;
+                  await _showHeadsUpSettingsDialog(
+                    context,
+                    permissionGranted: permitted,
+                    channelEligible: channelEligible,
+                  );
+                },
+                icon: const Icon(Icons.tune_rounded, size: 15),
+                label: const Text(
+                  'Atur Pop-Up',
+                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
+                ),
+              ),
             ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showHeadsUpSettingsDialog(
+    BuildContext context, {
+    required bool permissionGranted,
+    required bool channelEligible,
+  }) async {
+    final theme = Theme.of(context);
+    final colors = context.appColors;
+    final statusTitle = !permissionGranted
+        ? 'Izin Notifikasi Belum Aktif'
+        : !channelEligible
+            ? 'Prioritas Kanal Notifikasi Terbatas'
+            : 'Aktifkan Pop-Up & Layar Kunci HP';
+    final statusBody = !permissionGranted
+        ? 'Izin notifikasi The PAMs belum aktif di Android. Aktifkan izin notifikasi terlebih dahulu.'
+        : !channelEligible
+            ? 'Kanal "Balasan Forum Diskusi" saat ini tidak berprioritas Tinggi/Mendesak di sistem HP sehingga hanya masuk ke laci.'
+            : 'Pada beberapa HP (Xiaomi/HyperOS, OPPO, vivo, Realme, Samsung), notifikasi mengambang di layar dan layar kunci perlu diaktifkan manual di Pengaturan Sistem:\n\n'
+                '1. Ketuk "Pengaturan Kanal" di bawah.\n'
+                '2. Aktifkan Notifikasi Mengambang / Pop on screen.\n'
+                '3. Aktifkan Tampilkan di Layar Kunci (Lock screen).';
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(statusTitle),
+        content: Text(
+          statusBody,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: colors.textMuted,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Tutup'),
+          ),
+          TextButton(
+            onPressed: () async {
+              Navigator.of(dialogContext).pop();
+              await NotificationService().openAppNotificationSettings();
+            },
+            child: const Text('Pengaturan App'),
+          ),
+          FilledButton(
+            onPressed: () async {
+              Navigator.of(dialogContext).pop();
+              await NotificationService().openChannelNotificationSettings(
+                NotificationService.forumReplyChannelId,
+              );
+            },
+            child: const Text('Pengaturan Kanal'),
           ),
         ],
       ),
