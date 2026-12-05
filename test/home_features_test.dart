@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:unpam_mobile/core/constants/mentari_scripts.dart';
@@ -1585,6 +1586,9 @@ void main() {
               ChangeNotifierProvider(
                 create: (_) => AcademicPortalProvider(academicService),
               ),
+              ChangeNotifierProvider(
+                create: (_) => AiProvider(AiService(storage), storage),
+              ),
               ChangeNotifierProvider.value(value: mentari),
               ChangeNotifierProvider(
                 create: (_) => ScheduleProvider(
@@ -1632,7 +1636,108 @@ void main() {
         );
       },
     );
+
+    testWidgets(
+      'MentariNativeForumScreen opens initialTopicId and scrolls/highlights highlightReplyId',
+      (tester) async {
+        await initializeDateFormatting('id_ID', null);
+        SharedPreferences.setMockInitialValues({});
+        final storage = await StorageService.getInstance();
+        await storage.saveMentariToken('header.payload.sig');
+
+        final fakeService = _DeepLinkForumMentariService(storage);
+        final mentari = MentariProvider(fakeService, storage);
+        final session = MyUnpamSession(storage);
+        final academicService = AcademicPortalService(session, storage);
+
+        await tester.pumpWidget(
+          MultiProvider(
+            providers: [
+              Provider<StorageService>.value(value: storage),
+              ChangeNotifierProvider(create: (_) => ThemeProvider(storage)),
+              ChangeNotifierProvider.value(value: session),
+              ChangeNotifierProvider(
+                create: (_) => AcademicPortalProvider(academicService),
+              ),
+              ChangeNotifierProvider(
+                create: (_) => AiProvider(AiService(storage), storage),
+              ),
+              ChangeNotifierProvider.value(value: mentari),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.lightTheme,
+              home: const MentariNativeForumScreen(
+                module: MentariModuleModel(
+                  id: 77,
+                  rawId: 'forum-77',
+                  name: 'Forum Diskusi',
+                  type: MentariModuleType.forum,
+                  kodeTemplate: 'FORUM_DISKUSI',
+                ),
+                courseTitle: 'SISTEM PAKAR',
+                sectionTitle: 'Pertemuan 5',
+                initialTopicId: 'topic-2',
+                highlightReplyId: 'reply-target',
+              ),
+            ),
+          ),
+        );
+
+        await tester.pump();
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+        await tester.pump(const Duration(milliseconds: 350));
+
+        expect(fakeService.requestedTopicId, 'topic-2');
+        expect(find.text('Balasan Target Dari Mia'), findsOneWidget);
+      },
+    );
   });
+}
+
+class _DeepLinkForumMentariService extends MentariService {
+  String? requestedTopicId;
+
+  _DeepLinkForumMentariService(super.storage);
+
+  @override
+  Future<MentariForumThreadBundle> loadForumThread(
+    MentariModuleModel module, {
+    String? selectedTopicId,
+  }) async {
+    requestedTopicId = selectedTopicId;
+    return MentariForumThreadBundle(
+      topicId: selectedTopicId ?? 'topic-2',
+      topicTitle: 'Topik Kedua',
+      topicContent: 'Pertanyaan dosen topik kedua',
+      topics: const [
+        MentariForumTopicSummary(id: 'topic-1', title: 'Topik Pertama'),
+        MentariForumTopicSummary(id: 'topic-2', title: 'Topik Kedua'),
+      ],
+      replies: [
+        for (var i = 1; i <= 5; i++)
+          MentariForumPostModel(
+            id: 'reply-$i',
+            authorName: 'Mahasiswa $i',
+            authorNim: '24101175000$i',
+            content: 'Komentar ke-$i',
+            createdAt: DateTime(2026, 12, 4, 20, i),
+            topicId: 'topic-2',
+          ),
+        MentariForumPostModel(
+          id: 'reply-target',
+          authorName: 'MIA HARMIATI',
+          authorNim: '241011750999',
+          content: 'Balasan Target Dari Mia',
+          createdAt: DateTime(2026, 12, 4, 22, 58),
+          parentId: 'reply-1',
+          topicId: 'topic-2',
+          replyLevel: 2,
+        ),
+      ],
+    );
+  }
 }
 
 class _CountingSyncMentariService extends MentariService {

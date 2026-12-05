@@ -35,6 +35,8 @@ class MentariNativeForumScreen extends StatefulWidget {
   final String sectionTitle;
   final String? courseCode;
   final bool autoStartAiSolve;
+  final String? initialTopicId;
+  final String? highlightReplyId;
 
   const MentariNativeForumScreen({
     super.key,
@@ -43,6 +45,8 @@ class MentariNativeForumScreen extends StatefulWidget {
     required this.sectionTitle,
     this.courseCode,
     this.autoStartAiSolve = false,
+    this.initialTopicId,
+    this.highlightReplyId,
   });
 
   /// Susun prompt khusus menjawab pertanyaan dosen secara murni tanpa menyertakan
@@ -115,7 +119,10 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
 
   final TextEditingController _replyController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
+  final GlobalKey _highlightCardKey = GlobalKey();
   bool _showScrollToBottom = false;
+  String? _activeHighlightReplyId;
+  bool _didScrollToHighlight = false;
   MentariForumThreadBundle? _thread;
   List<MentariForumPostModel> _posts = [];
   List<String> _generatedQuestions = [];
@@ -184,8 +191,46 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
   @override
   void initState() {
     super.initState();
+    _selectedTopicId = widget.initialTopicId;
+    _activeHighlightReplyId = widget.highlightReplyId;
     _scrollController.addListener(_onScrollChanged);
     _loadForumThread();
+  }
+
+  void _scrollToHighlightedReply() {
+    if (!mounted || _didScrollToHighlight) return;
+    final targetId = _activeHighlightReplyId;
+    if (targetId == null || targetId.isEmpty) return;
+
+    final ordered = _buildOrderedPosts();
+    final idx = ordered.indexWhere((e) => e.post.id == targetId);
+    if (idx < 0) return;
+
+    _didScrollToHighlight = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted || !_scrollController.hasClients) return;
+      final maxExtent = _scrollController.position.maxScrollExtent;
+      if (maxExtent > 0) {
+        final estimated = (220.0 + idx * 145.0).clamp(0.0, maxExtent);
+        await _scrollController.animateTo(
+          estimated,
+          duration: const Duration(milliseconds: 280),
+          curve: Curves.easeOutCubic,
+        );
+      }
+      if (!mounted) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final ctx = _highlightCardKey.currentContext;
+        if (ctx != null) {
+          Scrollable.ensureVisible(
+            ctx,
+            alignment: 0.2,
+            duration: const Duration(milliseconds: 260),
+            curve: Curves.easeOutCubic,
+          );
+        }
+      });
+    });
   }
 
   void _onScrollChanged() {
@@ -246,7 +291,10 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
           _generatedQuestions = [];
         }
       });
-      WidgetsBinding.instance.addPostFrameCallback((_) => _onScrollChanged());
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _onScrollChanged();
+        _scrollToHighlightedReply();
+      });
       if (widget.autoStartAiSolve && mounted) {
         await _autoReplyAndSubmitWithAi();
       }
@@ -934,6 +982,9 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
                                   final entry = orderedPosts[index];
                                   final post = entry.post;
                                   final isNested = entry.isNested;
+                                  final isHighlightedTarget =
+                                      _activeHighlightReplyId != null &&
+                                          post.id == _activeHighlightReplyId;
                                   final isReplyingThisPeer =
                                       _replyingPeerId == post.id;
                                   final portalForPost =
@@ -946,12 +997,15 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
                                     currentName: portalForPost
                                         .biodata.data?.namaMahasiswa,
                                   );
-                                  return LiquidGlassSurface(
+                                  final card = LiquidGlassSurface(
+                        key: isHighlightedTarget ? _highlightCardKey : null,
                         borderRadius: 18,
-                        margin: EdgeInsets.only(
-                          left: isNested ? 22 : 0,
-                          bottom: 10,
-                        ),
+                        margin: isHighlightedTarget
+                            ? EdgeInsets.zero
+                            : EdgeInsets.only(
+                                left: isNested ? 22 : 0,
+                                bottom: 10,
+                              ),
                         padding: const EdgeInsets.all(14),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1171,6 +1225,22 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
                           ],
                         ),
                       );
+                                  if (!isHighlightedTarget) return card;
+                                  return Container(
+                                    margin: EdgeInsets.only(
+                                      left: isNested ? 22 : 0,
+                                      bottom: 10,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(19),
+                                      border: Border.all(
+                                        color: colors.accent,
+                                        width: 2,
+                                      ),
+                                      color: colors.accent.withValues(alpha: 0.08),
+                                    ),
+                                    child: card,
+                                  );
                                 },
                               ),
                             ),

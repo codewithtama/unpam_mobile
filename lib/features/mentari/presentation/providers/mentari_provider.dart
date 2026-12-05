@@ -1166,7 +1166,9 @@ class MentariProvider extends ChangeNotifier {
       }
 
       newReplyNotifs.sort((a, b) => b.createdAt.compareTo(a.createdAt));
-      _forumReplyNotifications = newReplyNotifs.take(50).toList();
+      if (!hitCloudflare || newReplyNotifs.isNotEmpty) {
+        _forumReplyNotifications = newReplyNotifs.take(50).toList();
+      }
       _lastScannedTopicCount = scannedTopicsCount;
       _lastScannedReplyCount = scannedRepliesCount;
       if (hitCloudflare || hitSectionCloudflare) {
@@ -1214,10 +1216,13 @@ class MentariProvider extends ChangeNotifier {
     final payload = jsonEncode({
       'type': 'forum_reply',
       'courseId': target.courseId,
+      'courseCode': target.courseCode,
       'courseName': target.courseName,
       'subSectionId': target.subSectionId,
       'sectionTitle': target.sectionTitle,
       'topicId': target.topicId,
+      'topicTitle': target.topicTitle,
+      'replyId': target.id,
     });
 
     if (fresh.length == 1) {

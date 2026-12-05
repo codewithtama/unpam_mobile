@@ -487,6 +487,8 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                                             courseTitle: r.courseName,
                                             sectionTitle: r.sectionTitle,
                                             courseCode: r.courseCode,
+                                            initialTopicId: r.topicId,
+                                            highlightReplyId: r.id,
                                           ),
                                         ),
                                       );
@@ -784,6 +786,8 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                                     courseTitle: r.courseName,
                                     sectionTitle: r.sectionTitle,
                                     courseCode: r.courseCode,
+                                    initialTopicId: r.topicId,
+                                    highlightReplyId: r.id,
                                   ),
                                 ),
                               );

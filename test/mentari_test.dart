@@ -898,6 +898,73 @@ void main() {
     );
 
     test(
+      'loadForumThread falls back to webFetcher when Dio gets 403 on /api/forum/reply',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        final storage = await StorageService.getInstance();
+        await storage.saveMentariToken('header.payload.sig');
+
+        final dio = Dio(BaseOptions(validateStatus: (_) => true));
+        dio.interceptors.add(
+          InterceptorsWrapper(
+            onRequest: (options, handler) {
+              if (options.path.contains('/api/forum/topic/')) {
+                handler.resolve(
+                  Response(
+                    requestOptions: options,
+                    statusCode: 200,
+                    data: {
+                      'topics': [
+                        {
+                          'id': 'topic-99',
+                          'judul': 'Diskusi 99',
+                          'konten': 'Topik',
+                        },
+                      ],
+                    },
+                  ),
+                );
+                return;
+              }
+              handler.resolve(
+                Response(
+                  requestOptions: options,
+                  statusCode: 403,
+                  headers: Headers.fromMap({
+                    'cf-mitigated': ['challenge'],
+                  }),
+                  data: '<html><title>Just a moment...</title></html>',
+                ),
+              );
+            },
+          ),
+        );
+
+        final fakeFetcher = _FakeThreadWebFetcher(storage);
+        final service = MentariService(
+          storage,
+          dio: dio,
+          webFetcher: fakeFetcher,
+        );
+        const mod = MentariModuleModel(
+          id: 99,
+          rawId: 'forum-99',
+          name: 'Forum Diskusi',
+          type: MentariModuleType.forum,
+          kodeTemplate: 'FORUM_DISKUSI',
+        );
+
+        final bundle = await service.loadForumThread(
+          mod,
+          selectedTopicId: 'topic-99',
+        );
+        expect(fakeFetcher.threadCalls, 1);
+        expect(bundle.replies, hasLength(1));
+        expect(bundle.replies.first.id, 'post-mia-99');
+      },
+    );
+
+    test(
       'NotificationService uses monochrome small icon drawable and app logo largeIcon',
       () {
         expect(NotificationService.androidSmallIconName, 'ic_stat_the_pams');
@@ -981,6 +1048,35 @@ class _FakeForumSyncMentariService extends MentariService {
           topicTitle: '',
           topicContent: '',
         );
+  }
+}
+
+class _FakeThreadWebFetcher extends MentariWebFetcher {
+  _FakeThreadWebFetcher(super.storage);
+  int threadCalls = 0;
+
+  @override
+  Future<MentariForumThreadBundle?> fetchForumThreadDirectly(
+    String subSectionId, {
+    String? selectedTopicId,
+  }) async {
+    threadCalls++;
+    return MentariForumThreadBundle(
+      topicId: selectedTopicId ?? 'topic-99',
+      topicTitle: 'Diskusi 99',
+      topicContent: 'Topik',
+      replies: [
+        MentariForumPostModel(
+          id: 'post-mia-99',
+          authorName: 'MIA HARMIATI',
+          authorNim: '241011750999',
+          content: 'Balasan via WebView fallback',
+          createdAt: DateTime(2026, 12, 4, 22, 58),
+          parentId: 'post-user-1',
+          topicId: 'topic-99',
+        ),
+      ],
+    );
   }
 }
 

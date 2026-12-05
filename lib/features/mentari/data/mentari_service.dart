@@ -960,11 +960,27 @@ class MentariService {
                   '/api/forum/reply/$topicId',
                   options: Options(headers: headers),
                 );
-                if (replyRes.statusCode == 200 && replyRes.data != null) {
-                  final rMap = replyRes.data is String
-                      ? jsonDecode(replyRes.data)
-                      : replyRes.data;
-                  if (rMap is Map) {
+                final replyBodyStr =
+                    replyRes.data is String ? replyRes.data as String : '';
+                if (CloudflareClearanceModal.isCloudflareChallenge(
+                      statusCode: replyRes.statusCode,
+                      headers: replyRes.headers.map,
+                      body: replyBodyStr,
+                    ) ||
+                    replyRes.statusCode != 200 ||
+                    replyRes.data == null) {
+                  throw StateError(
+                    'Dio forum reply status ${replyRes.statusCode}',
+                  );
+                }
+                final rMap = replyRes.data is String
+                    ? jsonDecode(replyRes.data)
+                    : replyRes.data;
+                if (rMap is! Map) {
+                  throw const FormatException('Invalid forum reply payload');
+                }
+                {
+                  {
                     if (rMap['dosen'] is Map) {
                       final d = rMap['dosen'] as Map;
                       lecturerName = (d['nama_gelar'] ??

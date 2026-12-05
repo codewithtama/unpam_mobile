@@ -1,6 +1,13 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.89 (Terbaru)
+## Versi 1.0.90 (Terbaru)
+
+- **Fallback WebView pada `loadForumThread` saat `/api/forum/reply` Terhalang Cloudflare**:
+  - Memastikan `MentariService.loadForumThread` langsung fallback ke `webFetcher!.fetchForumThreadDirectly` ketika `/api/forum/reply/:topicId` terkena `403` / challenge Cloudflare (tidak mengembalikan `replies: []`), serta menjaga cache balasan agar tidak terhapus jika sebagian scan terhalang Cloudflare.
+- **Tap Notifikasi & Card Balasan Langsung ke Balasannya**:
+  - Mengetuk notifikasi pop-up Android, card balasan di Sheet Lonceng, atau card balasan di Beranda kini langsung membuka topik target di `MentariNativeForumScreen`, melakukan auto-scroll ke card balasan tersebut, dan menyorot card-nya.
+
+## Versi 1.0.89
 
 - **Card Balasan Forum di Home Selalu Tampil & Cache Lokal**:
   - Menambahkan cache lokal (`thepams_forum_replies_cache_v1`) serta pembaruan progresif per batch agar card balasan forum minggu ini langsung tampil 0ms saat aplikasi dibuka.

@@ -190,18 +190,25 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
         if (subSectionId.isEmpty) return;
         final courseName = (data['courseName'] ?? 'Forum Diskusi').toString();
         final sectionTitle = (data['sectionTitle'] ?? '').toString();
+        final courseCode = (data['courseCode'] ?? '').toString();
+        final topicId = (data['topicId'] ?? '').toString().trim();
+        final topicTitle = (data['topicTitle'] ?? '').toString().trim();
+        final replyId = (data['replyId'] ?? '').toString().trim();
         Navigator.of(context).push(
           MaterialPageRoute(
             builder: (_) => MentariNativeForumScreen(
               module: MentariModuleModel(
                 id: int.tryParse(subSectionId) ?? subSectionId.hashCode,
-                name: 'Forum Diskusi',
+                name: topicTitle.isNotEmpty ? topicTitle : 'Forum Diskusi',
                 rawId: subSectionId,
                 type: MentariModuleType.forum,
                 kodeTemplate: 'FORUM_DISKUSI',
               ),
               courseTitle: courseName,
               sectionTitle: sectionTitle,
+              courseCode: courseCode.isNotEmpty ? courseCode : null,
+              initialTopicId: topicId.isNotEmpty ? topicId : null,
+              highlightReplyId: replyId.isNotEmpty ? replyId : null,
             ),
           ),
         );
