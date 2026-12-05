@@ -1,6 +1,11 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.91 (Terbaru)
+## Versi 1.0.92 (Terbaru)
+
+- **Presisi Auto-Scroll & Badge Highlight Balasan Forum**:
+  - Memperbarui `_scrollToHighlightedReply()` dengan pemindaian bertahap pada `SliverList.builder` agar auto-scroll tetap akurat meskipun komentar di atasnya panjang atau berisi gambar, serta menambahkan badge **"Balasan untuk Anda"** pada card balasan target.
+
+## Versi 1.0.91
 
 - **Sinkronisasi Card Balasan Forum di Beranda (`dismissed v2`)**:
   - Memindahkan key penyimpanan dismiss dari `thepams_dismissed_forum_replies_v1` ke `thepams_dismissed_forum_replies_v2` agar balasan yang sempat diklik pada versi sebelumnya kembali tampil di Beranda dan tersinkron penuh dengan daftar notifikasi balasan.

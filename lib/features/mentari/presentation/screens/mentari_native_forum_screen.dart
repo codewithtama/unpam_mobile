@@ -209,27 +209,47 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
     _didScrollToHighlight = true;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted || !_scrollController.hasClients) return;
-      final maxExtent = _scrollController.position.maxScrollExtent;
-      if (maxExtent > 0) {
-        final estimated = (220.0 + idx * 145.0).clamp(0.0, maxExtent);
-        await _scrollController.animateTo(
-          estimated,
+      var targetCtx = _highlightCardKey.currentContext;
+      if (targetCtx == null) {
+        final pos = _scrollController.position;
+        final maxExtent = pos.maxScrollExtent;
+        if (maxExtent > 0) {
+          final ratio = ordered.isEmpty ? 0.0 : idx / ordered.length;
+          final initialOffset = (maxExtent * ratio).clamp(0.0, maxExtent);
+          _scrollController.jumpTo(initialOffset);
+          await WidgetsBinding.instance.endOfFrame;
+          if (!mounted || !_scrollController.hasClients) return;
+          targetCtx = _highlightCardKey.currentContext;
+
+          if (targetCtx == null) {
+            final step =
+                (pos.viewportDimension * 0.7).clamp(180.0, 900.0);
+            for (var k = 1; k <= 10 && targetCtx == null; k++) {
+              final nextDown = (initialOffset + step * k).clamp(0.0, maxExtent);
+              _scrollController.jumpTo(nextDown);
+              await WidgetsBinding.instance.endOfFrame;
+              if (!mounted || !_scrollController.hasClients) return;
+              targetCtx = _highlightCardKey.currentContext;
+              if (targetCtx != null) break;
+
+              final nextUp = (initialOffset - step * k).clamp(0.0, maxExtent);
+              _scrollController.jumpTo(nextUp);
+              await WidgetsBinding.instance.endOfFrame;
+              if (!mounted || !_scrollController.hasClients) return;
+              targetCtx = _highlightCardKey.currentContext;
+            }
+          }
+        }
+      }
+
+      if (targetCtx != null && targetCtx.mounted) {
+        await Scrollable.ensureVisible(
+          targetCtx,
+          alignment: 0.2,
           duration: const Duration(milliseconds: 280),
           curve: Curves.easeOutCubic,
         );
       }
-      if (!mounted) return;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        final ctx = _highlightCardKey.currentContext;
-        if (ctx != null) {
-          Scrollable.ensureVisible(
-            ctx,
-            alignment: 0.2,
-            duration: const Duration(milliseconds: 260),
-            curve: Curves.easeOutCubic,
-          );
-        }
-      });
     });
   }
 
@@ -1010,6 +1030,38 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
+                            if (isHighlightedTarget) ...[
+                              Container(
+                                margin: const EdgeInsets.only(bottom: 8),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: colors.accent.withValues(alpha: 0.14),
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.mark_chat_unread_rounded,
+                                      size: 12,
+                                      color: colors.accent,
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      'Balasan untuk Anda',
+                                      style: TextStyle(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: colors.accent,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
                             Row(
                               children: [
                                 Builder(

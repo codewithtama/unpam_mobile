@@ -1709,11 +1709,12 @@ void main() {
 
         await tester.pump();
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 350));
-        await tester.pump(const Duration(milliseconds: 350));
+        for (var i = 0; i < 6; i++) {
+          await tester.pump(const Duration(milliseconds: 200));
+        }
 
         expect(fakeService.requestedTopicId, 'topic-2');
+        expect(find.text('Balasan untuk Anda'), findsOneWidget);
         expect(find.text('Balasan Target Dari Mia'), findsOneWidget);
       },
     );
@@ -1740,12 +1741,13 @@ class _DeepLinkForumMentariService extends MentariService {
         MentariForumTopicSummary(id: 'topic-2', title: 'Topik Kedua'),
       ],
       replies: [
-        for (var i = 1; i <= 5; i++)
+        for (var i = 1; i <= 20; i++)
           MentariForumPostModel(
             id: 'reply-$i',
             authorName: 'Mahasiswa $i',
             authorNim: '24101175000$i',
-            content: 'Komentar ke-$i',
+            content:
+                'Komentar ke-$i dengan pembahasan akademik yang cukup panjang agar mendorong daftar ke bawah sehingga balasan target berada di luar layar awal.',
             createdAt: DateTime(2026, 12, 4, 20, i),
             topicId: 'topic-2',
           ),
