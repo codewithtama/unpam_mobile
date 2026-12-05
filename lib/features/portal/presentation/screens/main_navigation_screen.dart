@@ -37,6 +37,23 @@ import 'package:unpam_mobile/core/widgets/the_pams_toast.dart';
 /// - Tab 3: E-Learning Mentari LMS Native
 /// - Tab 4: Profile & Layanan Akademik MyUnpam Native
 class MainNavigationScreen extends StatefulWidget {
+  static const String aiKeyNotifCooldownPrefKey =
+      'thepams_ai_key_notif_last_at_v1';
+
+  /// Menentukan apakah notifikasi pengingat pasang API key AI perlu dikirim
+  /// (hanya jika belum ada custom API key & melewati jeda 24 jam).
+  static bool shouldSendAiKeyReminder({
+    required bool hasAnyCustomApiKey,
+    required int? lastNotifiedMillis,
+    DateTime? now,
+  }) {
+    if (hasAnyCustomApiKey) return false;
+    if (lastNotifiedMillis == null || lastNotifiedMillis <= 0) return true;
+    final current = now ?? DateTime.now();
+    final elapsed = current.millisecondsSinceEpoch - lastNotifiedMillis;
+    return elapsed >= const Duration(hours: 24).inMilliseconds;
+  }
+
   final String initialUrl;
 
   const MainNavigationScreen({
@@ -213,6 +230,16 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
           ),
         );
       },
+      onAiKeySetupTap: () {
+        if (!mounted) return;
+        Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => const AiAssistantScreen(
+              openModelSelectorOnStart: true,
+            ),
+          ),
+        );
+      },
     );
     unawaited(NotificationService().ensurePermissionGranted());
 
@@ -220,9 +247,35 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
       Future.delayed(const Duration(milliseconds: 600), () {
         if (mounted) {
           _checkAppUpdateSilently();
+          unawaited(_maybeNotifyMissingAiKey());
         }
       });
     });
+  }
+
+  Future<void> _maybeNotifyMissingAiKey() async {
+    try {
+      final aiProv = context.read<AiProvider>();
+      final prefs = context.read<StorageService>().rawPreferences;
+      final lastMillis = prefs.getInt(
+        MainNavigationScreen.aiKeyNotifCooldownPrefKey,
+      );
+      if (!MainNavigationScreen.shouldSendAiKeyReminder(
+        hasAnyCustomApiKey: aiProv.hasAnyCustomApiKey,
+        lastNotifiedMillis: lastMillis,
+      )) {
+        return;
+      }
+      final sent = await NotificationService().showAiKeyReminderNotification();
+      if (sent) {
+        await prefs.setInt(
+          MainNavigationScreen.aiKeyNotifCooldownPrefKey,
+          DateTime.now().millisecondsSinceEpoch,
+        );
+      }
+    } catch (e) {
+      debugPrint('[MainNavigationScreen] Pengingat API key gagal: $e');
+    }
   }
 
   Future<void> _checkAppUpdateSilently() async {

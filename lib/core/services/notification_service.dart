@@ -42,8 +42,16 @@ class NotificationService {
   static const String forumReplyChannelDesc =
       'Notifikasi pop-up saat dosen atau teman membalas jawaban Anda di forum.';
 
+  static const String aiKeyReminderChannelId = 'the_pams_ai_key_reminder_v1';
+  static const String aiKeyReminderChannelName = 'Pengingat Konfigurasi AI';
+  static const String aiKeyReminderChannelDesc =
+      'Pengingat untuk memasang API key AI agar seluruh fitur AI berjalan maksimal.';
+
   void Function(Map<String, dynamic> data)? onForumReplyNotificationTap;
   Map<String, dynamic>? _pendingForumReplyPayload;
+
+  VoidCallback? onAiKeySetupNotificationTap;
+  bool _pendingAiKeySetupTap = false;
 
   DateTime _lastNotifUpdateTime = DateTime.fromMillisecondsSinceEpoch(0);
   int _lastReportedProgress = -1;
@@ -52,6 +60,7 @@ class NotificationService {
     void Function(AppUpdateInfo info)? onUpdateTap,
     void Function(String? payload)? onDeadlineTap,
     void Function(Map<String, dynamic> data)? onForumReplyTap,
+    VoidCallback? onAiKeySetupTap,
   }) async {
     if (onUpdateTap != null) {
       onUpdateNotificationTap = onUpdateTap;
@@ -80,6 +89,15 @@ class NotificationService {
         });
       }
     }
+    if (onAiKeySetupTap != null) {
+      onAiKeySetupNotificationTap = onAiKeySetupTap;
+      if (_pendingAiKeySetupTap) {
+        _pendingAiKeySetupTap = false;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          onAiKeySetupNotificationTap?.call();
+        });
+      }
+    }
     if (_isInitialized) return;
 
     const androidSettings = AndroidInitializationSettings(androidSmallIconName);
@@ -105,6 +123,11 @@ class NotificationService {
             if (data is Map<String, dynamic> && data['type'] == 'forum_reply') {
               _pendingForumReplyPayload = data;
               onForumReplyNotificationTap?.call(data);
+              return;
+            }
+            if (data is Map<String, dynamic> && data['type'] == 'ai_key_setup') {
+              _pendingAiKeySetupTap = true;
+              onAiKeySetupNotificationTap?.call();
               return;
             }
             if (data is Map<String, dynamic> && data['type'] == 'deadline') {
@@ -171,6 +194,18 @@ class NotificationService {
         showBadge: true,
       );
       await androidPlugin?.createNotificationChannel(forumReplyChannel);
+
+      const aiKeyReminderChannel = AndroidNotificationChannel(
+        aiKeyReminderChannelId,
+        aiKeyReminderChannelName,
+        description: aiKeyReminderChannelDesc,
+        importance: Importance.max,
+        playSound: true,
+        enableVibration: true,
+        enableLights: true,
+        showBadge: true,
+      );
+      await androidPlugin?.createNotificationChannel(aiKeyReminderChannel);
     }
 
     // Periksa apakah aplikasi dibuka langsung dari ketukan notifikasi saat status terminated
@@ -187,6 +222,14 @@ class NotificationService {
             if (onForumReplyNotificationTap != null) {
               WidgetsBinding.instance.addPostFrameCallback((_) {
                 onForumReplyNotificationTap?.call(data);
+              });
+            }
+          } else if (data is Map<String, dynamic> && data['type'] == 'ai_key_setup') {
+            _pendingAiKeySetupTap = true;
+            if (onAiKeySetupNotificationTap != null) {
+              _pendingAiKeySetupTap = false;
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                onAiKeySetupNotificationTap?.call();
               });
             }
           } else if (data is Map<String, dynamic> && data['type'] == 'deadline') {
@@ -441,6 +484,65 @@ class NotificationService {
         body: body,
         notificationDetails: details,
         payload: payload,
+      );
+      return true;
+    } catch (err) {
+      AppLogger.warn('NotificationService', err);
+      return false;
+    }
+  }
+
+  /// Pengait khusus pengujian unit untuk memverifikasi pengingat API key AI.
+  @visibleForTesting
+  Future<bool> Function()? debugAiKeyReminderSender;
+
+  /// Menampilkan notifikasi pop-up pengingat agar pengguna memasang API key AI.
+  Future<bool> showAiKeyReminderNotification() async {
+    final sender = debugAiKeyReminderSender;
+    if (sender != null) {
+      return sender();
+    }
+    try {
+      if (!_isInitialized) await initialize();
+      final permitted = await ensurePermissionGranted();
+      if (!permitted) return false;
+
+      const title = 'Pasang API Key AI untuk Fitur Maksimal';
+      const body =
+          'Masukkan API key Gemini / Groq / OpenRouter / NVIDIA NIM agar AI Forum, Tugas PDF, & Kuis berjalan optimal.';
+      const androidDetails = AndroidNotificationDetails(
+        aiKeyReminderChannelId,
+        aiKeyReminderChannelName,
+        channelDescription: aiKeyReminderChannelDesc,
+        importance: Importance.max,
+        priority: Priority.high,
+        category: AndroidNotificationCategory.recommendation,
+        ticker: title,
+        playSound: true,
+        enableVibration: true,
+        enableLights: true,
+        styleInformation: BigTextStyleInformation(
+          body,
+          contentTitle: title,
+        ),
+        icon: androidSmallIconName,
+        largeIcon: DrawableResourceAndroidBitmap(androidLargeIconName),
+        color: androidAccentColor,
+      );
+      const details = NotificationDetails(
+        android: androidDetails,
+        iOS: DarwinNotificationDetails(
+          presentAlert: true,
+          presentBadge: true,
+          presentSound: true,
+        ),
+      );
+      await _plugin.show(
+        id: 3200,
+        title: title,
+        body: body,
+        notificationDetails: details,
+        payload: jsonEncode({'type': 'ai_key_setup'}),
       );
       return true;
     } catch (err) {

@@ -1,6 +1,11 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
+import '../../../updater/data/update_checker_service.dart';
+import '../../../updater/presentation/dialogs/update_dialog.dart';
 import '../../../../core/network/cloudflare_clearance_modal.dart';
 import '../../../../core/providers/theme_provider.dart';
 import '../../../../core/services/app_cache_cleanup_service.dart';
@@ -39,6 +44,9 @@ class AcademicHubScreen extends StatefulWidget {
 }
 
 class _AcademicHubScreenState extends State<AcademicHubScreen> {
+  final UpdateCheckerService _updateChecker = UpdateCheckerService();
+  bool _isCheckingUpdate = false;
+
   @override
   void initState() {
     super.initState();
@@ -133,26 +141,42 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
     MyUnpamMenuSheet.show(context);
   }
 
+  Future<void> _checkForUpdatesManually() async {
+    if (_isCheckingUpdate) return;
+    setState(() => _isCheckingUpdate = true);
+    try {
+      final info = await _updateChecker.checkForUpdate();
+      if (!mounted) return;
+      if (info != null && info.hasUpdate) {
+        await UpdateDialog.show(
+          context: context,
+          updateInfo: info,
+          updateService: _updateChecker,
+        );
+      } else {
+        ThePamsToast.info(
+          context,
+          'The PAMs sudah dalam versi terbaru.',
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ThePamsToast.error(
+          context,
+          'Gagal memeriksa pembaruan. Coba lagi nanti.',
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isCheckingUpdate = false);
+      }
+    }
+  }
+
   void _showAboutDialog() {
     showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        title: const Text(
-          'Tentang The PAMs Mobile',
-          style: TextStyle(fontWeight: FontWeight.w800),
-        ),
-        content: const Text(
-          'Aplikasi perkuliahan dan akademik terpadu untuk mahasiswa Universitas Pamulang. Terhubung langsung dengan Satu UNPAM, My UNPAM, dan Mentari.',
-          style: TextStyle(fontSize: 13, height: 1.45),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Tutup'),
-          ),
-        ],
-      ),
+      builder: (_) => const AboutDeveloperDialog(),
     );
   }
 
@@ -804,6 +828,16 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
                       ),
                       Divider(height: 1, color: colors.border),
                       _ProfileActionTile(
+                        icon: Icons.system_update_rounded,
+                        title: _isCheckingUpdate
+                            ? 'Memeriksa Pembaruan...'
+                            : 'Cek Pembaruan Aplikasi',
+                        onTap: _isCheckingUpdate
+                            ? () {}
+                            : _checkForUpdatesManually,
+                      ),
+                      Divider(height: 1, color: colors.border),
+                      _ProfileActionTile(
                         icon: Icons.info_outline_rounded,
                         title: 'Tentang Pengembang',
                         onTap: _showAboutDialog,
@@ -1100,4 +1134,238 @@ class _CampusBannerPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _CampusBannerPainter oldDelegate) =>
       oldDelegate.isDark != isDark;
+}
+
+/// Dialog informasi aplikasi, versi terpasang, serta identitas & kontak pengembang.
+class AboutDeveloperDialog extends StatefulWidget {
+  static const String developerName = 'codewithtama';
+  static const String developerEmail = 'tamavons12@gmail.com';
+
+  const AboutDeveloperDialog({super.key});
+
+  @override
+  State<AboutDeveloperDialog> createState() => _AboutDeveloperDialogState();
+}
+
+class _AboutDeveloperDialogState extends State<AboutDeveloperDialog> {
+  String? _versionLabel;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPackageInfo();
+  }
+
+  Future<void> _loadPackageInfo() async {
+    try {
+      final info = await PackageInfo.fromPlatform();
+      if (!mounted) return;
+      final label = info.buildNumber.isNotEmpty
+          ? 'v${info.version} (Build ${info.buildNumber})'
+          : 'v${info.version}';
+      setState(() => _versionLabel = label);
+    } catch (_) {
+      // Abaikan jika PackageInfo belum tersedia di lingkungan pengujian.
+    }
+  }
+
+  Future<void> _copyEmail() async {
+    await Clipboard.setData(
+      const ClipboardData(text: AboutDeveloperDialog.developerEmail),
+    );
+    if (mounted) {
+      ThePamsToast.success(context, 'Email pengembang disalin.');
+    }
+  }
+
+  Future<void> _sendFeedbackEmail() async {
+    final versionSuffix =
+        _versionLabel != null ? ' ($_versionLabel)' : '';
+    final uri = Uri(
+      scheme: 'mailto',
+      path: AboutDeveloperDialog.developerEmail,
+      queryParameters: {
+        'subject': 'Masukan The PAMs Mobile$versionSuffix',
+      },
+    );
+    try {
+      final launched = await launchUrl(
+        uri,
+        mode: LaunchMode.externalApplication,
+      );
+      if (!launched) {
+        await _copyEmail();
+      }
+    } catch (_) {
+      await _copyEmail();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return AlertDialog(
+      backgroundColor: colors.surface,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      title: Row(
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: AppTheme.primaryBlue.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: const Icon(
+              Icons.school_rounded,
+              color: AppTheme.primaryBlue,
+              size: 20,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Tentang The PAMs Mobile',
+                  style: TextStyle(
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w800,
+                    color: colors.textPrimary,
+                  ),
+                ),
+                if (_versionLabel != null)
+                  Text(
+                    _versionLabel!,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: colors.textMuted,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Aplikasi perkuliahan dan akademik terpadu untuk mahasiswa Universitas Pamulang. Terhubung langsung dengan Satu UNPAM, My UNPAM, dan Mentari.',
+            style: TextStyle(
+              fontSize: 13,
+              height: 1.45,
+              color: colors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 14),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: colors.surfaceAlt,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: colors.border),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.person_outline_rounded,
+                      size: 16,
+                      color: AppTheme.primaryBlue,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Pengembang',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: colors.textMuted,
+                            ),
+                          ),
+                          Text(
+                            AboutDeveloperDialog.developerName,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: colors.textPrimary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                InkWell(
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: _copyEmail,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.email_outlined,
+                          size: 16,
+                          color: AppTheme.primaryBlue,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Email',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: colors.textMuted,
+                                ),
+                              ),
+                              Text(
+                                AboutDeveloperDialog.developerEmail,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: colors.textPrimary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Icon(
+                          Icons.copy_rounded,
+                          size: 15,
+                          color: colors.textMuted,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton.icon(
+          onPressed: _sendFeedbackEmail,
+          icon: const Icon(Icons.mail_outline_rounded, size: 17),
+          label: const Text('Kirim Masukan'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Tutup'),
+        ),
+      ],
+    );
+  }
 }

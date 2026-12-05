@@ -17,6 +17,7 @@ import '../../../academic/data/my_unpam_session.dart';
 import '../../../academic/presentation/providers/academic_portal_provider.dart';
 import '../../../academic/presentation/screens/student_profile_screen.dart';
 import '../../../academic/presentation/widgets/sso_auth_modal.dart';
+import '../../../ai_assistant/presentation/providers/ai_provider.dart';
 import '../../../ai_assistant/presentation/screens/ai_assistant_screen.dart';
 import '../../../ai_assistant/presentation/screens/ai_paraphrase_screen.dart';
 import '../../../mentari/domain/models/mentari_course_model.dart';
@@ -61,6 +62,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
   int _lastGreetingHour = DateTime.now().toLocal().hour;
 
   String _searchQuery = '';
+  bool _dismissedAiKeyBanner = false;
 
   @override
   void initState() {
@@ -751,6 +753,31 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                           );
                         }
                         return const SizedBox.shrink();
+                      },
+                    ),
+                    Consumer<AiProvider?>(
+                      builder: (ctx, ai, _) {
+                        if (ai == null ||
+                            ai.hasAnyCustomApiKey ||
+                            _dismissedAiKeyBanner) {
+                          return const SizedBox.shrink();
+                        }
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: AiApiKeyReminderBanner(
+                            onConfigureTap: () {
+                              Navigator.of(ctx).push(
+                                MaterialPageRoute(
+                                  builder: (_) => const AiAssistantScreen(
+                                    openModelSelectorOnStart: true,
+                                  ),
+                                ),
+                              );
+                            },
+                            onDismissTap: () =>
+                                setState(() => _dismissedAiKeyBanner = true),
+                          ),
+                        );
                       },
                     ),
                     Consumer<MentariProvider>(
@@ -2051,6 +2078,89 @@ class _AiQuickChip extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Banner pengingat di Beranda ketika pengguna belum memasang API key AI.
+class AiApiKeyReminderBanner extends StatelessWidget {
+  final VoidCallback onConfigureTap;
+  final VoidCallback onDismissTap;
+
+  const AiApiKeyReminderBanner({
+    super.key,
+    required this.onConfigureTap,
+    required this.onDismissTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return LiquidGlassSurface(
+      borderRadius: 14,
+      padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+      child: Row(
+        children: [
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: AppTheme.primaryBlue.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: const Icon(
+              Icons.key_rounded,
+              color: AppTheme.primaryBlue,
+              size: 18,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Pasang API Key AI',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w800,
+                    color: colors.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Masukkan API key Gemini / Groq / OpenRouter agar semua fitur AI berjalan maksimal.',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    height: 1.3,
+                    color: colors.textMuted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 6),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              visualDensity: VisualDensity.compact,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            ),
+            onPressed: onConfigureTap,
+            child: const Text(
+              'Atur Key',
+              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+            ),
+          ),
+          IconButton(
+            visualDensity: VisualDensity.compact,
+            constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+            padding: EdgeInsets.zero,
+            tooltip: 'Tutup sementara',
+            icon: Icon(Icons.close_rounded, size: 16, color: colors.textMuted),
+            onPressed: onDismissTap,
+          ),
+        ],
       ),
     );
   }

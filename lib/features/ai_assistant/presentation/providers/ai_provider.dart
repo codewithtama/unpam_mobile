@@ -49,6 +49,14 @@ class AiProvider extends ChangeNotifier {
       _storage.getGeminiApiKey() != null &&
       _storage.getGeminiApiKey()!.isNotEmpty;
 
+  /// Bernilai `true` jika pengguna sudah menyimpan minimal 1 API key kustom
+  /// pada salah satu provider AI (Gemini, Groq, OpenRouter, NVIDIA NIM).
+  bool get hasAnyCustomApiKey => AiModelOption.availableModels.any(
+        (m) =>
+            m.provider != AiProviderType.freeCloud &&
+            _storage.hasProviderApiKey(m.provider),
+      );
+
   void _initWelcomeMessage() {
     _messages.add(
       AiMessage(

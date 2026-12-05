@@ -1,6 +1,14 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.95 (Terbaru)
+## Versi 1.0.96 (Terbaru)
+
+- **Notifikasi & Pengingat Pasang API Key AI**:
+  - Menambahkan notifikasi pop-up Android (dengan jeda 24 jam) dan banner pengingat di Beranda ketika pengguna belum memasang API key AI, yang langsung mengarahkan ke halaman pengaturan API key saat diketuk.
+- **Penyempurnaan Menu Profil & Tentang Pengembang**:
+  - Dialog **Tentang Pengembang** kini menampilkan versi aplikasi dinamis, nama pengembang (`codewithtama`), email (`tamavons12@gmail.com`) dengan fitur salin cepat, dan tombol **Kirim Masukan**.
+  - Menambahkan menu **Cek Pembaruan Aplikasi** di halaman Profil untuk memeriksa update OTA secara manual.
+
+## Versi 1.0.95
 
 - **Tutorial Login 3 Langkah di Halaman Login SSO**:
   - Menambahkan dialog panduan otomatis saat pengguna masuk ke halaman login (`SsoAuthModal`) yang menjelaskan alur wajib **1. Login Satu UNPAM → 2. Klik/Buka My UNPAM → 3. Klik/Buka Mentari** agar seluruh data akademik dan LMS dapat diambil dan sinkron penuh.
