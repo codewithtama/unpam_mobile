@@ -1,6 +1,11 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.92 (Terbaru)
+## Versi 1.0.93 (Terbaru)
+
+- **Directional Viewport-Seek Auto-Scroll untuk Thread Panjang**:
+  - Memperbarui auto-scroll di `MentariNativeForumScreen` menggunakan pelacakan indeks ter-render (`_minBuiltPostIndex` & `_maxBuiltPostIndex`) dan pembacaan `maxScrollExtent` dinamis di setiap langkah agar tetap akurat menemukan card balasan target pada diskusi dengan puluhan komentar panjang, lengkap dengan tombol **Fokus ke Balasan**.
+
+## Versi 1.0.92
 
 - **Presisi Auto-Scroll & Badge Highlight Balasan Forum**:
   - Memperbarui `_scrollToHighlightedReply()` dengan pemindaian bertahap pada `SliverList.builder` agar auto-scroll tetap akurat meskipun komentar di atasnya panjang atau berisi gambar, serta menambahkan badge **"Balasan untuk Anda"** pada card balasan target.

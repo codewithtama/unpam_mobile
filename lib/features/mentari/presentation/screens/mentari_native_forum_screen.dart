@@ -123,6 +123,8 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
   bool _showScrollToBottom = false;
   String? _activeHighlightReplyId;
   bool _didScrollToHighlight = false;
+  int _minBuiltPostIndex = 999999;
+  int _maxBuiltPostIndex = -1;
   MentariForumThreadBundle? _thread;
   List<MentariForumPostModel> _posts = [];
   List<String> _generatedQuestions = [];
@@ -197,8 +199,8 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
     _loadForumThread();
   }
 
-  void _scrollToHighlightedReply() {
-    if (!mounted || _didScrollToHighlight) return;
+  void _scrollToHighlightedReply({bool force = false}) {
+    if (!mounted || (_didScrollToHighlight && !force)) return;
     final targetId = _activeHighlightReplyId;
     if (targetId == null || targetId.isEmpty) return;
 
@@ -212,33 +214,39 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
       var targetCtx = _highlightCardKey.currentContext;
       if (targetCtx == null) {
         final pos = _scrollController.position;
-        final maxExtent = pos.maxScrollExtent;
-        if (maxExtent > 0) {
-          final ratio = ordered.isEmpty ? 0.0 : idx / ordered.length;
-          final initialOffset = (maxExtent * ratio).clamp(0.0, maxExtent);
-          _scrollController.jumpTo(initialOffset);
+        final step = (pos.viewportDimension * 0.85).clamp(220.0, 1000.0);
+        final initialMax = pos.maxScrollExtent;
+        if (initialMax > 0 && ordered.isNotEmpty) {
+          final ratio = (idx / ordered.length).clamp(0.0, 1.0);
+          _minBuiltPostIndex = 999999;
+          _maxBuiltPostIndex = -1;
+          _scrollController.jumpTo((initialMax * ratio).clamp(0.0, initialMax));
           await WidgetsBinding.instance.endOfFrame;
           if (!mounted || !_scrollController.hasClients) return;
           targetCtx = _highlightCardKey.currentContext;
+        }
 
-          if (targetCtx == null) {
-            final step =
-                (pos.viewportDimension * 0.7).clamp(180.0, 900.0);
-            for (var k = 1; k <= 10 && targetCtx == null; k++) {
-              final nextDown = (initialOffset + step * k).clamp(0.0, maxExtent);
-              _scrollController.jumpTo(nextDown);
-              await WidgetsBinding.instance.endOfFrame;
-              if (!mounted || !_scrollController.hasClients) return;
-              targetCtx = _highlightCardKey.currentContext;
-              if (targetCtx != null) break;
-
-              final nextUp = (initialOffset - step * k).clamp(0.0, maxExtent);
-              _scrollController.jumpTo(nextUp);
-              await WidgetsBinding.instance.endOfFrame;
-              if (!mounted || !_scrollController.hasClients) return;
-              targetCtx = _highlightCardKey.currentContext;
-            }
+        for (var k = 0; k < 40 && targetCtx == null; k++) {
+          final curPos = _scrollController.position;
+          final curMax = curPos.maxScrollExtent;
+          final curPixels = curPos.pixels;
+          double nextOffset;
+          if (_maxBuiltPostIndex >= 0 && idx > _maxBuiltPostIndex) {
+            nextOffset = (curPixels + step).clamp(0.0, curMax);
+          } else if (_minBuiltPostIndex < 999999 && idx < _minBuiltPostIndex) {
+            nextOffset = (curPixels - step).clamp(0.0, curMax);
+          } else if (curPixels < curMax) {
+            nextOffset = (curPixels + step).clamp(0.0, curMax);
+          } else {
+            break;
           }
+          if ((nextOffset - curPixels).abs() < 1.0) break;
+          _minBuiltPostIndex = 999999;
+          _maxBuiltPostIndex = -1;
+          _scrollController.jumpTo(nextOffset);
+          await WidgetsBinding.instance.endOfFrame;
+          if (!mounted || !_scrollController.hasClients) return;
+          targetCtx = _highlightCardKey.currentContext;
         }
       }
 
@@ -993,12 +1001,81 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
                               ),
                             ),
                           ),
+                          if (_activeHighlightReplyId != null &&
+                              orderedPosts.any(
+                                (e) => e.post.id == _activeHighlightReplyId,
+                              ))
+                            SliverToBoxAdapter(
+                              child: Padding(
+                                padding:
+                                    const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 8,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: colors.accent.withValues(alpha: 0.1),
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(
+                                      color:
+                                          colors.accent.withValues(alpha: 0.3),
+                                    ),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        Icons.mark_chat_unread_rounded,
+                                        size: 16,
+                                        color: colors.accent,
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                          'Menyorot balasan untuk Anda',
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w700,
+                                            color: colors.textPrimary,
+                                          ),
+                                        ),
+                                      ),
+                                      TextButton(
+                                        style: TextButton.styleFrom(
+                                          visualDensity: VisualDensity.compact,
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                          ),
+                                        ),
+                                        onPressed: () =>
+                                            _scrollToHighlightedReply(
+                                          force: true,
+                                        ),
+                                        child: const Text(
+                                          'Fokus ke Balasan',
+                                          style: TextStyle(
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
                           if (orderedPosts.isNotEmpty)
                             SliverPadding(
                               padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                               sliver: SliverList.builder(
                                 itemCount: orderedPosts.length,
                                 itemBuilder: (ctx, index) {
+                                  if (index < _minBuiltPostIndex) {
+                                    _minBuiltPostIndex = index;
+                                  }
+                                  if (index > _maxBuiltPostIndex) {
+                                    _maxBuiltPostIndex = index;
+                                  }
                                   final entry = orderedPosts[index];
                                   final post = entry.post;
                                   final isNested = entry.isNested;

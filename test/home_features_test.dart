@@ -1709,8 +1709,8 @@ void main() {
 
         await tester.pump();
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
-        for (var i = 0; i < 6; i++) {
-          await tester.pump(const Duration(milliseconds: 200));
+        for (var i = 0; i < 20; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
         }
 
         expect(fakeService.requestedTopicId, 'topic-2');
@@ -1741,14 +1741,14 @@ class _DeepLinkForumMentariService extends MentariService {
         MentariForumTopicSummary(id: 'topic-2', title: 'Topik Kedua'),
       ],
       replies: [
-        for (var i = 1; i <= 20; i++)
+        for (var i = 1; i <= 40; i++)
           MentariForumPostModel(
             id: 'reply-$i',
             authorName: 'Mahasiswa $i',
             authorNim: '24101175000$i',
             content:
-                'Komentar ke-$i dengan pembahasan akademik yang cukup panjang agar mendorong daftar ke bawah sehingga balasan target berada di luar layar awal.',
-            createdAt: DateTime(2026, 12, 4, 20, i),
+                'Komentar ke-$i dengan pembahasan akademik yang sangat panjang dan terperinci.\n\nParagraf kedua menjelaskan implementasi algoritma, analisis kompleksitas waktu, serta studi kasus nyata di perkuliahan agar tinggi card bervariasi dan mendorong balasan target jauh ke bawah viewport.',
+            createdAt: DateTime(2026, 12, 4, 20, i % 60),
             topicId: 'topic-2',
           ),
         MentariForumPostModel(
