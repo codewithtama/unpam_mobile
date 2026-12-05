@@ -591,6 +591,30 @@ void main() {
         isFalse,
       );
 
+      // Pastikan ID lama di thepams_dismissed_forum_replies_v1 tidak lagi menyembunyikan card di Home
+      await storage.saveCachedJson(
+        'thepams_dismissed_forum_replies_v1',
+        jsonEncode(['reply-legacy-1']),
+      );
+      final migratedProvider = MentariProvider(MentariService(storage), storage);
+      migratedProvider.setForumReplyNotificationsForTest([
+        MentariForumReplyNotificationModel(
+          id: 'reply-legacy-1',
+          courseId: 101,
+          courseCode: 'IF-101',
+          courseName: 'ALGORITMA TERBUKA',
+          subSectionId: 'forum-open-101',
+          sectionTitle: 'Pertemuan 1',
+          topicId: 'topic-1',
+          topicTitle: 'Diskusi 1',
+          authorName: 'MIA HARMIATI',
+          roleLabel: 'Mahasiswa',
+          contentPreview: 'Balasan untuk kamu',
+          createdAt: DateTime(2026, 12, 5, 8, 0),
+        ),
+      ]);
+      expect(migratedProvider.undismissedForumReplyNotifications, hasLength(1));
+
       final session = MyUnpamSession(storage);
       final academicService = AcademicPortalService(session, storage);
       final scheduleService = ScheduleService(storage.rawPreferences);

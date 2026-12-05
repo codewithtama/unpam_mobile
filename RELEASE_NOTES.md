@@ -1,6 +1,11 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.90 (Terbaru)
+## Versi 1.0.91 (Terbaru)
+
+- **Sinkronisasi Card Balasan Forum di Beranda (`dismissed v2`)**:
+  - Memindahkan key penyimpanan dismiss dari `thepams_dismissed_forum_replies_v1` ke `thepams_dismissed_forum_replies_v2` agar balasan yang sempat diklik pada versi sebelumnya kembali tampil di Beranda dan tersinkron penuh dengan daftar notifikasi balasan.
+
+## Versi 1.0.90
 
 - **Fallback WebView pada `loadForumThread` saat `/api/forum/reply` Terhalang Cloudflare**:
   - Memastikan `MentariService.loadForumThread` langsung fallback ke `webFetcher!.fetchForumThreadDirectly` ketika `/api/forum/reply/:topicId` terkena `403` / challenge Cloudflare (tidak mengembalikan `replies: []`), serta menjaga cache balasan agar tidak terhapus jika sebagian scan terhalang Cloudflare.

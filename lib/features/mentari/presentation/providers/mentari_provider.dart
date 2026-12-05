@@ -89,7 +89,7 @@ class MentariProvider extends ChangeNotifier {
   void dismissForumReplyNotification(String id) {
     if (_dismissedForumReplyIds.add(id)) {
       _storage.saveCachedJson(
-        'thepams_dismissed_forum_replies_v1',
+        'thepams_dismissed_forum_replies_v2',
         jsonEncode(_dismissedForumReplyIds.take(150).toList()),
       );
       notifyListeners();
@@ -1291,7 +1291,7 @@ class MentariProvider extends ChangeNotifier {
         _readNoticeIds.addAll(list.map((e) => e.toString()));
       }
       final rawDismissed =
-          _storage.getCachedJson('thepams_dismissed_forum_replies_v1');
+          _storage.getCachedJson('thepams_dismissed_forum_replies_v2');
       if (rawDismissed != null && rawDismissed.isNotEmpty) {
         final list = jsonDecode(rawDismissed) as List<dynamic>;
         _dismissedForumReplyIds.addAll(list.map((e) => e.toString()));
