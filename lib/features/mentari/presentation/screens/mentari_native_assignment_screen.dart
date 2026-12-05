@@ -1,9 +1,11 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:provider/provider.dart';
 import '../../../../core/services/file_download_service.dart';
+import '../../../../core/services/storage_service.dart';
 import '../../../../core/widgets/liquid_glass.dart';
 import '../../../../theme/app_theme.dart';
 import '../../../academic/presentation/providers/academic_portal_provider.dart';
@@ -19,6 +21,8 @@ class MentariNativeAssignmentScreen extends StatefulWidget {
   final MentariModuleModel module;
   final String courseTitle;
   final String sectionTitle;
+  final String? modulePdfUrl;
+  final String? sectionDescription;
   final bool autoStartAiSolve;
 
   const MentariNativeAssignmentScreen({
@@ -26,8 +30,52 @@ class MentariNativeAssignmentScreen extends StatefulWidget {
     required this.module,
     required this.courseTitle,
     required this.sectionTitle,
+    this.modulePdfUrl,
+    this.sectionDescription,
     this.autoStartAiSolve = false,
   });
+
+  static const Duration pdfCacheTtl = Duration(days: 7);
+
+  static String? readPdfCacheValue(
+    StorageService storage,
+    String prefix,
+    String keyId, {
+    DateTime? now,
+  }) {
+    if (keyId.trim().isEmpty) return null;
+    final raw = storage.getCachedJson('$prefix${keyId.trim()}');
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final map = jsonDecode(raw) as Map<String, dynamic>;
+      final expiresAt = (map['expiresAt'] as num?)?.toInt() ?? 0;
+      final digest = (map['digest'] ?? '').toString();
+      final currentMs = (now ?? DateTime.now()).millisecondsSinceEpoch;
+      if (expiresAt > currentMs && digest.isNotEmpty) {
+        return digest;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  static Future<void> writePdfCacheValue(
+    StorageService storage,
+    String prefix,
+    String keyId,
+    String digest, {
+    DateTime? now,
+  }) async {
+    if (keyId.trim().isEmpty || digest.trim().isEmpty) return;
+    final current = now ?? DateTime.now();
+    await storage.saveCachedJson(
+      '$prefix${keyId.trim()}',
+      jsonEncode({
+        'digest': digest,
+        'createdAt': current.millisecondsSinceEpoch,
+        'expiresAt': current.add(pdfCacheTtl).millisecondsSinceEpoch,
+      }),
+    );
+  }
 
   @override
   State<MentariNativeAssignmentScreen> createState() =>
@@ -48,11 +96,14 @@ class _MentariNativeAssignmentScreenState
 
   String _formatStyle = 'makalah';
   bool _isGeneratingAi = false;
+  bool _isReadingPdf = false;
   bool _isGeneratingDocx = false;
   bool _isUploadingFile = false;
   bool _isSubmitting = false;
   bool _isSubmitted = false;
   String? _generatedDocxPath;
+  String? _extractedModuleDigest;
+  String? _extractedTaskText;
   final List<({String id, String name})> _uploadedFiles = [];
 
   String get _cleanInstructions {
@@ -116,42 +167,147 @@ class _MentariNativeAssignmentScreenState
     super.dispose();
   }
 
+  Future<void> _readPdfContext({bool silentIfNone = false}) async {
+    if (_isReadingPdf) return;
+    final taskPdfUrl = (widget.module.fileUrl ?? '').trim();
+    final modPdfUrl = (widget.modulePdfUrl ?? '').trim();
+    if (taskPdfUrl.isEmpty && modPdfUrl.isEmpty) {
+      if (!silentIfNone && mounted) {
+        ThePamsToast.info(
+          context,
+          'Tidak ada lampiran PDF soal maupun modul pada pertemuan ini.',
+        );
+      }
+      return;
+    }
+
+    setState(() => _isReadingPdf = true);
+    try {
+      final storage = context.read<StorageService>();
+      final mentari = context.read<MentariProvider>();
+      final aiProv = context.read<AiProvider>();
+
+      if (taskPdfUrl.isNotEmpty && _extractedTaskText == null) {
+        var cachedTask = MentariNativeAssignmentScreen.readPdfCacheValue(
+          storage,
+          'thepams_tugas_pdf_v1_',
+          taskPdfUrl,
+        );
+        if (cachedTask == null) {
+          final pdfBytes = await mentari.service.fetchDocumentBytes(taskPdfUrl);
+          cachedTask = await aiProv.extractPdfTextWithAi(
+            pdfBytes: pdfBytes,
+            instruction:
+                'Salin seluruh butir soal, instruksi pengerjaan, dan ketentuan tugas dari dokumen PDF ini secara lengkap dan akurat dalam Bahasa Indonesia tanpa mengubah makna.',
+            courseName: widget.courseTitle,
+          );
+          await MentariNativeAssignmentScreen.writePdfCacheValue(
+            storage,
+            'thepams_tugas_pdf_v1_',
+            taskPdfUrl,
+            cachedTask,
+          );
+        }
+        if (cachedTask.isNotEmpty) {
+          _extractedTaskText = cachedTask;
+          if (!silentIfNone || _promptController.text.trim().length < 120) {
+            _promptController.text = cachedTask;
+          }
+        }
+      }
+
+      if (modPdfUrl.isNotEmpty && _extractedModuleDigest == null) {
+        var cachedMod = MentariNativeAssignmentScreen.readPdfCacheValue(
+          storage,
+          'thepams_mod_ctx_v1_',
+          modPdfUrl,
+        );
+        if (cachedMod == null) {
+          final pdfBytes = await mentari.service.fetchDocumentBytes(modPdfUrl);
+          cachedMod = await aiProv.extractPdfTextWithAi(
+            pdfBytes: pdfBytes,
+            instruction:
+                'Rangkum definisi inti, kerangka teori, rumus/klasifikasi, dan poin-poin akademik terpenting dari modul perkuliahan ini dalam Bahasa Indonesia yang padat untuk referensi tugas kuliah.',
+            courseName: widget.courseTitle,
+          );
+          await MentariNativeAssignmentScreen.writePdfCacheValue(
+            storage,
+            'thepams_mod_ctx_v1_',
+            modPdfUrl,
+            cachedMod,
+          );
+        }
+        if (cachedMod.isNotEmpty) {
+          _extractedModuleDigest = cachedMod;
+        }
+      }
+
+      if (!silentIfNone && mounted) {
+        ThePamsToast.success(
+          context,
+          'Isi PDF soal & referensi modul pertemuan berhasil dibaca.',
+        );
+      }
+    } catch (e) {
+      if (!silentIfNone && mounted) {
+        ThePamsToast.error(context, 'Gagal membaca PDF: $e');
+      }
+    } finally {
+      if (mounted) setState(() => _isReadingPdf = false);
+    }
+  }
+
   Future<void> _generateAnswerWithAi() async {
     if (_isGeneratingAi) return;
-    final instruction = _promptController.text.trim();
-    if (instruction.isEmpty) return;
-
     setState(() => _isGeneratingAi = true);
     try {
+      await _readPdfContext(silentIfNone: true);
+      final instruction = _promptController.text.trim();
+      if (instruction.isEmpty) {
+        if (mounted) {
+          ThePamsToast.info(
+            context,
+            'Masukkan atau baca instruksi soal tugas terlebih dahulu.',
+          );
+        }
+        return;
+      }
+
+      if (!mounted) return;
       final aiProv = context.read<AiProvider>();
       final formatGuide = switch (_formatStyle) {
         'soal' =>
           'Susun sebagai JAWABAN SOAL BERNOMOR (1., 2., 3., dst.) yang menjawab setiap pertanyaan secara sistematis, lengkap, dan disertai contoh relevan.',
         'studikasus' =>
-          'Susun dengan struktur: ## IDENTIFIKASI PERMASALAHAN, ## LANDASAN TEORI, ## ANALISIS DAN SOLUSI IMPLEMENTATIF, dan ## KESIMPULAN.',
+          'Susun dengan struktur: ## IDENTIFIKASI PERMASALAHAN, ## LANDASAN TEORI MODUL, ## ANALISIS DAN SOLUSI IMPLEMENTATIF, dan ## KESIMPULAN.',
         _ =>
           'Susun dengan struktur makalah akademis: ## PENDAHULUAN, ## LANDASAN TEORI, ## PEMBAHASAN, ## KESIMPULAN, dan ## REFERENSI MATERI.',
       };
 
-      final prompt = '''
-Anda adalah asisten akademik mahasiswa Universitas Pamulang (UNPAM).
-Mata Kuliah: ${widget.courseTitle}
-Pertemuan: ${widget.sectionTitle}
-Judul Tugas: ${widget.module.name}
-Format Penyusunan: $formatGuide
+      const systemPrompt =
+          'Anda adalah asisten akademik mahasiswa Universitas Pamulang (UNPAM) yang menulis jawaban tugas mandiri berkualitas tinggi, orisinal, bernalar tajam, dan menggunakan Bahasa Indonesia baku yang natural.\n'
+          'ATURAN FORMAT KETAT:\n'
+          '1. Gunakan penanda "## JUDUL BAGIAN" hanya untuk judul bab/bagian utama.\n'
+          '2. Jangan menyertakan halaman cover atau biodata mahasiswa di dalam isi teks (karena cover .docx dibuat otomatis secara terpisah).\n'
+          '3. Jangan gunakan tabel Markdown atau blok kode pagar (```); gunakan paragraf mengalir dan daftar bernomor/poin standar.\n'
+          '4. Utamakan kesesuaian konsep, istilah, dan teori dengan ringkasan Modul Perkuliahan yang diberikan.';
 
-Instruksi / Soal Tugas:
-$instruction
+      final desc = (widget.sectionDescription ?? '').trim();
+      final userPromptParts = <String>[
+        'Mata Kuliah: ${widget.courseTitle}',
+        'Pertemuan: ${widget.sectionTitle}',
+        'Judul Tugas: ${widget.module.name}',
+        if (desc.isNotEmpty) 'Deskripsi Pertemuan: $desc',
+        if (_extractedModuleDigest != null &&
+            _extractedModuleDigest!.isNotEmpty)
+          'Ringkasan Modul Resmi Pertemuan:\n$_extractedModuleDigest',
+        'Gaya Penyusunan:\n$formatGuide',
+        'Instruksi / Soal Tugas:\n$instruction',
+      ];
 
-ATURAN PENULISAN:
-1. Gunakan penanda '## JUDUL BAGIAN' untuk subjudul bab utama.
-2. Jangan menyertakan halaman cover di dalam teks jawaban (karena cover .docx dibuat otomatis secara terpisah).
-3. Gunakan Bahasa Indonesia akademik yang mengalir, tajam, dan komprehensif.
-''';
-
-      final draft = await aiProv.generateForumReply(
-        topic: prompt,
-        courseName: widget.courseTitle,
+      final draft = await aiProv.generateStructuredAssignment(
+        systemPrompt: systemPrompt,
+        userPrompt: userPromptParts.join('\n\n'),
       );
       if (!mounted) return;
       setState(() {
@@ -431,6 +587,31 @@ ATURAN PENULISAN:
                     },
                     icon: const Icon(Icons.download_rounded, size: 18),
                     label: const Text('Unduh Lampiran Soal PDF'),
+                  ),
+                ],
+                if ((widget.module.fileUrl ?? '').isNotEmpty ||
+                    (widget.modulePdfUrl ?? '').isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: _isReadingPdf ? null : () => _readPdfContext(),
+                    icon: _isReadingPdf
+                        ? const SizedBox(
+                            width: 15,
+                            height: 15,
+                            child: ThePamsMiniLoader(
+                              size: 28,
+                              assetPath: ThePamsLottieAssets.aiThinking,
+                            ),
+                          )
+                        : const Icon(Icons.picture_as_pdf_rounded, size: 18),
+                    label: Text(
+                      _isReadingPdf
+                          ? 'Membaca Soal & Modul PDF...'
+                          : (_extractedTaskText != null ||
+                                  _extractedModuleDigest != null)
+                              ? 'PDF Soal & Modul Siap (Baca Ulang)'
+                              : 'Baca Soal & Modul PDF Otomatis',
+                    ),
                   ),
                 ],
                 const SizedBox(height: 12),

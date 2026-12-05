@@ -1225,15 +1225,16 @@ class MentariProvider extends ChangeNotifier {
       'replyId': target.id,
     });
 
+    final bool sent;
     if (fresh.length == 1) {
-      await notif.showForumReplyNotification(
+      sent = await notif.showForumReplyNotification(
         id: 3100 + (target.id.hashCode.abs() % 500),
         title: 'Balasan Baru di Forum • ${target.courseName}',
         body: '${target.authorName} (${target.roleLabel}): ${target.contentPreview}',
         payload: payload,
       );
     } else {
-      await notif.showForumReplyNotification(
+      sent = await notif.showForumReplyNotification(
         id: 3100,
         title: '${fresh.length} Balasan Baru di Forum Diskusi',
         body:
@@ -1242,6 +1243,7 @@ class MentariProvider extends ChangeNotifier {
       );
     }
 
+    if (!sent) return;
     final updated = <String>{...fresh.map((r) => r.id), ...seen}.take(120).toList();
     await prefs.setStringList(prefKey, updated);
   }

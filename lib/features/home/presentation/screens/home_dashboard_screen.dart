@@ -270,17 +270,23 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                   foregroundColor: colors.textPrimary,
                 ),
                 onPressed: () async {
-                  await NotificationService().showForumReplyNotification(
+                  final sent = await NotificationService().showForumReplyNotification(
                     id: 3999,
                     title: 'Tes Notifikasi Forum • The PAMs',
                     body:
                         'Notifikasi pop-up balasan forum di HP Anda berfungsi normal.',
                     payload: '{"type":"forum_reply_test"}',
                   );
-                  if (context.mounted) {
+                  if (!context.mounted) return;
+                  if (sent) {
                     ThePamsToast.info(
                       context,
                       'Pop-up tes dikirim ke status bar Android.',
+                    );
+                  } else {
+                    ThePamsToast.error(
+                      context,
+                      'Izin notifikasi Android belum aktif. Aktifkan notifikasi The PAMs di Pengaturan HP.',
                     );
                   }
                 },

@@ -8,6 +8,8 @@ import 'package:unpam_mobile/core/services/notification_service.dart';
 import 'package:unpam_mobile/core/services/storage_service.dart';
 import 'package:unpam_mobile/features/mentari/data/mentari_service.dart';
 import 'package:unpam_mobile/features/mentari/data/mentari_web_fetcher.dart';
+import 'package:unpam_mobile/features/mentari/presentation/screens/mentari_native_assignment_screen.dart';
+import 'package:unpam_mobile/features/updater/data/update_checker_service.dart';
 import 'package:unpam_mobile/features/mentari/domain/models/mentari_course_model.dart';
 import 'package:unpam_mobile/features/mentari/domain/models/mentari_interactive_models.dart';
 import 'package:unpam_mobile/features/mentari/domain/models/mentari_module_model.dart';
@@ -968,7 +970,7 @@ void main() {
       'NotificationService uses monochrome small icon drawable and app logo largeIcon',
       () {
         expect(NotificationService.androidSmallIconName, 'ic_stat_the_pams');
-        expect(NotificationService.androidLargeIconName, '@mipmap/ic_launcher');
+        expect(NotificationService.androidLargeIconName, 'ic_notif_logo');
 
         final drawableFile = File(
           'android/app/src/main/res/drawable/${NotificationService.androidSmallIconName}.xml',
@@ -977,6 +979,246 @@ void main() {
         final xml = drawableFile.readAsStringSync();
         expect(xml, contains('<vector'));
         expect(xml, contains('#FFFFFFFF'));
+      },
+    );
+
+    test(
+      'UpdateCheckerService.extractLatestReleaseSection keeps only newest version section',
+      () {
+        const raw = '''
+# Catatan Pembaruan Rilis The PAMs
+
+## Versi 1.0.94 (Terbaru)
+
+- Fitur A terbaru
+- Fitur B terbaru
+
+## Versi 1.0.93
+
+- Fitur lama 93
+''';
+        final latest = UpdateCheckerService.extractLatestReleaseSection(raw);
+        expect(latest, contains('Versi 1.0.94'));
+        expect(latest, contains('Fitur A terbaru'));
+        expect(latest, isNot(contains('Versi 1.0.93')));
+        expect(latest, isNot(contains('Fitur lama 93')));
+      },
+    );
+
+    test(
+      'MentariNativeAssignmentScreen 7-day PDF TTL cache and fetchDocumentBytes PDF validation',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        final storage = await StorageService.getInstance();
+        final now = DateTime(2026, 12, 5, 16, 0);
+
+        await MentariNativeAssignmentScreen.writePdfCacheValue(
+          storage,
+          'thepams_mod_ctx_v1_',
+          'modul-1',
+          'Intisari modul pertemuan 5',
+          now: now,
+        );
+        expect(
+          MentariNativeAssignmentScreen.readPdfCacheValue(
+            storage,
+            'thepams_mod_ctx_v1_',
+            'modul-1',
+            now: now.add(const Duration(days: 3)),
+          ),
+          'Intisari modul pertemuan 5',
+        );
+        expect(
+          MentariNativeAssignmentScreen.readPdfCacheValue(
+            storage,
+            'thepams_mod_ctx_v1_',
+            'modul-1',
+            now: now.add(const Duration(days: 8)),
+          ),
+          isNull,
+        );
+
+        final dio = Dio(BaseOptions(validateStatus: (_) => true));
+        dio.interceptors.add(
+          InterceptorsWrapper(
+            onRequest: (options, handler) {
+              if (options.path.contains('valid.pdf')) {
+                handler.resolve(
+                  Response(
+                    requestOptions: options,
+                    statusCode: 200,
+                    data: '%PDF-1.4\n...'.codeUnits,
+                  ),
+                );
+                return;
+              }
+              handler.resolve(
+                Response(
+                  requestOptions: options,
+                  statusCode: 200,
+                  data: '<html>Cloudflare</html>'.codeUnits,
+                ),
+              );
+            },
+          ),
+        );
+        final svc = MentariService(storage, dio: dio);
+        final pdfBytes = await svc.fetchDocumentBytes(
+          'https://mentari.unpam.ac.id/files/valid.pdf',
+        );
+        expect(pdfBytes.sublist(0, 4), [0x25, 0x50, 0x44, 0x46]);
+
+        await expectLater(
+          () => svc.fetchDocumentBytes('https://mentari.unpam.ac.id/files/bad.pdf'),
+          throwsA(isA<StateError>()),
+        );
+      },
+    );
+  });
+
+  group('Popup notification delivery & seen state Tests', () {
+    test('NotificationService uses valid drawable largeIcon asset', () {
+      expect(NotificationService.androidLargeIconName, 'ic_notif_logo');
+      expect(
+        File('android/app/src/main/res/drawable-nodpi/ic_notif_logo.png')
+            .existsSync(),
+        isTrue,
+      );
+    });
+
+    test(
+      'MentariProvider only marks forum reply IDs as notified when pop-up succeeds',
+      () async {
+        final weekRange = MentariProvider.currentWeekRange(DateTime.now());
+        final thisWeekTime = weekRange.start.add(const Duration(hours: 10));
+        SharedPreferences.setMockInitialValues({
+          'user_nim': '241011750123',
+          'user_fullname': 'ANDI PRATAMA',
+        });
+        final prefs = await SharedPreferences.getInstance();
+        final storage = await StorageService.getInstance();
+
+        final header = base64Url.encode(utf8.encode('{"alg":"HS256"}'));
+        final payload = base64Url.encode(
+          utf8.encode(
+            '{"username":"241011750123","id":"uuid-user-123","nama_mahasiswa":"ANDI PRATAMA"}',
+          ),
+        );
+        await storage.saveMentariToken('$header.$payload.sig');
+
+        final course = MentariCourseModel.fromJson({
+          'id': 901,
+          'kode_course': '20261-04TPLP001-TIF901',
+          'nama_mata_kuliah': 'Pemrograman Mobile',
+          'coursename': '[3] Pemrograman Mobile # 04TPLP001',
+          'shortname': 'PM-01',
+          'id_mata_kuliah': 'TIF901',
+        });
+        final sec1 = MentariSectionModel.fromJson({
+          'id': 7700,
+          'name': 'Pertemuan 1',
+          'section': 1,
+          'modules': [
+            {
+              'id': 7701,
+              'rawId': 'forum-7701',
+              'name': 'Forum Diskusi 1',
+              'kode_template': 'FORUM_DISKUSI',
+              'modname': 'forum',
+              'completion': 1,
+            },
+          ],
+        });
+        await storage.saveMentariCachedCourses(jsonEncode([course.toJson()]));
+        await storage.saveMentariCachedCourseDetail(
+          course.id,
+          jsonEncode([sec1.toJson()]),
+        );
+
+        final fakeService = _FakeForumSyncMentariService(
+          storage,
+          topicsByForum: {
+            'forum-7701': [
+              {
+                'id': 'topic-77',
+                'judul': 'Diskusi 1',
+                'id_trx_course_sub_section': 'forum-7701',
+              },
+            ],
+          },
+          threadsByTopic: {
+            'topic-77': MentariForumThreadBundle(
+              topicId: 'topic-77',
+              topicTitle: 'Diskusi 1',
+              topicContent: 'Bahasan',
+              replies: [
+                MentariForumPostModel(
+                  id: 'post-andi-77',
+                  authorName: 'ANDI PRATAMA',
+                  authorNim: '241011750123',
+                  content: 'Jawaban saya',
+                  createdAt: thisWeekTime,
+                  parentId: 'topic-77',
+                  topicId: 'topic-77',
+                ),
+                MentariForumPostModel(
+                  id: 'post-reply-77',
+                  authorName: 'DOSEN PENGAMPU',
+                  authorNim: '04112233',
+                  content: 'Bagus, lanjutkan!',
+                  createdAt: thisWeekTime.add(const Duration(minutes: 15)),
+                  isLecturer: true,
+                  parentId: 'post-andi-77',
+                  topicId: 'topic-77',
+                ),
+              ],
+            ),
+          },
+        );
+
+        final notif = NotificationService();
+        var sendAttempts = 0;
+        var shouldSucceed = false;
+        notif.debugForumReplySender = ({
+          required int id,
+          required String title,
+          required String body,
+          String? payload,
+        }) async {
+          sendAttempts++;
+          return shouldSucceed;
+        };
+
+        try {
+          final provider = MentariProvider(fakeService, storage);
+          await provider.fetchCourses(forceRefresh: true);
+
+          // Percobaan pertama gagal/ditolak: ID TIDAK boleh ditandai seen.
+          expect(sendAttempts, 1);
+          expect(
+            storage.rawPreferences.getStringList(
+              'thepams_notified_forum_reply_ids_v1',
+            ),
+            isNull,
+          );
+
+          // Setelah izin aktif, sinkronisasi ulang harus mengirim ulang dan menandai seen.
+          shouldSucceed = true;
+          await provider.syncForumTopicsAndNotifications(forceRefresh: true);
+          expect(sendAttempts, 2);
+          expect(
+            storage.rawPreferences.getStringList(
+              'thepams_notified_forum_reply_ids_v1',
+            ),
+            contains('post-reply-77'),
+          );
+
+          // Sinkronisasi ketiga tidak boleh mengirim ulang duplikat.
+          await provider.syncForumTopicsAndNotifications(forceRefresh: true);
+          expect(sendAttempts, 2);
+        } finally {
+          notif.debugForumReplySender = null;
+        }
       },
     );
   });

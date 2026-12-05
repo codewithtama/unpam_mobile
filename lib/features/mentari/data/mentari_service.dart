@@ -1072,6 +1072,50 @@ class MentariService {
 
   static const int maxForumAttachments = 3;
   static const int maxForumAttachmentBytes = 10 * 1024 * 1024; // 10 MB
+  static const int maxDocumentPdfBytes = 12 * 1024 * 1024; // 12 MB
+
+  /// Mengunduh bytes dokumen PDF soal/modul Mentari untuk diekstrak oleh AI.
+  Future<Uint8List> fetchDocumentBytes(
+    String url, {
+    int maxBytes = maxDocumentPdfBytes,
+  }) async {
+    final resolved = MentariModuleModel.resolveSakuraUrl(url) ?? url.trim();
+    if (resolved.isEmpty) {
+      throw StateError('URL dokumen PDF tidak tersedia.');
+    }
+    final headers = await _buildHeaders();
+    final res = await _dio.get<List<int>>(
+      resolved,
+      options: Options(
+        headers: headers,
+        responseType: ResponseType.bytes,
+        followRedirects: true,
+        receiveTimeout: const Duration(seconds: 35),
+      ),
+    );
+    if (res.statusCode != 200 || res.data == null || res.data!.isEmpty) {
+      throw StateError(
+        'Gagal mengunduh dokumen PDF (HTTP ${res.statusCode ?? '-'}).',
+      );
+    }
+    final bytes = Uint8List.fromList(res.data!);
+    if (bytes.length > maxBytes) {
+      throw StateError(
+        'Ukuran PDF (${formatFileSize(bytes.length)}) melebihi batas ${formatFileSize(maxBytes)}.',
+      );
+    }
+    final isPdfMagic = bytes.length >= 4 &&
+        bytes[0] == 0x25 &&
+        bytes[1] == 0x50 &&
+        bytes[2] == 0x44 &&
+        bytes[3] == 0x46; // %PDF
+    if (!isPdfMagic) {
+      throw StateError(
+        'Respons server bukan file PDF valid (mungkin sesi Mentari kedaluwarsa atau terhalang Cloudflare).',
+      );
+    }
+    return bytes;
+  }
 
   static String mimeTypeForExtension(String fileName) {
     final ext = p.extension(fileName).toLowerCase().replaceFirst('.', '');

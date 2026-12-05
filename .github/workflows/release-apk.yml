@@ -62,15 +62,20 @@ jobs:
           flutter build apk --release --split-per-abi --obfuscate --split-debug-info=build/app/outputs/symbols
           cp build/app/outputs/flutter-apk/*.apk build/dist-apks/
 
+      - name: Ekstrak Catatan Rilis Versi Terbaru
+        run: |
+          awk '/^## Versi /{count++} count==1{print} count==2{exit}' RELEASE_NOTES.md > LATEST_RELEASE_NOTES.md
+          if [ ! -s LATEST_RELEASE_NOTES.md ]; then cp RELEASE_NOTES.md LATEST_RELEASE_NOTES.md; fi
+
       - name: Buat GitHub Release & Unggah APK
         uses: softprops/action-gh-release@v2
         with:
           name: Pembaruan The PAMs ${{ github.ref_name || github.event.inputs.version }}
           tag_name: ${{ github.ref_name || github.event.inputs.version }}
-          body_path: RELEASE_NOTES.md
+          body_path: LATEST_RELEASE_NOTES.md
           draft: false
           prerelease: false
-          generate_release_notes: true
+          generate_release_notes: false
           files: build/dist-apks/*.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -198,12 +198,30 @@ class _MentariCourseDetailScreenState extends State<MentariCourseDetailScreen> {
         }
       case MentariModuleType.assign:
       case MentariModuleType.attendance:
+        String? sectionModulePdfUrl;
+        if (section != null) {
+          for (final m in section.modules) {
+            final isModul = m.type == MentariModuleType.resource ||
+                m.kodeTemplate.toUpperCase() == 'MODUL' ||
+                m.name.toLowerCase().contains('modul');
+            final candidate = (m.fileUrl ?? m.url).trim();
+            if (isModul &&
+                candidate.isNotEmpty &&
+                (candidate.toLowerCase().contains('.pdf') ||
+                    m.kodeTemplate.toUpperCase() == 'MODUL')) {
+              sectionModulePdfUrl = candidate;
+              break;
+            }
+          }
+        }
         await Navigator.of(context).push(
           MaterialPageRoute(
             builder: (_) => MentariNativeAssignmentScreen(
               module: module,
               courseTitle: widget.course.cleanTitle,
               sectionTitle: sectionTitle,
+              modulePdfUrl: sectionModulePdfUrl,
+              sectionDescription: section?.summary,
               autoStartAiSolve: autoStartAiSolve,
             ),
           ),

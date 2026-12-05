@@ -228,6 +228,28 @@ class AiProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<String> extractPdfTextWithAi({
+    required Uint8List pdfBytes,
+    required String instruction,
+    String? courseName,
+  }) async {
+    return await _aiService.extractPdfTextWithAi(
+      pdfBytes: pdfBytes,
+      instruction: instruction,
+      courseName: courseName ?? _selectedCourseName,
+    );
+  }
+
+  Future<String> generateStructuredAssignment({
+    required String systemPrompt,
+    required String userPrompt,
+  }) async {
+    return await _aiService.generateStructuredAssignment(
+      systemPrompt: systemPrompt,
+      userPrompt: userPrompt,
+    );
+  }
+
   Future<String> generateForumReply({
     required String topic,
     String? courseName,

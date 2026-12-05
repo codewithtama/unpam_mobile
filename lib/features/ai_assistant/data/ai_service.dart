@@ -2761,6 +2761,48 @@ class AiService {
   }
 
   /// Membantu menyusun tanggapan diskusi perkuliahan yang mengalir alami dan bernalar akademis (persis discus.js)
+  /// Ekstrak teks/intisari dari file PDF (soal tugas atau modul) via Gemini Multimodal.
+  Future<String> extractPdfTextWithAi({
+    required Uint8List pdfBytes,
+    required String instruction,
+    String? courseName,
+  }) async {
+    final geminiKey = _storage.getGeminiApiKey()?.trim() ?? '';
+    if (geminiKey.isEmpty) {
+      throw StateError(
+        'API Key Gemini belum diatur. Pasang kunci Gemini di menu AI agar PDF soal/modul bisa dibaca otomatis.',
+      );
+    }
+    final msg = await _askGemini(
+      apiKey: geminiKey,
+      prompt: instruction,
+      systemPromptOverride:
+          'Anda adalah asisten ekstraksi dokumen akademik UNPAM. Baca file PDF terlampir secara teliti dan ikuti instruksi secara akurat dalam Bahasa Indonesia tanpa mengarang isi yang tidak ada di dokumen.',
+      courseName: courseName,
+      imageBytes: pdfBytes,
+      mimeType: 'application/pdf',
+      temperature: 0.2,
+      maxOutputTokens: 4096,
+      thinkingBudget: 0,
+    );
+    return msg.content.trim();
+  }
+
+  /// Menyusun jawaban tugas terstruktur dengan menjaga heading `## JUDUL BAGIAN` untuk ekspor .docx.
+  Future<String> generateStructuredAssignment({
+    required String systemPrompt,
+    required String userPrompt,
+  }) async {
+    final raw = await askRawLlm(
+      systemPrompt: systemPrompt,
+      userPrompt: userPrompt,
+      temperature: 0.35,
+      maxOutputTokens: defaultChatMaxOutputTokens,
+      thinkingBudget: 0,
+    );
+    return stripReasoningTags(raw).trim();
+  }
+
   Future<String> generateForumReply({
     required String topic,
     String? courseName,

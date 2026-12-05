@@ -214,6 +214,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
         );
       },
     );
+    unawaited(NotificationService().ensurePermissionGranted());
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       Future.delayed(const Duration(milliseconds: 600), () {

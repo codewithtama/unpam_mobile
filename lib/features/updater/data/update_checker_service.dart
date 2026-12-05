@@ -20,6 +20,31 @@ class UpdateCheckerService {
 
   static final RegExp _semverTagPattern = RegExp(r'^v?\d+\.\d+\.\d+');
 
+  /// Hanya mengambil bagian catatan rilis versi terbaru (`## Versi X.Y.Z ...`)
+  /// agar pop-up OTA tidak menampilkan seluruh riwayat versi lama.
+  static String extractLatestReleaseSection(String rawBody) {
+    final trimmed = rawBody.trim();
+    if (trimmed.isEmpty) {
+      return 'Peningkatan performa dan perbaikan bug.';
+    }
+    final lines = trimmed.split('\n');
+    final buffer = <String>[];
+    var versionHeadersSeen = 0;
+    for (final line in lines) {
+      if (RegExp(r'^##\s+Versi\s+').hasMatch(line.trim())) {
+        versionHeadersSeen++;
+        if (versionHeadersSeen == 2) break;
+      }
+      if (versionHeadersSeen == 1) {
+        buffer.add(line);
+      }
+    }
+    if (buffer.isNotEmpty) {
+      return buffer.join('\n').trim();
+    }
+    return trimmed;
+  }
+
   UpdateCheckerService() {
     _dio.options = BaseOptions(
       connectTimeout: const Duration(seconds: 8),
@@ -105,7 +130,8 @@ class UpdateCheckerService {
       if (data != null) {
         final tagName = data['tag_name']?.toString() ?? '';
         final releaseTitle = data['name']?.toString() ?? 'Pembaruan Aplikasi';
-        final changelog = data['body']?.toString() ?? 'Peningkatan performa dan perbaikan bug.';
+        final rawBody = data['body']?.toString() ?? 'Peningkatan performa dan perbaikan bug.';
+        final changelog = extractLatestReleaseSection(rawBody);
         final publishedStr = data['published_at']?.toString();
         DateTime? publishedAt;
         if (publishedStr != null) {

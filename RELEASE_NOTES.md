@@ -1,6 +1,17 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.93 (Terbaru)
+## Versi 1.0.94 (Terbaru)
+
+- **Baca Soal PDF Tugas Terstruktur & Modul Otomatis dengan AI**:
+  - `MentariNativeAssignmentScreen` kini mendukung tombol **Baca Soal & Modul PDF Otomatis** serta ekstraksi otomatis saat **Buat Jawaban AI** memakai cache lokal TTL 7 hari.
+  - Mendukung pengiriman dokumen PDF asli via `MentariService.fetchDocumentBytes` dan `AiService.extractPdfTextWithAi` / `generateStructuredAssignment` sehingga soal tugas terstruktur dan modul PDF dibaca akurat tanpa menyalin teks manual.
+- **Perbaikan Notifikasi Pop-Up Android (Heads-Up)**:
+  - Meminta izin notifikasi Android 13+ (`POST_NOTIFICATIONS`) secara otomatis saat masuk aplikasi dan sebelum mengirim notifikasi forum/deadline.
+  - Memperbaiki aset ikon besar notifikasi (`drawable-nodpi/ic_notif_logo.png`), mencegah balasan forum ditandai sudah terkirim jika izin ditolak, dan menampilkan pesan yang jelas pada tombol **Tes Pop-Up** bila izin notifikasi belum aktif.
+- **Catatan Pembaruan OTA Lebih Ringkas**:
+  - Dialog pembaruan OTA dan GitHub Release kini hanya menampilkan catatan rilis untuk versi terbaru agar langsung fokus ke fitur baru.
+
+## Versi 1.0.93
 
 - **Directional Viewport-Seek Auto-Scroll untuk Thread Panjang**:
   - Memperbarui auto-scroll di `MentariNativeForumScreen` menggunakan pelacakan indeks ter-render (`_minBuiltPostIndex` & `_maxBuiltPostIndex`) dan pembacaan `maxScrollExtent` dinamis di setiap langkah agar tetap akurat menemukan card balasan target pada diskusi dengan puluhan komentar panjang, lengkap dengan tombol **Fokus ke Balasan**.

@@ -34,7 +34,7 @@ class NotificationService {
       'Pengingat tenggat waktu tugas, kuis, dan ujian perkuliahan.';
 
   static const String androidSmallIconName = 'ic_stat_the_pams';
-  static const String androidLargeIconName = '@mipmap/ic_launcher';
+  static const String androidLargeIconName = 'ic_notif_logo';
   static const Color androidAccentColor = Color(0xFF1D4ED8);
 
   static const String forumReplyChannelId = 'the_pams_forum_reply_v2';
@@ -216,20 +216,46 @@ class NotificationService {
     _isInitialized = true;
   }
 
+  /// Memeriksa apakah izin notifikasi sistem sudah aktif (Android 13+ / iOS).
+  Future<bool> areNotificationsEnabled() async {
+    if (kIsWeb) return false;
+    try {
+      if (Platform.isAndroid) {
+        final androidPlugin = _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+        return await androidPlugin?.areNotificationsEnabled() ?? true;
+      }
+      return true;
+    } catch (err) {
+      AppLogger.warn('NotificationService', err);
+      return false;
+    }
+  }
+
   /// Meminta izin notifikasi (wajib di Android 13+)
   Future<bool> requestPermission() async {
     if (kIsWeb) return false;
 
-    if (Platform.isAndroid) {
-      final androidPlugin = _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
-      final granted = await androidPlugin?.requestNotificationsPermission();
-      return granted ?? false;
-    } else if (Platform.isIOS || Platform.isMacOS) {
-      final darwinPlugin = _plugin.resolvePlatformSpecificImplementation<IOSFlutterLocalNotificationsPlugin>();
-      final granted = await darwinPlugin?.requestPermissions(alert: true, badge: true, sound: true);
-      return granted ?? false;
+    try {
+      if (Platform.isAndroid) {
+        final androidPlugin = _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+        final granted = await androidPlugin?.requestNotificationsPermission();
+        return granted ?? false;
+      } else if (Platform.isIOS || Platform.isMacOS) {
+        final darwinPlugin = _plugin.resolvePlatformSpecificImplementation<IOSFlutterLocalNotificationsPlugin>();
+        final granted = await darwinPlugin?.requestPermissions(alert: true, badge: true, sound: true);
+        return granted ?? false;
+      }
+      return true;
+    } catch (err) {
+      AppLogger.warn('NotificationService', err);
+      return false;
     }
-    return true;
+  }
+
+  /// Memastikan izin notifikasi aktif; meminta izin jika belum diberikan.
+  Future<bool> ensurePermissionGranted() async {
+    if (await areNotificationsEnabled()) return true;
+    return requestPermission();
   }
 
   /// Menampilkan notifikasi banner melayang (heads-up) di status bar HP
@@ -351,15 +377,37 @@ class NotificationService {
     }
   }
 
+  /// Pengait khusus pengujian unit agar `_notifyNewForumReplies` dapat diuji tanpa channel native.
+  @visibleForTesting
+  Future<bool> Function({
+    required int id,
+    required String title,
+    required String body,
+    String? payload,
+  })? debugForumReplySender;
+
   /// Menampilkan notifikasi pop-up (heads-up seperti WA/Telegram) saat ada balasan baru di forum.
-  Future<void> showForumReplyNotification({
+  /// Mengembalikan `true` jika notifikasi berhasil dikirim dengan izin aktif.
+  Future<bool> showForumReplyNotification({
     required int id,
     required String title,
     required String body,
     String? payload,
   }) async {
+    final sender = debugForumReplySender;
+    if (sender != null) {
+      return sender(id: id, title: title, body: body, payload: payload);
+    }
     try {
       if (!_isInitialized) await initialize();
+      final permitted = await ensurePermissionGranted();
+      if (!permitted) {
+        AppLogger.warn(
+          'NotificationService',
+          'Notifikasi balasan forum dibatalkan: izin notifikasi tidak aktif.',
+        );
+        return false;
+      }
       final androidDetails = AndroidNotificationDetails(
         forumReplyChannelId,
         forumReplyChannelName,
@@ -394,8 +442,10 @@ class NotificationService {
         notificationDetails: details,
         payload: payload,
       );
+      return true;
     } catch (err) {
       AppLogger.warn('NotificationService', err);
+      return false;
     }
   }
 

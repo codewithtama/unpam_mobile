@@ -49,6 +49,7 @@ class DeadlineReminderService {
   }) async {
     await initialize();
     if (kIsWeb) return;
+    if (!await NotificationService().ensurePermissionGranted()) return;
 
     await _plugin.show(
       id: notifId,
@@ -85,6 +86,7 @@ class DeadlineReminderService {
     required String payload,
   }) async {
     try {
+      if (!await NotificationService().ensurePermissionGranted()) return;
       final tzDate = tz.TZDateTime.from(scheduledDate, tz.local);
       if (tzDate.isBefore(tz.TZDateTime.now(tz.local))) return;
 
