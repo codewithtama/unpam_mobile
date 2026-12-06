@@ -212,29 +212,12 @@ class GpaChartCard extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           if (points.isEmpty)
-            SizedBox(
-              height: 150,
-              child: Center(
-                child: isLoading
-                    ? Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const SizedBox(
-                            width: 24,
-                            height: 24,
-                            child: ThePamsMiniLoader(size: 36, assetPath: ThePamsLottieAssets.aiThinking),
-                          ),
-                          const SizedBox(height: 10),
-                          Text(
-                            'Memuat grafik IPK & IPS...',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: colors.textMuted,
-                            ),
-                          ),
-                        ],
-                      )
-                    : Column(
+            isLoading
+                ? const GpaChartLoadingSkeleton()
+                : SizedBox(
+                    height: 150,
+                    child: Center(
+                      child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Text(
@@ -258,8 +241,8 @@ class GpaChartCard extends StatelessWidget {
                           ),
                         ],
                       ),
-              ),
-            )
+                    ),
+                  )
           else
             SizedBox(
               height: 190,
@@ -470,5 +453,76 @@ class _DualGpaChartPainter extends CustomPainter {
     return oldDelegate.points != points ||
         oldDelegate.gridColor != gridColor ||
         oldDelegate.surfaceColor != surfaceColor;
+  }
+}
+
+class GpaChartLoadingSkeleton extends StatelessWidget {
+  const GpaChartLoadingSkeleton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    const heights = [42.0, 68.0, 56.0, 82.0];
+    return SizedBox(
+      height: 154,
+      child: Column(
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const ThePamsMiniLoader(
+                size: 20,
+                assetPath: ThePamsLottieAssets.aiThinking,
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  'Memuat grafik IPK & IPS...',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: colors.textMuted,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Expanded(
+            child: ThePamsShimmer(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  for (var i = 0; i < heights.length; i++) ...[
+                    if (i > 0) const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          ShimmerSkeletonBox(
+                            width: double.infinity,
+                            height: heights[i],
+                            borderRadius: 8,
+                          ),
+                          const SizedBox(height: 6),
+                          const ShimmerSkeletonBox(
+                            width: 28,
+                            height: 10,
+                            borderRadius: 4,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }

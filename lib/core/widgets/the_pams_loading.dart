@@ -830,3 +830,146 @@ class ShimmerSkeletonList extends StatelessWidget {
     );
   }
 }
+
+/// Kapsul status loading kontekstual dengan animasi Lottie mini di luar ShaderMask.
+class ThePamsStatusPill extends StatelessWidget {
+  final String message;
+  final String assetPath;
+  final double loaderSize;
+  final bool onDarkHeader;
+
+  const ThePamsStatusPill({
+    super.key,
+    required this.message,
+    this.assetPath = ThePamsLottieAssets.runRex,
+    this.loaderSize = 22,
+    this.onDarkHeader = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (onDarkHeader) {
+      return Container(
+        padding: const EdgeInsets.fromLTRB(8, 4, 10, 4),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.18),
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ThePamsMiniLoader(
+              size: 16,
+              assetPath: assetPath,
+            ),
+            const SizedBox(width: 5),
+            Flexible(
+              child: Text(
+                message,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final colors = context.appColors;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: colors.accentMuted.withValues(alpha: 0.65),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: colors.accent.withValues(alpha: 0.2),
+        ),
+      ),
+      child: Row(
+        children: [
+          ThePamsMiniLoader(
+            size: loaderSize,
+            assetPath: assetPath,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              message,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: colors.textPrimary,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Animasi masuk fade + slide-up sekali jalan berbasis Ticker (tanpa Timer).
+class ThePamsStaggeredEntry extends StatefulWidget {
+  final int index;
+  final Widget child;
+
+  const ThePamsStaggeredEntry({
+    super.key,
+    required this.index,
+    required this.child,
+  });
+
+  @override
+  State<ThePamsStaggeredEntry> createState() => _ThePamsStaggeredEntryState();
+}
+
+class _ThePamsStaggeredEntryState extends State<ThePamsStaggeredEntry>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _curved;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 420),
+    );
+    final start = (widget.index.clamp(0, 5) * 0.08).toDouble();
+    _curved = CurvedAnimation(
+      parent: _controller,
+      curve: Interval(start, 1.0, curve: Curves.easeOutCubic),
+    );
+    _controller.forward();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+      return widget.child;
+    }
+    return FadeTransition(
+      opacity: _curved,
+      child: SlideTransition(
+        position: Tween<Offset>(
+          begin: const Offset(0, 0.04),
+          end: Offset.zero,
+        ).animate(_curved),
+        child: widget.child,
+      ),
+    );
+  }
+}

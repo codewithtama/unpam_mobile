@@ -214,16 +214,22 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
             child: ThePamsRefreshIndicator(
               color: colors.accent,
               onRefresh: _syncSchedule,
-              child: scheduleProv.isScheduleLoading && !scheduleProv.hasSchedules
-                  ? const ShimmerSkeletonList(
-                      message: 'Memuat jadwal kuliah...',
-                      itemCount: 4,
-                      showHeaderCard: false,
-                    )
-                  : (grouped.isEmpty && scheduleProv.deadlines.isEmpty)
-                      ? ListView(
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          padding: const EdgeInsets.all(28),
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 240),
+                switchInCurve: Curves.easeOutCubic,
+                switchOutCurve: Curves.easeInCubic,
+                child: scheduleProv.isScheduleLoading &&
+                        !scheduleProv.hasSchedules &&
+                        scheduleProv.deadlines.isEmpty
+                    ? ScheduleLoadingSkeleton(
+                        key: const ValueKey('schedule-skeleton'),
+                        horizontalPadding: hPad,
+                      )
+                    : (grouped.isEmpty && scheduleProv.deadlines.isEmpty)
+                        ? ListView(
+                            key: const ValueKey('schedule-empty'),
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: const EdgeInsets.all(28),
                           children: [
                             const SizedBox(height: 36),
                             const Center(
@@ -281,11 +287,20 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                             ),
                           ],
                         )
-                      : ListView(
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 28),
-                          children: [
-                            if (scheduleProv.deadlines.isNotEmpty) ...[
+                        : ListView(
+                            key: const ValueKey('schedule-loaded'),
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 28),
+                            children: [
+                              if (scheduleProv.isScheduleLoading)
+                                const Padding(
+                                  padding: EdgeInsets.only(bottom: 10),
+                                  child: ThePamsStatusPill(
+                                    message: 'Memperbarui jadwal kuliah...',
+                                    assetPath: ThePamsLottieAssets.refresh,
+                                  ),
+                                ),
+                              if (scheduleProv.deadlines.isNotEmpty) ...[
                               Padding(
                                 padding:
                                     const EdgeInsets.only(top: 4, bottom: 10),
@@ -340,60 +355,82 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                               ),
                               const SizedBox(height: 12),
                             ],
-                            for (final entry in grouped.entries) ...[
-                              Padding(
-                                padding:
-                                    const EdgeInsets.only(top: 6, bottom: 10),
-                                child: Row(
-                                  children: [
-                                    Text(
-                                      entry.key,
-                                      style: TextStyle(
-                                        fontSize: 15.5,
-                                        fontWeight: FontWeight.w800,
-                                        color: colors.textPrimary,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
-                                        vertical: 3,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: colors.accentMuted,
-                                        borderRadius: BorderRadius.circular(8),
-                                      ),
-                                      child: Text(
-                                        '${entry.value.length} MK',
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w700,
-                                          color: colors.accent,
+                            for (var dayIdx = 0;
+                                dayIdx < grouped.entries.length;
+                                dayIdx++)
+                              Builder(
+                                builder: (_) {
+                                  final entry =
+                                      grouped.entries.elementAt(dayIdx);
+                                  return ThePamsStaggeredEntry(
+                                    key: ValueKey('schedule-day-${entry.key}'),
+                                    index: dayIdx,
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Padding(
+                                          padding: const EdgeInsets.only(
+                                            top: 6,
+                                            bottom: 10,
+                                          ),
+                                          child: Row(
+                                            children: [
+                                              Text(
+                                                entry.key,
+                                                style: TextStyle(
+                                                  fontSize: 15.5,
+                                                  fontWeight: FontWeight.w800,
+                                                  color: colors.textPrimary,
+                                                ),
+                                              ),
+                                              const SizedBox(width: 8),
+                                              Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                  horizontal: 8,
+                                                  vertical: 3,
+                                                ),
+                                                decoration: BoxDecoration(
+                                                  color: colors.accentMuted,
+                                                  borderRadius:
+                                                      BorderRadius.circular(8),
+                                                ),
+                                                child: Text(
+                                                  '${entry.value.length} MK',
+                                                  style: TextStyle(
+                                                    fontSize: 11,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: colors.accent,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
                                         ),
-                                      ),
+                                        AdaptiveResponsiveRows(
+                                          runSpacing: 10,
+                                          children: [
+                                            for (final item in entry.value)
+                                              _ScheduleCardTile(
+                                                timeRange:
+                                                    _formatTimeRange(item),
+                                                duration: _durationLabel(item),
+                                                courseName: item.namaMataKuliah,
+                                                lecturer: item.dosen.isNotEmpty
+                                                    ? item.dosen
+                                                    : 'Dosen Pengampu',
+                                                roomLabel: _formatRoom(item),
+                                                kelas: item.kelas,
+                                              ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 8),
+                                      ],
                                     ),
-                                  ],
-                                ),
+                                  );
+                                },
                               ),
-                              AdaptiveResponsiveRows(
-                                runSpacing: 10,
-                                children: [
-                                  for (final item in entry.value)
-                                    _ScheduleCardTile(
-                                      timeRange: _formatTimeRange(item),
-                                      duration: _durationLabel(item),
-                                      courseName: item.namaMataKuliah,
-                                      lecturer: item.dosen.isNotEmpty
-                                          ? item.dosen
-                                          : 'Dosen Pengampu',
-                                      roomLabel: _formatRoom(item),
-                                      kelas: item.kelas,
-                                    ),
-                                ],
-                              ),
-                              const SizedBox(height: 8),
-                            ],
                             const SizedBox(height: 6),
                             Row(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -415,9 +452,112 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                                 ),
                               ],
                             ),
+                            ],
+                          ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class ScheduleLoadingSkeleton extends StatelessWidget {
+  final double horizontalPadding;
+
+  const ScheduleLoadingSkeleton({
+    super.key,
+    this.horizontalPadding = 16,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: EdgeInsets.fromLTRB(horizontalPadding, 8, horizontalPadding, 28),
+      children: [
+        const ThePamsStatusPill(
+          message: 'Memuat jadwal kuliah & tenggat aktif...',
+        ),
+        const SizedBox(height: 12),
+        ThePamsShimmer(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (var day = 0; day < 2; day++) ...[
+                if (day > 0) const SizedBox(height: 14),
+                const Row(
+                  children: [
+                    ShimmerSkeletonBox(width: 72, height: 15, borderRadius: 6),
+                    SizedBox(width: 8),
+                    ShimmerSkeletonBox(width: 44, height: 20, borderRadius: 8),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                for (var i = 0; i < 2; i++) ...[
+                  if (i > 0) const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.all(15),
+                    decoration: BoxDecoration(
+                      color: colors.surface,
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: colors.border),
+                    ),
+                    child: const Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            ShimmerSkeletonBox(
+                              width: 96,
+                              height: 14,
+                              borderRadius: 6,
+                            ),
+                            SizedBox(width: 8),
+                            ShimmerSkeletonBox(
+                              width: 58,
+                              height: 20,
+                              borderRadius: 99,
+                            ),
                           ],
                         ),
-            ),
+                        SizedBox(height: 10),
+                        ShimmerSkeletonBox(
+                          width: double.infinity,
+                          height: 15,
+                          borderRadius: 6,
+                        ),
+                        SizedBox(height: 8),
+                        ShimmerSkeletonBox(
+                          width: 160,
+                          height: 12,
+                          borderRadius: 6,
+                        ),
+                        SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: ShimmerSkeletonBox(
+                                height: 12,
+                                borderRadius: 6,
+                              ),
+                            ),
+                            SizedBox(width: 12),
+                            ShimmerSkeletonBox(
+                              width: 64,
+                              height: 20,
+                              borderRadius: 8,
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+            ],
           ),
         ),
       ],

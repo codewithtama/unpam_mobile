@@ -342,12 +342,6 @@ class _MentariHomeScreenState extends State<MentariHomeScreen> {
             ),
           ],
         ),
-        if (provider.isLoading)
-          const LinearProgressIndicator(
-            minHeight: 2.5,
-            backgroundColor: Colors.transparent,
-            color: AppTheme.accentGold,
-          ),
         Expanded(
           child: AdaptiveContentFrame(
             child: ThePamsRefreshIndicator(
@@ -464,6 +458,23 @@ class _MentariHomeScreenState extends State<MentariHomeScreen> {
                             ],
                           ),
                         ),
+                        if (filtered.isEmpty && provider.isLoading)
+                          const Padding(
+                            padding: EdgeInsets.only(top: 14),
+                            child: MentariClassroomSkeleton(),
+                          )
+                        else if (filtered.isNotEmpty &&
+                            (provider.isLoading ||
+                                provider.isSyncingTopicsAndNotifs))
+                          Padding(
+                            padding: const EdgeInsets.only(top: 12),
+                            child: ThePamsStatusPill(
+                              message: provider.isLoading
+                                  ? 'Menyinkronkan kelas E-Learning Mentari...'
+                                  : 'Memindai aktivitas & diskusi forum...',
+                              assetPath: ThePamsLottieAssets.refresh,
+                            ),
+                          ),
                         if (filtered.isEmpty && !provider.isLoading) ...[
                           const SizedBox(height: 16),
                           Container(
@@ -570,22 +581,29 @@ class _MentariHomeScreenState extends State<MentariHomeScreen> {
                         child: AdaptiveResponsiveRows(
                           runSpacing: 12,
                           children: [
-                            for (final course in visibleCourses)
-                              MentariCourseCard(
-                                course: course,
-                                progressPercent: provider
-                                    .getCourseStepStatus(course)
-                                    .progressPercent,
-                                onTap: () {
-                                  Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (_) => MentariCourseDetailScreen(
-                                        course: course,
+                            for (var idx = 0; idx < visibleCourses.length; idx++)
+                              ThePamsStaggeredEntry(
+                                key: ValueKey(
+                                  'elearning-course-${visibleCourses[idx].id}',
+                                ),
+                                index: idx,
+                                child: MentariCourseCard(
+                                  course: visibleCourses[idx],
+                                  progressPercent: provider
+                                      .getCourseStepStatus(visibleCourses[idx])
+                                      .progressPercent,
+                                  onTap: () {
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) =>
+                                            MentariCourseDetailScreen(
+                                          course: visibleCourses[idx],
+                                        ),
                                       ),
-                                    ),
-                                  );
-                                },
+                                    );
+                                  },
+                                ),
                               ),
                           ],
                         ),
@@ -594,6 +612,102 @@ class _MentariHomeScreenState extends State<MentariHomeScreen> {
                 ],
               ),
             ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class MentariClassroomSkeleton extends StatelessWidget {
+  const MentariClassroomSkeleton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const ThePamsStatusPill(
+          message: 'Memuat ruang kelas E-Learning Mentari...',
+        ),
+        const SizedBox(height: 12),
+        ThePamsShimmer(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Row(
+                children: [
+                  ShimmerSkeletonBox(width: 92, height: 32, borderRadius: 10),
+                  SizedBox(width: 8),
+                  Flexible(
+                    child: ShimmerSkeletonBox(
+                      width: 164,
+                      height: 32,
+                      borderRadius: 10,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              for (var i = 0; i < 3; i++) ...[
+                if (i > 0) const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(15),
+                  decoration: BoxDecoration(
+                    color: colors.surface,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: colors.border),
+                  ),
+                  child: const Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          ShimmerSkeletonBox(
+                            width: 44,
+                            height: 44,
+                            borderRadius: 12,
+                          ),
+                          SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                ShimmerSkeletonBox(
+                                  width: double.infinity,
+                                  height: 14,
+                                  borderRadius: 6,
+                                ),
+                                SizedBox(height: 6),
+                                ShimmerSkeletonBox(
+                                  width: 108,
+                                  height: 12,
+                                  borderRadius: 6,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      SizedBox(height: 12),
+                      ShimmerSkeletonBox(
+                        width: 150,
+                        height: 11,
+                        borderRadius: 6,
+                      ),
+                      SizedBox(height: 10),
+                      ShimmerSkeletonBox(
+                        width: double.infinity,
+                        height: 7,
+                        borderRadius: 99,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
           ),
         ),
       ],

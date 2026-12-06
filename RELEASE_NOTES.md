@@ -1,6 +1,14 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.98 (Terbaru)
+## Versi 1.0.99 (Terbaru)
+
+- **Animasi Loading Lengkap di Seluruh Menu (Jadwal, Presensi, E-Learning, Profile)**:
+  - **Jadwal**: Shimmer skeleton grup hari & kartu jadwal, pill sinkronisasi `Memperbarui jadwal kuliah...`, serta transisi masuk halus.
+  - **Presensi**: Shimmer skeleton ringkasan kehadiran, daftar akordion MK, dan rincian pertemuan (`P01–P03`), ditambah badge live-sync di kartu ringkasan.
+  - **E-Learning**: Shimmer skeleton ruang kelas & filter chip, pill status sinkronisasi kelas/forum, dan animasi masuk kartu kelas.
+  - **Profile**: Shimmer identitas mahasiswa, metrik `IPK`/`SKS`/`Semester`, baris `Data Akademik`, serta kerangka grafik `IPK & IPS`.
+
+## Versi 1.0.98
 
 - **Animasi Loading Menu Home (Beranda)**:
   - Menambahkan efek kilau **Shimmer Skeleton** pada header profil, kartu ringkasan Mentari, dan daftar mata kuliah saat data sedang dimuat.

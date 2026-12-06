@@ -294,6 +294,12 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
         );
 
     final ssoRemaining = _computeSsoRemainingText(storage);
+    final isInitialBiodataLoading = portal.biodata.isLoading && biodata == null;
+    final isMetricsLoading = isInitialBiodataLoading ||
+        (portal.grades.isLoading && biodata == null && grades == null);
+    final isAnyPortalSyncing = portal.biodata.isLoading ||
+        portal.grades.isLoading ||
+        portal.academicHistory.isLoading;
 
     return Container(
       color: Colors.transparent,
@@ -418,56 +424,76 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
               const SizedBox(height: 54),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Column(
-                  children: [
-                    Text(
-                      name,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                        color: colors.textPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      '$nim • $idKelas',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: colors.textMuted,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: colors.accentMuted,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Text(
-                        prodiBadge,
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w800,
-                          color: colors.accent,
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 220),
+                  switchInCurve: Curves.easeOutCubic,
+                  switchOutCurve: Curves.easeInCubic,
+                  child: isInitialBiodataLoading
+                      ? const ProfileIdentitySkeleton(
+                          key: ValueKey('profile-id-skeleton'),
+                        )
+                      : Column(
+                          key: const ValueKey('profile-id-loaded'),
+                          children: [
+                            Text(
+                              name,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800,
+                                color: colors.textPrimary,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              '$nim • $idKelas',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: colors.textMuted,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: colors.accentMuted,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Text(
+                                prodiBadge,
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: colors.accent,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                      ),
-                    ),
-                  ],
                 ),
               ),
               const SizedBox(height: 18),
+              if (isAnyPortalSyncing)
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(16, 0, 16, 14),
+                  child: ThePamsStatusPill(
+                    message: 'Memuat profil & rekap akademik...',
+                    assetPath: ThePamsLottieAssets.refresh,
+                  ),
+                ),
 
               // Kartu ID Card Mahasiswa
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: LiquidGlassSurface(
-                  borderRadius: 20,
-                  padding: const EdgeInsets.all(14),
+              ThePamsStaggeredEntry(
+                index: 0,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: LiquidGlassSurface(
+                    borderRadius: 20,
+                    padding: const EdgeInsets.all(14),
                   child: Column(
                     children: [
                       Row(
@@ -587,133 +613,62 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
                   ),
                 ),
               ),
+              ),
               const SizedBox(height: 14),
 
               // 3 Kartu Metrik IPK, SKS, Semester
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: _ProfileMetricCard(
-                        icon: Icons.workspace_premium_outlined,
-                        iconColor: const Color(0xFFD97706),
-                        value: ipkText,
-                        label: 'IPK',
-                        onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const AcademicGradesScreen(),
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: _ProfileMetricCard(
-                        icon: Icons.credit_card_rounded,
-                        iconColor: AppTheme.primaryLight,
-                        value: sksText,
-                        label: 'SKS',
-                        onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const AcademicGradesScreen(),
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: _ProfileMetricCard(
-                        icon: Icons.calendar_month_outlined,
-                        iconColor: AppTheme.successGreen,
-                        value: semesterPadded,
-                        label: 'Semester',
-                        onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const StudentProfileScreen(),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 14),
-
-              // Grafik IPK & IPS
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: GpaChartCard(
-                  grades: grades,
-                  academicHistory: portal.academicHistory.data,
-                  fallbackIpk: double.tryParse(
-                    (effectiveBiodata.ipkSemesterBerjalan ?? '')
-                        .replaceAll(',', '.')
-                        .trim(),
-                  ),
-                  isLoading:
-                      portal.grades.isLoading || portal.academicHistory.isLoading,
-                  errorMessage: portal.grades.error ?? portal.academicHistory.error,
-                  onRefresh: () {
-                    portal.fetchGrades(forceRefresh: true);
-                    portal.fetchAcademicHistory();
-                  },
-                ),
-              ),
-              const SizedBox(height: 14),
-
-              // Kartu Data Akademik
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: LiquidGlassSurface(
-                  borderRadius: 20,
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+              ThePamsStaggeredEntry(
+                index: 1,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Row(
                     children: [
-                      Row(
-                        children: [
-                          Icon(
-                            Icons.info_outline_rounded,
-                            size: 18,
-                            color: colors.accent,
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            'Data Akademik',
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w800,
-                              color: colors.textPrimary,
+                      Expanded(
+                        child: _ProfileMetricCard(
+                          icon: Icons.workspace_premium_outlined,
+                          iconColor: const Color(0xFFD97706),
+                          value: ipkText,
+                          label: 'IPK',
+                          isLoading: isMetricsLoading,
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const AcademicGradesScreen(),
                             ),
                           ),
-                        ],
+                        ),
                       ),
-                      const SizedBox(height: 14),
-                      _AcademicDataRow(
-                        icon: Icons.school_outlined,
-                        label: 'Program Studi',
-                        value: prodiName.toUpperCase(),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _ProfileMetricCard(
+                          icon: Icons.credit_card_rounded,
+                          iconColor: AppTheme.primaryLight,
+                          value: sksText,
+                          label: 'SKS',
+                          isLoading: isMetricsLoading,
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const AcademicGradesScreen(),
+                            ),
+                          ),
+                        ),
                       ),
-                      _AcademicDataRow(
-                        icon: Icons.badge_outlined,
-                        label: 'ID Kelas',
-                        value: idKelas,
-                      ),
-                      _AcademicDataRow(
-                        icon: Icons.calendar_today_outlined,
-                        label: 'Semester Terakhir',
-                        value: semesterPadded,
-                      ),
-                      _AcademicDataRow(
-                        icon: Icons.verified_user_outlined,
-                        label: 'Status',
-                        value: statusText,
-                        valueColor: AppTheme.successGreen,
-                        showDivider: false,
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _ProfileMetricCard(
+                          icon: Icons.calendar_month_outlined,
+                          iconColor: AppTheme.successGreen,
+                          value: semesterPadded,
+                          label: 'Semester',
+                          isLoading: isInitialBiodataLoading,
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const StudentProfileScreen(),
+                            ),
+                          ),
+                        ),
                       ),
                     ],
                   ),
@@ -721,73 +676,87 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
               ),
               const SizedBox(height: 14),
 
-              // Kartu Status Akun Kampus
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(20),
-                  onTap: session.isRefreshing
-                      ? null
-                      : () => reconnectPortal(context, _refresh),
+              // Grafik IPK & IPS
+              ThePamsStaggeredEntry(
+                index: 2,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: GpaChartCard(
+                    grades: grades,
+                    academicHistory: portal.academicHistory.data,
+                    fallbackIpk: double.tryParse(
+                      (effectiveBiodata.ipkSemesterBerjalan ?? '')
+                          .replaceAll(',', '.')
+                          .trim(),
+                    ),
+                    isLoading: portal.grades.isLoading ||
+                        portal.academicHistory.isLoading,
+                    errorMessage:
+                        portal.grades.error ?? portal.academicHistory.error,
+                    onRefresh: () {
+                      portal.fetchGrades(forceRefresh: true);
+                      portal.fetchAcademicHistory();
+                    },
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+
+              // Kartu Data Akademik
+              ThePamsStaggeredEntry(
+                index: 3,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: LiquidGlassSurface(
                     borderRadius: 20,
-                    padding: const EdgeInsets.all(14),
-                    child: Row(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Container(
-                          width: 42,
-                          height: 42,
-                          decoration: BoxDecoration(
-                            color:
-                                AppTheme.successGreen.withValues(alpha: 0.14),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: const Icon(
-                            Icons.vpn_key_outlined,
-                            color: AppTheme.successGreen,
-                            size: 20,
-                          ),
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.info_outline_rounded,
+                              size: 18,
+                              color: colors.accent,
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              'Data Akademik',
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w800,
+                                color: colors.textPrimary,
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Status Akun Kampus',
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w800,
-                                  color: colors.textPrimary,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                'Akun Satu UNPAM & Mentari',
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  color: colors.textMuted,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                ssoRemaining,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                  color: ssoRemaining.contains('kedaluwarsa') ||
-                                          ssoRemaining.contains('Belum')
-                                      ? AppTheme.accentGold
-                                      : AppTheme.successGreen,
-                                ),
-                              ),
-                            ],
-                          ),
+                        const SizedBox(height: 14),
+                        _AcademicDataRow(
+                          icon: Icons.school_outlined,
+                          label: 'Program Studi',
+                          value: prodiName.toUpperCase(),
+                          isLoading: isInitialBiodataLoading,
                         ),
-                        Icon(
-                          Icons.chevron_right_rounded,
-                          size: 20,
-                          color: colors.textMuted,
+                        _AcademicDataRow(
+                          icon: Icons.badge_outlined,
+                          label: 'ID Kelas',
+                          value: idKelas,
+                          isLoading: isInitialBiodataLoading,
+                        ),
+                        _AcademicDataRow(
+                          icon: Icons.calendar_today_outlined,
+                          label: 'Semester Terakhir',
+                          value: semesterPadded,
+                          isLoading: isInitialBiodataLoading,
+                        ),
+                        _AcademicDataRow(
+                          icon: Icons.verified_user_outlined,
+                          label: 'Status',
+                          value: statusText,
+                          valueColor: AppTheme.successGreen,
+                          showDivider: false,
+                          isLoading: isInitialBiodataLoading,
                         ),
                       ],
                     ),
@@ -796,67 +765,149 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
               ),
               const SizedBox(height: 14),
 
-              // Menu Aksi Bawah
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: LiquidGlassSurface(
-                  borderRadius: 20,
-                  child: Column(
-                    children: [
-                      _ProfileActionTile(
-                        icon: Icons.apps_rounded,
-                        title: 'Layanan Akademik Inti',
-                        onTap: _showAllAcademicMenusSheet,
+              // Kartu Status Akun Kampus
+              ThePamsStaggeredEntry(
+                index: 4,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(20),
+                    onTap: session.isRefreshing
+                        ? null
+                        : () => reconnectPortal(context, _refresh),
+                    child: LiquidGlassSurface(
+                      borderRadius: 20,
+                      padding: const EdgeInsets.all(14),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 42,
+                            height: 42,
+                            decoration: BoxDecoration(
+                              color:
+                                  AppTheme.successGreen.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: const Icon(
+                              Icons.vpn_key_outlined,
+                              color: AppTheme.successGreen,
+                              size: 20,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Status Akun Kampus',
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w800,
+                                    color: colors.textPrimary,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  'Akun Satu UNPAM & Mentari',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    color: colors.textMuted,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  ssoRemaining,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: ssoRemaining.contains('kedaluwarsa') ||
+                                            ssoRemaining.contains('Belum')
+                                        ? AppTheme.accentGold
+                                        : AppTheme.successGreen,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            size: 20,
+                            color: colors.textMuted,
+                          ),
+                        ],
                       ),
-                      Divider(height: 1, color: colors.border),
-                      _ProfileActionTile(
-                        icon: Icons.auto_awesome_rounded,
-                        title: 'Pengaturan AI (Gemini, Groq, OpenRouter)',
-                        onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => const AiAssistantScreen(
-                              openModelSelectorOnStart: true,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+
+              // Menu Aksi Bawah
+              ThePamsStaggeredEntry(
+                index: 5,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: LiquidGlassSurface(
+                    borderRadius: 20,
+                    child: Column(
+                      children: [
+                        _ProfileActionTile(
+                          icon: Icons.apps_rounded,
+                          title: 'Layanan Akademik Inti',
+                          onTap: _showAllAcademicMenusSheet,
+                        ),
+                        Divider(height: 1, color: colors.border),
+                        _ProfileActionTile(
+                          icon: Icons.auto_awesome_rounded,
+                          title: 'Pengaturan AI (Gemini, Groq, OpenRouter)',
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => const AiAssistantScreen(
+                                openModelSelectorOnStart: true,
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                      Divider(height: 1, color: colors.border),
-                      _ProfileActionTile(
-                        icon: Icons.lock_outline_rounded,
-                        title: 'Ganti Password',
-                        onTap: () => NativeChangePasswordSheet.show(context),
-                      ),
-                      Divider(height: 1, color: colors.border),
-                      _ProfileActionTile(
-                        icon: Icons.system_update_rounded,
-                        title: _isCheckingUpdate
-                            ? 'Memeriksa Pembaruan...'
-                            : 'Cek Pembaruan Aplikasi',
-                        onTap: _isCheckingUpdate
-                            ? () {}
-                            : _checkForUpdatesManually,
-                      ),
-                      Divider(height: 1, color: colors.border),
-                      _ProfileActionTile(
-                        icon: Icons.info_outline_rounded,
-                        title: 'Tentang Pengembang',
-                        onTap: _showAboutDialog,
-                      ),
-                      Divider(height: 1, color: colors.border),
-                      _ProfileActionTile(
-                        icon: Icons.cleaning_services_rounded,
-                        title: 'Hapus Cache Aplikasi',
-                        onTap: _confirmClearCache,
-                      ),
-                      Divider(height: 1, color: colors.border),
-                      _ProfileActionTile(
-                        icon: Icons.logout_rounded,
-                        title: 'Keluar Akun',
-                        isDanger: true,
-                        showChevron: false,
-                        onTap: _confirmLogout,
-                      ),
-                    ],
+                        Divider(height: 1, color: colors.border),
+                        _ProfileActionTile(
+                          icon: Icons.lock_outline_rounded,
+                          title: 'Ganti Password',
+                          onTap: () => NativeChangePasswordSheet.show(context),
+                        ),
+                        Divider(height: 1, color: colors.border),
+                        _ProfileActionTile(
+                          icon: Icons.system_update_rounded,
+                          title: _isCheckingUpdate
+                              ? 'Memeriksa Pembaruan...'
+                              : 'Cek Pembaruan Aplikasi',
+                          isLoading: _isCheckingUpdate,
+                          onTap: _isCheckingUpdate
+                              ? () {}
+                              : _checkForUpdatesManually,
+                        ),
+                        Divider(height: 1, color: colors.border),
+                        _ProfileActionTile(
+                          icon: Icons.info_outline_rounded,
+                          title: 'Tentang Pengembang',
+                          onTap: _showAboutDialog,
+                        ),
+                        Divider(height: 1, color: colors.border),
+                        _ProfileActionTile(
+                          icon: Icons.cleaning_services_rounded,
+                          title: 'Hapus Cache Aplikasi',
+                          onTap: _confirmClearCache,
+                        ),
+                        Divider(height: 1, color: colors.border),
+                        _ProfileActionTile(
+                          icon: Icons.logout_rounded,
+                          title: 'Keluar Akun',
+                          isDanger: true,
+                          showChevron: false,
+                          onTap: _confirmLogout,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -868,11 +919,31 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
   }
 }
 
+class ProfileIdentitySkeleton extends StatelessWidget {
+  const ProfileIdentitySkeleton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return const ThePamsShimmer(
+      child: Column(
+        children: [
+          ShimmerSkeletonBox(width: 184, height: 18, borderRadius: 6),
+          SizedBox(height: 6),
+          ShimmerSkeletonBox(width: 132, height: 12, borderRadius: 6),
+          SizedBox(height: 10),
+          ShimmerSkeletonBox(width: 152, height: 24, borderRadius: 10),
+        ],
+      ),
+    );
+  }
+}
+
 class _ProfileMetricCard extends StatelessWidget {
   final IconData icon;
   final Color iconColor;
   final String value;
   final String label;
+  final bool isLoading;
   final VoidCallback onTap;
 
   const _ProfileMetricCard({
@@ -880,6 +951,7 @@ class _ProfileMetricCard extends StatelessWidget {
     required this.iconColor,
     required this.value,
     required this.label,
+    this.isLoading = false,
     required this.onTap,
   });
 
@@ -908,16 +980,27 @@ class _ProfileMetricCard extends StatelessWidget {
               child: Icon(icon, color: iconColor, size: 18),
             ),
             const SizedBox(height: 8),
-            Text(
-              value,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w800,
-                color: colors.textPrimary,
-              ),
-            ),
+            isLoading
+                ? const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 3),
+                    child: ThePamsShimmer(
+                      child: ShimmerSkeletonBox(
+                        width: 44,
+                        height: 18,
+                        borderRadius: 6,
+                      ),
+                    ),
+                  )
+                : Text(
+                    value,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      color: colors.textPrimary,
+                    ),
+                  ),
             const SizedBox(height: 2),
             Text(
               label,
@@ -936,6 +1019,7 @@ class _AcademicDataRow extends StatelessWidget {
   final String value;
   final Color? valueColor;
   final bool showDivider;
+  final bool isLoading;
 
   const _AcademicDataRow({
     required this.icon,
@@ -943,6 +1027,7 @@ class _AcademicDataRow extends StatelessWidget {
     required this.value,
     this.valueColor,
     this.showDivider = true,
+    this.isLoading = false,
   });
 
   @override
@@ -973,14 +1058,25 @@ class _AcademicDataRow extends StatelessWidget {
                       style: TextStyle(fontSize: 11, color: colors.textMuted),
                     ),
                     const SizedBox(height: 1),
-                    Text(
-                      value,
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w800,
-                        color: valueColor ?? colors.textPrimary,
-                      ),
-                    ),
+                    isLoading
+                        ? const Padding(
+                            padding: EdgeInsets.only(top: 3),
+                            child: ThePamsShimmer(
+                              child: ShimmerSkeletonBox(
+                                width: 132,
+                                height: 14,
+                                borderRadius: 6,
+                              ),
+                            ),
+                          )
+                        : Text(
+                            value,
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w800,
+                              color: valueColor ?? colors.textPrimary,
+                            ),
+                          ),
                   ],
                 ),
               ),
@@ -998,6 +1094,7 @@ class _ProfileActionTile extends StatelessWidget {
   final String title;
   final bool isDanger;
   final bool showChevron;
+  final bool isLoading;
   final VoidCallback onTap;
 
   const _ProfileActionTile({
@@ -1005,6 +1102,7 @@ class _ProfileActionTile extends StatelessWidget {
     required this.title,
     this.isDanger = false,
     this.showChevron = true,
+    this.isLoading = false,
     required this.onTap,
   });
 
@@ -1023,9 +1121,18 @@ class _ProfileActionTile extends StatelessWidget {
           color: fg,
         ),
       ),
-      trailing: showChevron
-          ? Icon(Icons.chevron_right_rounded, color: colors.textMuted, size: 20)
-          : null,
+      trailing: isLoading
+          ? const ThePamsMiniLoader(
+              size: 18,
+              assetPath: ThePamsLottieAssets.refresh,
+            )
+          : showChevron
+              ? Icon(
+                  Icons.chevron_right_rounded,
+                  color: colors.textMuted,
+                  size: 20,
+                )
+              : null,
       onTap: onTap,
     );
   }

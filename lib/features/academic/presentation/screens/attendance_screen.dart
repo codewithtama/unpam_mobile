@@ -54,7 +54,11 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     bool forceRefresh = false,
   }) async {
     if (_isPrefetchingMeetings || courses.isEmpty) return;
-    _isPrefetchingMeetings = true;
+    if (mounted) {
+      setState(() => _isPrefetchingMeetings = true);
+    } else {
+      _isPrefetchingMeetings = true;
+    }
     try {
       final targets = courses.where((c) {
         final res = provider.meetings(c.idKelas, c.idMataKuliah);
@@ -77,7 +81,11 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
         );
       }
     } finally {
-      _isPrefetchingMeetings = false;
+      if (mounted) {
+        setState(() => _isPrefetchingMeetings = false);
+      } else {
+        _isPrefetchingMeetings = false;
+      }
     }
   }
 
@@ -315,6 +323,17 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                   ),
                 ),
               ),
+              if (resource.isLoading || _isPrefetchingMeetings)
+                const Flexible(
+                  child: Padding(
+                    padding: EdgeInsets.only(right: 8),
+                    child: ThePamsStatusPill(
+                      message: 'Menyegarkan...',
+                      assetPath: ThePamsLottieAssets.refresh,
+                      onDarkHeader: true,
+                    ),
+                  ),
+                ),
               Text(
                 '$overallPct%',
                 style: const TextStyle(
@@ -391,12 +410,20 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
             child: ThePamsRefreshIndicator(
               color: colors.accent,
               onRefresh: () => _bootstrapAttendance(forceRefresh: true),
-              child: resource.isLoading && courses.isEmpty
-                  ? const Center(child: ThePamsMiniLoader(size: 36, assetPath: ThePamsLottieAssets.refresh))
-                  : courses.isEmpty
-                      ? ListView(
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 28),
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 240),
+                switchInCurve: Curves.easeOutCubic,
+                switchOutCurve: Curves.easeInCubic,
+                child: resource.isLoading && courses.isEmpty
+                    ? AttendanceLoadingSkeleton(
+                        key: const ValueKey('attendance-skeleton'),
+                        horizontalPadding: hPad,
+                      )
+                    : courses.isEmpty
+                        ? ListView(
+                            key: const ValueKey('attendance-empty'),
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 28),
                           children: [
                             summaryCard,
                             const SizedBox(height: 44),
@@ -446,6 +473,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                           ],
                         )
                       : ListView(
+                          key: const ValueKey('attendance-loaded'),
                           physics: const AlwaysScrollableScrollPhysics(),
                           padding: EdgeInsets.fromLTRB(hPad, 14, hPad, 28),
                           children: [
@@ -454,9 +482,10 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                             AdaptiveResponsiveRows(
                               runSpacing: 12,
                               children: [
-                                for (final course in courses)
+                                for (var idx = 0; idx < courses.length; idx++)
                                   Builder(
                                     builder: (_) {
+                                      final course = courses[idx];
                                       final key =
                                           '${course.idKelas}_${course.idMataKuliah}';
                                       final isExpanded =
@@ -473,18 +502,23 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                                             usingMentariFallback,
                                         fallbackMeetingsMap: fallbackMeetingsMap,
                                       );
-                                      return _AttendanceCourseAccordion(
-                                        course: course,
-                                        isExpanded: isExpanded,
-                                        meetings: resolved.meetings,
-                                        isLoadingMeetings: usingMentariFallback
-                                            ? mentari.isLoadingSections
-                                            : mRes.isLoading,
-                                        errorMeetings: resolved.error,
-                                        onToggle: () =>
-                                            _toggleCourseDetail(course),
-                                        shortDateRange: _shortDateRange,
-                                        formatJam: _formatJam,
+                                      return ThePamsStaggeredEntry(
+                                        key: ValueKey('att-course-$key'),
+                                        index: idx,
+                                        child: _AttendanceCourseAccordion(
+                                          course: course,
+                                          isExpanded: isExpanded,
+                                          meetings: resolved.meetings,
+                                          isLoadingMeetings:
+                                              usingMentariFallback
+                                                  ? mentari.isLoadingSections
+                                                  : mRes.isLoading,
+                                          errorMeetings: resolved.error,
+                                          onToggle: () =>
+                                              _toggleCourseDetail(course),
+                                          shortDateRange: _shortDateRange,
+                                          formatJam: _formatJam,
+                                        ),
                                       );
                                     },
                                   ),
@@ -492,6 +526,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                             ),
                           ],
                         ),
+              ),
             ),
           ),
         ),
@@ -707,10 +742,7 @@ class _AttendanceCourseAccordion extends StatelessWidget {
           if (isExpanded) ...[
             Divider(height: 1, color: colors.border),
             if (isLoadingMeetings && list.isEmpty)
-              const Padding(
-                padding: EdgeInsets.all(20),
-                child: ThePamsMiniLoader(size: 36, assetPath: ThePamsLottieAssets.runRex),
-              )
+              const AttendanceMeetingsSkeleton()
             else if (errorMeetings != null && list.isEmpty)
               Padding(
                 padding: const EdgeInsets.all(14),
@@ -876,6 +908,242 @@ class _MeetingTile extends StatelessWidget {
                     color: badgeFg,
                   ),
                 ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class AttendanceLoadingSkeleton extends StatelessWidget {
+  final double horizontalPadding;
+
+  const AttendanceLoadingSkeleton({
+    super.key,
+    this.horizontalPadding = 16,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: EdgeInsets.fromLTRB(horizontalPadding, 14, horizontalPadding, 28),
+      children: [
+        const ThePamsStatusPill(
+          message: 'Memuat ringkasan & daftar presensi semester ini...',
+        ),
+        const SizedBox(height: 12),
+        ThePamsShimmer(
+          child: Column(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: colors.surface,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: colors.border),
+                ),
+                child: const Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: ShimmerSkeletonBox(height: 16, borderRadius: 6),
+                        ),
+                        SizedBox(width: 16),
+                        ShimmerSkeletonBox(
+                          width: 52,
+                          height: 22,
+                          borderRadius: 8,
+                        ),
+                      ],
+                    ),
+                    SizedBox(height: 8),
+                    ShimmerSkeletonBox(
+                      width: 180,
+                      height: 12,
+                      borderRadius: 6,
+                    ),
+                    SizedBox(height: 12),
+                    ShimmerSkeletonBox(
+                      width: double.infinity,
+                      height: 7,
+                      borderRadius: 99,
+                    ),
+                    SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: ShimmerSkeletonBox(
+                            height: 28,
+                            borderRadius: 10,
+                          ),
+                        ),
+                        SizedBox(width: 8),
+                        Expanded(
+                          child: ShimmerSkeletonBox(
+                            height: 28,
+                            borderRadius: 10,
+                          ),
+                        ),
+                        SizedBox(width: 8),
+                        Expanded(
+                          child: ShimmerSkeletonBox(
+                            height: 28,
+                            borderRadius: 10,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+              for (var i = 0; i < 3; i++) ...[
+                if (i > 0) const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(15),
+                  decoration: BoxDecoration(
+                    color: colors.surface,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: colors.border),
+                  ),
+                  child: const Column(
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          ShimmerSkeletonBox(
+                            width: 42,
+                            height: 42,
+                            borderRadius: 12,
+                          ),
+                          SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                ShimmerSkeletonBox(
+                                  width: double.infinity,
+                                  height: 14,
+                                  borderRadius: 6,
+                                ),
+                                SizedBox(height: 8),
+                                Row(
+                                  children: [
+                                    ShimmerSkeletonBox(
+                                      width: 68,
+                                      height: 18,
+                                      borderRadius: 8,
+                                    ),
+                                    SizedBox(width: 6),
+                                    ShimmerSkeletonBox(
+                                      width: 52,
+                                      height: 18,
+                                      borderRadius: 8,
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: ShimmerSkeletonBox(
+                              height: 6,
+                              borderRadius: 6,
+                            ),
+                          ),
+                          SizedBox(width: 10),
+                          ShimmerSkeletonBox(
+                            width: 34,
+                            height: 12,
+                            borderRadius: 6,
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class AttendanceMeetingsSkeleton extends StatelessWidget {
+  const AttendanceMeetingsSkeleton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+      child: Column(
+        children: [
+          const ThePamsStatusPill(
+            message: 'Memuat rincian pertemuan...',
+            loaderSize: 20,
+          ),
+          const SizedBox(height: 8),
+          ThePamsShimmer(
+            child: Column(
+              children: [
+                for (var i = 0; i < 3; i++)
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: colors.surface,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: colors.border),
+                    ),
+                    child: const Row(
+                      children: [
+                        ShimmerSkeletonBox(
+                          width: 36,
+                          height: 32,
+                          borderRadius: 8,
+                        ),
+                        SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              ShimmerSkeletonBox(
+                                width: double.infinity,
+                                height: 12,
+                                borderRadius: 6,
+                              ),
+                              SizedBox(height: 6),
+                              ShimmerSkeletonBox(
+                                width: 110,
+                                height: 10,
+                                borderRadius: 6,
+                              ),
+                            ],
+                          ),
+                        ),
+                        SizedBox(width: 8),
+                        ShimmerSkeletonBox(
+                          width: 58,
+                          height: 22,
+                          borderRadius: 8,
+                        ),
+                      ],
+                    ),
+                  ),
               ],
             ),
           ),
