@@ -1,6 +1,13 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.100 (Terbaru)
+## Versi 1.0.101 (Terbaru)
+
+- **Pemantau Forum & Tenggat di Latar Belakang (`Background Watcher`)**:
+  - Memperbarui engine `workmanager` (`0.10.10`) agar kompatibel penuh dengan build rilis Android modern (APK split-per-ABI ~21–24 MB).
+  - Aplikasi memindai balasan forum diskusi Mentari secara berkala (±15 menit saat ada koneksi internet) meskipun aplikasi ditutup, dan memunculkan notifikasi pop-up di layar HP.
+  - Menambahkan toggle **Pantau Forum di Latar Belakang** di halaman Profil beserta catatan waktu pengecekan latar terakhir.
+
+## Versi 1.0.100
 
 - **Pemantau Forum & Tenggat di Latar Belakang (`Background Watcher`)**:
   - Aplikasi kini memindai balasan forum diskusi Mentari secara berkala (±15 menit saat ada koneksi internet) meskipun aplikasi sedang ditutup, dan langsung memunculkan notifikasi pop-up di layar HP.
