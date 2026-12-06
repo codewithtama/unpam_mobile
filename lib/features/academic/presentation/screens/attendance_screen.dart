@@ -290,35 +290,23 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     final hPad = AppBreakpoints.horizontalPaddingFor(width);
     final isStandalone = Scaffold.maybeOf(context) == null;
 
+    final summaryTone = PastelCardTone.of(context, 2);
     final summaryCard = Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: context.isDarkMode
-              ? const [Color(0xFF1A2D6B), Color(0xFF2845C7)]
-              : const [Color(0xFF355CEB), Color(0xFF2845C7)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
+        color: summaryTone.background,
         borderRadius: BorderRadius.circular(18),
-        boxShadow: [
-          BoxShadow(
-            color: colors.accent.withValues(alpha: 0.22),
-            blurRadius: 14,
-            offset: const Offset(0, 6),
-          ),
-        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              const Expanded(
+              Expanded(
                 child: Text(
                   'Ringkasan Kehadiran',
                   style: TextStyle(
-                    color: Colors.white,
+                    color: colors.textPrimary,
                     fontSize: 15,
                     fontWeight: FontWeight.w800,
                   ),
@@ -331,14 +319,13 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                     child: ThePamsStatusPill(
                       message: 'Menyegarkan...',
                       assetPath: ThePamsLottieAssets.refresh,
-                      onDarkHeader: true,
                     ),
                   ),
                 ),
               Text(
                 '$overallPct%',
-                style: const TextStyle(
-                  color: Colors.white,
+                style: TextStyle(
+                  color: summaryTone.accent,
                   fontSize: 22,
                   fontWeight: FontWeight.w800,
                 ),
@@ -351,7 +338,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                 ? 'Menghitung total pertemuan semester ini...'
                 : '$totalHadir dari $totalPertemuan pertemuan tercatat hadir',
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.82),
+              color: colors.textMuted,
               fontSize: 12,
             ),
           ),
@@ -361,15 +348,15 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
             child: LinearProgressIndicator(
               value: totalPertemuan == 0 ? 0.0 : overallPct / 100.0,
               minHeight: 6,
-              backgroundColor: Colors.white.withValues(alpha: 0.22),
-              valueColor: const AlwaysStoppedAnimation<Color>(Colors.white),
+              backgroundColor: summaryTone.accent.withValues(alpha: 0.16),
+              valueColor: AlwaysStoppedAnimation<Color>(summaryTone.accent),
             ),
           ),
           const SizedBox(height: 12),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
             decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: 0.16),
+              color: colors.surface.withValues(alpha: 0.72),
               borderRadius: BorderRadius.circular(12),
             ),
             child: Row(

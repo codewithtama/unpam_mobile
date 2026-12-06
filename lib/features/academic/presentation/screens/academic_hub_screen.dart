@@ -18,7 +18,6 @@ import '../../data/my_unpam_session.dart';
 import '../../domain/models/student_biodata_model.dart';
 import '../providers/academic_portal_provider.dart';
 import '../widgets/gpa_chart_card.dart';
-import '../../../../core/widgets/liquid_glass.dart';
 import '../../../../core/widgets/pastel_card_tone.dart';
 import '../../../../core/widgets/responsive_layout.dart';
 import '../../../../core/widgets/the_pams_loading.dart';
@@ -346,9 +345,15 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
                     child: Stack(
                       children: [
                         Positioned.fill(
-                          child: CustomPaint(
-                            painter: _CampusBannerPainter(
-                              isDark: context.isDarkMode,
+                          child: Container(
+                            decoration: BoxDecoration(
+                              color: colors.surfaceAlt,
+                              border: Border(
+                                bottom: BorderSide(
+                                  color: colors.border,
+                                  width: 1,
+                                ),
+                              ),
                             ),
                           ),
                         ),
@@ -356,7 +361,7 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
                           top: MediaQuery.of(context).padding.top + 6,
                           right: 10,
                           child: Material(
-                            color: Colors.black.withValues(alpha: 0.25),
+                            color: colors.surface.withValues(alpha: 0.9),
                             shape: const CircleBorder(),
                             child: IconButton(
                               tooltip: themeProv.isDarkMode
@@ -367,7 +372,7 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
                                 themeProv.isDarkMode
                                     ? Icons.light_mode_rounded
                                     : Icons.dark_mode_outlined,
-                                color: Colors.white,
+                                color: colors.textPrimary,
                                 size: 20,
                               ),
                             ),
@@ -514,8 +519,11 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
                 index: 0,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: LiquidGlassSurface(
-                    borderRadius: 20,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: colors.surfaceAlt,
+                      borderRadius: BorderRadius.circular(16),
+                    ),
                     padding: const EdgeInsets.all(14),
                   child: Column(
                     children: [
@@ -733,8 +741,11 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
                 index: 3,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: LiquidGlassSurface(
-                    borderRadius: 20,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: colors.surfaceAlt,
+                      borderRadius: BorderRadius.circular(16),
+                    ),
                     padding: const EdgeInsets.all(16),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -801,8 +812,11 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
                     onTap: session.isRefreshing
                         ? null
                         : () => reconnectPortal(context, _refresh),
-                    child: LiquidGlassSurface(
-                      borderRadius: 20,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: colors.surfaceAlt,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
                       padding: const EdgeInsets.all(14),
                       child: Row(
                         children: [
@@ -874,8 +888,12 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
                 index: 5,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: LiquidGlassSurface(
-                    borderRadius: 20,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: colors.surfaceAlt,
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    clipBehavior: Clip.antiAlias,
                     child: Column(
                       children: [
                         _ProfileActionTile(
@@ -1204,111 +1222,6 @@ class _ProfileActionTile extends StatelessWidget {
   }
 }
 
-class _CampusBannerPainter extends CustomPainter {
-  final bool isDark;
-
-  _CampusBannerPainter({required this.isDark});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final skyPaint = Paint()
-      ..shader = LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: isDark
-            ? const [Color(0xFF0F172A), Color(0xFF1E3A8A)]
-            : const [Color(0xFF60A5FA), Color(0xFFDBEAFE)],
-      ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
-    canvas.drawRect(Rect.fromLTWH(0, 0, size.width, size.height), skyPaint);
-
-    // Subtle clouds
-    final cloudPaint = Paint()
-      ..color = Colors.white.withValues(alpha: isDark ? 0.1 : 0.65);
-    canvas.drawCircle(
-        Offset(size.width * 0.16, size.height * 0.28), 18, cloudPaint);
-    canvas.drawCircle(
-        Offset(size.width * 0.22, size.height * 0.26), 22, cloudPaint);
-    canvas.drawCircle(
-        Offset(size.width * 0.78, size.height * 0.24), 20, cloudPaint);
-    canvas.drawCircle(
-        Offset(size.width * 0.84, size.height * 0.27), 16, cloudPaint);
-
-    // Campus buildings silhouette
-    final bldgMain = Paint()
-      ..color = isDark ? const Color(0xFF1E293B) : const Color(0xFFE2E8F0);
-    final bldgAccent = Paint()
-      ..color = isDark ? const Color(0xFF2563EB) : const Color(0xFF1E3A8A);
-    final windowPaint = Paint()
-      ..color = isDark
-          ? const Color(0xFF38BDF8).withValues(alpha: 0.4)
-          : const Color(0xFF93C5FD);
-
-    // Left wing
-    canvas.drawRect(
-      Rect.fromLTWH(size.width * 0.08, size.height * 0.42, size.width * 0.26,
-          size.height * 0.58),
-      bldgMain,
-    );
-    // Center tower
-    canvas.drawRect(
-      Rect.fromLTWH(size.width * 0.34, size.height * 0.28, size.width * 0.32,
-          size.height * 0.72),
-      bldgMain,
-    );
-    canvas.drawRect(
-      Rect.fromLTWH(
-          size.width * 0.32, size.height * 0.25, size.width * 0.36, 8),
-      bldgAccent,
-    );
-    // Right wing
-    canvas.drawRect(
-      Rect.fromLTWH(size.width * 0.66, size.height * 0.44, size.width * 0.26,
-          size.height * 0.56),
-      bldgMain,
-    );
-
-    // Windows grid on center tower
-    for (var row = 0; row < 4; row++) {
-      for (var col = 0; col < 4; col++) {
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(
-            Rect.fromLTWH(
-              size.width * 0.38 + col * (size.width * 0.065),
-              size.height * 0.36 + row * 18,
-              size.width * 0.04,
-              10,
-            ),
-            const Radius.circular(2),
-          ),
-          windowPaint,
-        );
-      }
-    }
-
-    // Green campus lawn & trees
-    final lawnPaint = Paint()
-      ..color = isDark ? const Color(0xFF065F46) : const Color(0xFF22C55E);
-    canvas.drawRect(
-      Rect.fromLTWH(0, size.height * 0.85, size.width, size.height * 0.15),
-      lawnPaint,
-    );
-    final treePaint = Paint()
-      ..color = isDark ? const Color(0xFF047857) : const Color(0xFF16A34A);
-    canvas.drawCircle(
-        Offset(size.width * 0.07, size.height * 0.82), 18, treePaint);
-    canvas.drawCircle(
-        Offset(size.width * 0.28, size.height * 0.84), 14, treePaint);
-    canvas.drawCircle(
-        Offset(size.width * 0.72, size.height * 0.84), 14, treePaint);
-    canvas.drawCircle(
-        Offset(size.width * 0.93, size.height * 0.82), 18, treePaint);
-  }
-
-  @override
-  bool shouldRepaint(covariant _CampusBannerPainter oldDelegate) =>
-      oldDelegate.isDark != isDark;
-}
-
 /// Dialog informasi aplikasi, versi terpasang, serta identitas & kontak pengembang.
 class AboutDeveloperDialog extends StatefulWidget {
   static const String developerName = 'codewithtama';
@@ -1386,12 +1299,12 @@ class _AboutDeveloperDialogState extends State<AboutDeveloperDialog> {
             width: 38,
             height: 38,
             decoration: BoxDecoration(
-              color: AppTheme.primaryBlue.withValues(alpha: 0.12),
+              color: context.appColors.accent.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(10),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.school_rounded,
-              color: AppTheme.primaryBlue,
+              color: context.appColors.accent,
               size: 20,
             ),
           ),
@@ -1448,10 +1361,10 @@ class _AboutDeveloperDialogState extends State<AboutDeveloperDialog> {
               children: [
                 Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.person_outline_rounded,
                       size: 16,
-                      color: AppTheme.primaryBlue,
+                      color: context.appColors.accent,
                     ),
                     const SizedBox(width: 8),
                     Expanded(
@@ -1486,10 +1399,10 @@ class _AboutDeveloperDialogState extends State<AboutDeveloperDialog> {
                     padding: const EdgeInsets.symmetric(vertical: 2),
                     child: Row(
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.email_outlined,
                           size: 16,
-                          color: AppTheme.primaryBlue,
+                          color: context.appColors.accent,
                         ),
                         const SizedBox(width: 8),
                         Expanded(

@@ -356,8 +356,11 @@ class _AiParaphraseScreenState extends State<AiParaphraseScreen> {
           }).toList(),
         ),
         const SizedBox(height: 8),
-        LiquidGlassSurface(
-          borderRadius: 12,
+        Container(
+          decoration: BoxDecoration(
+            color: colors.surfaceAlt,
+            borderRadius: BorderRadius.circular(12),
+          ),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
           child: Row(
             children: [
@@ -394,8 +397,11 @@ class _AiParaphraseScreenState extends State<AiParaphraseScreen> {
     int inputChars,
     AppColorTokens colors,
   ) {
-    return LiquidGlassSurface(
-      borderRadius: 16,
+    return Container(
+      decoration: BoxDecoration(
+        color: colors.surfaceAlt,
+        borderRadius: BorderRadius.circular(16),
+      ),
       padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -518,8 +524,11 @@ class _AiParaphraseScreenState extends State<AiParaphraseScreen> {
   }
 
   Widget _buildOptionsRow(AppColorTokens colors) {
-    return LiquidGlassSurface(
-      borderRadius: 14,
+    return Container(
+      decoration: BoxDecoration(
+        color: colors.surfaceAlt,
+        borderRadius: BorderRadius.circular(14),
+      ),
       child: SwitchListTile(
         dense: true,
         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
@@ -652,8 +661,12 @@ class _AiParaphraseScreenState extends State<AiParaphraseScreen> {
             ? '+$diff kata'
             : '$diff kata';
 
-    return LiquidGlassSurface(
-      borderRadius: 18,
+    return Container(
+      decoration: BoxDecoration(
+        color: colors.surfaceAlt,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

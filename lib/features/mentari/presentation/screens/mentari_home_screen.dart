@@ -4,7 +4,6 @@ import 'package:provider/provider.dart';
 import '../../../../core/constants/api_constants.dart';
 import '../../../../core/network/cloudflare_clearance_modal.dart';
 import '../../../../core/widgets/campus_curved_header.dart';
-import '../../../../core/widgets/liquid_glass.dart';
 import '../../../../core/widgets/responsive_layout.dart';
 import '../../../../theme/app_theme.dart';
 import '../../../academic/presentation/widgets/sso_auth_modal.dart';
@@ -392,8 +391,11 @@ class _MentariHomeScreenState extends State<MentariHomeScreen> {
                               ],
                             ),
                           ),
-                        LiquidGlassSurface(
-                          borderRadius: 18,
+                        Container(
+                          decoration: BoxDecoration(
+                            color: colors.surfaceAlt,
+                            borderRadius: BorderRadius.circular(16),
+                          ),
                           padding: const EdgeInsets.symmetric(
                             horizontal: 14,
                             vertical: 4,

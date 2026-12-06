@@ -172,9 +172,9 @@ class _ReleaseHistoryDialogState extends State<ReleaseHistoryDialog> {
   Widget _buildHeader() {
     return Container(
       padding: const EdgeInsets.fromLTRB(20, 16, 12, 14),
-      decoration: const BoxDecoration(
-        color: AppTheme.primaryBlue,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      decoration: BoxDecoration(
+        color: context.appColors.accent,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
       ),
       child: Row(
         children: [
@@ -259,15 +259,15 @@ class _ReleaseHistoryDialogState extends State<ReleaseHistoryDialog> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
               decoration: BoxDecoration(
-                color: AppTheme.primaryBlue.withAlpha(20),
+                color: context.appColors.accent.withAlpha(20),
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Text(
                 '${_releases.length} Rilis Terdata',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.bold,
-                  color: AppTheme.primaryBlue,
+                  color: context.appColors.accent,
                 ),
               ),
             ),
@@ -331,7 +331,7 @@ class _ReleaseHistoryDialogState extends State<ReleaseHistoryDialog> {
                 children: [
                   ElevatedButton.icon(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTheme.primaryBlue,
+                      backgroundColor: context.appColors.accent,
                       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                     ),
                     onPressed: _loadCurrentVersionAndReleases,
@@ -410,7 +410,7 @@ class _ReleaseHistoryDialogState extends State<ReleaseHistoryDialog> {
                   decoration: BoxDecoration(
                     color: isCurrent
                         ? AppTheme.successGreen
-                        : (isNewer ? AppTheme.accentGold : AppTheme.primaryBlue),
+                        : (isNewer ? AppTheme.accentGold : context.appColors.accent),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
@@ -556,7 +556,7 @@ class _ReleaseHistoryDialogState extends State<ReleaseHistoryDialog> {
                   const SizedBox(width: 6),
                   ElevatedButton.icon(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTheme.primaryBlue,
+                      backgroundColor: context.appColors.accent,
                       foregroundColor: Colors.white,
                       visualDensity: VisualDensity.compact,
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),

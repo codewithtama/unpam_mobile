@@ -130,7 +130,7 @@ class _MentariCourseDetailScreenState extends State<MentariCourseDetailScreen> {
         message: module.warningAlert!,
         confirmLabel: 'Buka Sekarang',
         cancelLabel: 'Tutup',
-        confirmColor: AppTheme.primaryBlue,
+        confirmColor: context.appColors.accent,
         fallbackIcon: Icons.info_outline_rounded,
       );
       if (proceed != true || !mounted) return;
@@ -1016,7 +1016,7 @@ class _MentariCourseDetailScreenState extends State<MentariCourseDetailScreen> {
                         width: double.infinity,
                         child: ElevatedButton.icon(
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: AppTheme.primaryBlue,
+                            backgroundColor: context.appColors.accent,
                             foregroundColor: Colors.white,
                             padding: const EdgeInsets.symmetric(vertical: 11),
                             shape: RoundedRectangleBorder(

@@ -793,15 +793,15 @@ class _SsoAuthModalState extends State<SsoAuthModal> {
                 width: double.infinity,
                 padding: const EdgeInsets.fromLTRB(12, 7, 8, 7),
                 decoration: BoxDecoration(
-                  color: AppTheme.primaryBlue.withValues(alpha: 0.08),
+                  color: context.appColors.accent.withValues(alpha: 0.08),
                   border: Border(bottom: BorderSide(color: colors.border)),
                 ),
                 child: Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.info_outline_rounded,
                       size: 16,
-                      color: AppTheme.primaryBlue,
+                      color: context.appColors.accent,
                     ),
                     const SizedBox(width: 8),
                     Expanded(

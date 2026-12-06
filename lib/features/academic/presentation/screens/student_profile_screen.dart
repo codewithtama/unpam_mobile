@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../../../core/network/cloudflare_clearance_modal.dart';
-import '../../../../core/widgets/liquid_glass.dart';
 import '../../../../core/widgets/the_pams_loading.dart';
 import '../../../../theme/app_theme.dart';
 import '../../data/portal_ai_text.dart';
@@ -183,7 +182,7 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
   }
 
   Widget _buildHeroProfileCard(BuildContext context, StudentBiodata biodata) {
-    final isDark = context.isDarkMode;
+    final colors = context.appColors;
     final initials = biodata.namaMahasiswa.isNotEmpty
         ? biodata.namaMahasiswa
             .split(' ')
@@ -194,21 +193,8 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
 
     return Container(
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: isDark
-              ? const [Color(0xFF1A2D6B), Color(0xFF2845C7)]
-              : const [Color(0xFF355CEB), Color(0xFF2845C7)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(18),
-        boxShadow: [
-          BoxShadow(
-            color: AppTheme.primaryBlue.withValues(alpha: isDark ? 0.28 : 0.24),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
-          ),
-        ],
+        color: colors.surfaceAlt,
+        borderRadius: BorderRadius.circular(16),
       ),
       padding: const EdgeInsets.all(20),
       child: Column(
@@ -241,10 +227,10 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
                                 ? const ThePamsMiniLoader(size: 26)
                                 : Text(
                                     initials,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 22,
                                       fontWeight: FontWeight.w800,
-                                      color: AppTheme.primaryBlue,
+                                      color: colors.accent,
                                     ),
                                   ),
                       ),
@@ -435,8 +421,11 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
     Color iconColor,
     AppColorTokens colors,
   ) {
-    return LiquidGlassSurface(
-      borderRadius: 16,
+    return Container(
+      decoration: BoxDecoration(
+        color: colors.surfaceAlt,
+        borderRadius: BorderRadius.circular(16),
+      ),
       padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 10),
       child: Column(
         children: [
@@ -480,8 +469,11 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
     final pmb = bundle.pmbDocument;
     final tg = bundle.telegramStatus;
 
-    return LiquidGlassSurface(
-      borderRadius: 16,
+    return Container(
+      decoration: BoxDecoration(
+        color: colors.surfaceAlt,
+        borderRadius: BorderRadius.circular(16),
+      ),
       padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -633,8 +625,11 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
     AcademicHistoryBundle history,
     AppColorTokens colors,
   ) {
-    return LiquidGlassSurface(
-      borderRadius: 16,
+    return Container(
+      decoration: BoxDecoration(
+        color: colors.surfaceAlt,
+        borderRadius: BorderRadius.circular(16),
+      ),
       padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -908,8 +903,11 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
   }
 
   Widget _buildCardContainer(List<Widget> children) {
-    return LiquidGlassSurface(
-      borderRadius: 16,
+    return Container(
+      decoration: BoxDecoration(
+        color: context.appColors.surfaceAlt,
+        borderRadius: BorderRadius.circular(16),
+      ),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       child: Column(children: children),
     );

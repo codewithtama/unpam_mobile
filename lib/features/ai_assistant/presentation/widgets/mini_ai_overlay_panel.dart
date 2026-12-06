@@ -192,9 +192,9 @@ class _MiniAiOverlayPanelState extends State<MiniAiOverlayPanel> {
                 ),
                 Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.psychology_alt_rounded,
-                      color: AppTheme.primaryBlue,
+                      color: context.appColors.accent,
                       size: 20,
                     ),
                     const SizedBox(width: 8),
@@ -236,7 +236,7 @@ class _MiniAiOverlayPanelState extends State<MiniAiOverlayPanel> {
                               ? Icons.cloud_done_rounded
                               : Icons.auto_awesome_rounded,
                           color: isSelected
-                              ? AppTheme.primaryBlue
+                              ? context.appColors.accent
                               : AppTheme.textMuted,
                           size: 20,
                         ),
@@ -247,7 +247,7 @@ class _MiniAiOverlayPanelState extends State<MiniAiOverlayPanel> {
                             fontWeight:
                                 isSelected ? FontWeight.bold : FontWeight.w500,
                             color: isSelected
-                                ? AppTheme.primaryBlue
+                                ? context.appColors.accent
                                 : AppTheme.textDark,
                           ),
                         ),
@@ -263,9 +263,9 @@ class _MiniAiOverlayPanelState extends State<MiniAiOverlayPanel> {
                           ),
                         ),
                         trailing: isSelected
-                            ? const Icon(
+                            ? Icon(
                                 Icons.check_circle_rounded,
-                                color: AppTheme.primaryBlue,
+                                color: context.appColors.accent,
                                 size: 18,
                               )
                             : null,
@@ -305,10 +305,10 @@ class _MiniAiOverlayPanelState extends State<MiniAiOverlayPanel> {
       elevation: 12,
       color: AppTheme.surfaceWhite,
       child: DecoratedBox(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           color: AppTheme.surfaceWhite,
           border: Border(
-            top: BorderSide(color: AppTheme.primaryBlue, width: 2.0),
+            top: BorderSide(color: context.appColors.accent, width: 2.0),
           ),
         ),
         child: Column(
@@ -357,21 +357,21 @@ class _MiniAiOverlayPanelState extends State<MiniAiOverlayPanel> {
                   vertical: 6,
                 ),
                 color: AppTheme.accentGoldLight.withOpacity(0.55),
-                child: const Row(
+                child: Row(
                   children: [
-                    SizedBox(
+                    const SizedBox(
                       width: 14,
                       height: 14,
                       child: ThePamsMiniLoader(size: 14, assetPath: ThePamsLottieAssets.aiThinking),
                     ),
-                    SizedBox(width: 8),
+                    const SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         'The PAMs AI sedang menelaah & menyusun jawaban...',
                         style: TextStyle(
                           fontSize: 11.5,
                           fontWeight: FontWeight.w600,
-                          color: AppTheme.primaryBlue,
+                          color: context.appColors.accent,
                         ),
                       ),
                     ),
@@ -450,8 +450,8 @@ class _MiniAiOverlayPanelState extends State<MiniAiOverlayPanel> {
       },
       child: Container(
         padding: const EdgeInsets.fromLTRB(12, 4, 6, 6),
-        decoration: const BoxDecoration(
-          color: AppTheme.primaryBlue,
+        decoration: BoxDecoration(
+          color: context.appColors.accent,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -671,12 +671,12 @@ class _MiniAiOverlayPanelState extends State<MiniAiOverlayPanel> {
           padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
           decoration: BoxDecoration(
             color: isPrimary
-                ? AppTheme.primaryBlue.withOpacity(0.1)
+                ? context.appColors.accent.withOpacity(0.1)
                 : AppTheme.bgGrey,
             borderRadius: BorderRadius.circular(14),
             border: Border.all(
               color: isPrimary
-                  ? AppTheme.primaryBlue.withOpacity(0.35)
+                  ? context.appColors.accent.withOpacity(0.35)
                   : AppTheme.cardBorder,
             ),
           ),
@@ -686,7 +686,7 @@ class _MiniAiOverlayPanelState extends State<MiniAiOverlayPanel> {
               Icon(
                 icon,
                 size: 13,
-                color: isPrimary ? AppTheme.primaryBlue : AppTheme.primaryLight,
+                color: isPrimary ? context.appColors.accent : AppTheme.primaryLight,
               ),
               const SizedBox(width: 4),
               Text(
@@ -695,7 +695,7 @@ class _MiniAiOverlayPanelState extends State<MiniAiOverlayPanel> {
                   fontSize: 11,
                   fontWeight: isPrimary ? FontWeight.bold : FontWeight.w600,
                   color:
-                      isPrimary ? AppTheme.primaryBlue : AppTheme.textDark,
+                      isPrimary ? context.appColors.accent : AppTheme.textDark,
                 ),
               ),
             ],
@@ -719,9 +719,9 @@ class _MiniAiOverlayPanelState extends State<MiniAiOverlayPanel> {
           margin: const EdgeInsets.symmetric(vertical: 3),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           constraints: BoxConstraints(maxWidth: screenW * 0.82),
-          decoration: const BoxDecoration(
-            color: AppTheme.primaryBlue,
-            borderRadius: BorderRadius.only(
+          decoration: BoxDecoration(
+            color: context.appColors.accent,
+            borderRadius: const BorderRadius.only(
               topLeft: Radius.circular(14),
               topRight: Radius.circular(4),
               bottomLeft: Radius.circular(14),
@@ -801,12 +801,12 @@ class _MiniAiOverlayPanelState extends State<MiniAiOverlayPanel> {
                         runSpacing: 2,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          const Text(
+                          Text(
                             'The PAMs AI',
                             style: TextStyle(
                               fontSize: 11.5,
                               fontWeight: FontWeight.bold,
-                              color: AppTheme.primaryBlue,
+                              color: context.appColors.accent,
                             ),
                           ),
                           if (metaLabel.isNotEmpty)
@@ -816,15 +816,15 @@ class _MiniAiOverlayPanelState extends State<MiniAiOverlayPanel> {
                                 vertical: 1.5,
                               ),
                               decoration: BoxDecoration(
-                                color: AppTheme.primaryBlue.withOpacity(0.08),
+                                color: context.appColors.accent.withOpacity(0.08),
                                 borderRadius: BorderRadius.circular(8),
                               ),
                               child: Text(
                                 metaLabel,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 9.5,
                                   fontWeight: FontWeight.w700,
-                                  color: AppTheme.primaryBlue,
+                                  color: context.appColors.accent,
                                 ),
                               ),
                             ),
@@ -851,24 +851,24 @@ class _MiniAiOverlayPanelState extends State<MiniAiOverlayPanel> {
                         vertical: 2,
                       ),
                       decoration: BoxDecoration(
-                        color: AppTheme.primaryBlue.withOpacity(0.08),
+                        color: context.appColors.accent.withOpacity(0.08),
                         borderRadius: BorderRadius.circular(6),
                       ),
-                      child: const Row(
+                      child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(
                             Icons.input_rounded,
                             size: 12,
-                            color: AppTheme.primaryBlue,
+                            color: context.appColors.accent,
                           ),
-                          SizedBox(width: 3),
+                          const SizedBox(width: 3),
                           Text(
                             'Sematkan ke Web',
                             style: TextStyle(
                               fontSize: 10,
                               fontWeight: FontWeight.w600,
-                              color: AppTheme.primaryBlue,
+                              color: context.appColors.accent,
                             ),
                           ),
                         ],
@@ -1113,7 +1113,7 @@ class _MiniAiOverlayPanelState extends State<MiniAiOverlayPanel> {
             child: Material(
               color: aiProv.isLoading
                   ? AppTheme.textMuted.withOpacity(0.4)
-                  : AppTheme.primaryBlue,
+                  : context.appColors.accent,
               shape: const CircleBorder(),
               child: InkWell(
                 customBorder: const CircleBorder(),

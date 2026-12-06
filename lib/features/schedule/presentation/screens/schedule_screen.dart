@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../../core/widgets/campus_curved_header.dart';
-import '../../../../core/widgets/liquid_glass.dart';
 import '../../../../core/widgets/responsive_layout.dart';
 import '../../../../core/widgets/the_pams_loading.dart';
 import '../../../../theme/app_theme.dart';
@@ -300,8 +299,11 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                                 runSpacing: 10,
                                 children: [
                                   for (final dl in scheduleProv.deadlines)
-                                    LiquidGlassSurface(
-                                      borderRadius: 16,
+                                    Container(
+                                      decoration: BoxDecoration(
+                                        color: colors.surfaceAlt,
+                                        borderRadius: BorderRadius.circular(16),
+                                      ),
                                       child: ListTile(
                                         onTap: () {
                                           if (dl.url.isNotEmpty) {
@@ -582,9 +584,12 @@ class _FilterDropdownPill<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    return LiquidGlassSurface(
+    return Container(
       height: 44,
-      borderRadius: 14,
+      decoration: BoxDecoration(
+        color: colors.surfaceAlt,
+        borderRadius: BorderRadius.circular(14),
+      ),
       padding: const EdgeInsets.symmetric(horizontal: 12),
       child: Row(
         children: [

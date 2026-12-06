@@ -65,12 +65,12 @@ class _LoginTutorialDialogState extends State<LoginTutorialDialog> {
                     width: 40,
                     height: 40,
                     decoration: BoxDecoration(
-                      color: AppTheme.primaryBlue.withValues(alpha: 0.12),
+                      color: context.appColors.accent.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.route_rounded,
-                      color: AppTheme.primaryBlue,
+                      color: context.appColors.accent,
                       size: 22,
                     ),
                   ),
@@ -212,7 +212,7 @@ class _TutorialStepCard extends StatelessWidget {
             height: 28,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: AppTheme.primaryBlue,
+              color: context.appColors.accent,
               borderRadius: BorderRadius.circular(8),
             ),
             child: Text(
@@ -231,7 +231,7 @@ class _TutorialStepCard extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    Icon(icon, size: 15, color: AppTheme.primaryBlue),
+                    Icon(icon, size: 15, color: context.appColors.accent),
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(

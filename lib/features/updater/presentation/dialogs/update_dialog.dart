@@ -140,7 +140,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
       title: Container(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
         decoration: BoxDecoration(
-          color: AppTheme.primaryBlue.withOpacity(0.06),
+          color: context.appColors.accent.withOpacity(0.06),
           borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
           border: Border(bottom: BorderSide(color: AppTheme.cardBorder.withOpacity(0.5))),
         ),
@@ -149,7 +149,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
             Container(
               padding: const EdgeInsets.all(4),
               decoration: BoxDecoration(
-                color: AppTheme.primaryBlue.withValues(alpha: 0.12),
+                color: context.appColors.accent.withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(12),
               ),
               child: const ThePamsLottie(
@@ -275,7 +275,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
                 minHeight: 8,
                 borderRadius: BorderRadius.circular(4),
                 backgroundColor: Colors.grey.shade200,
-                color: AppTheme.primaryBlue,
+                color: context.appColors.accent,
               ),
               const SizedBox(height: 6),
               Row(
@@ -283,7 +283,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
                 children: [
                   Text(
                     '${(_progress * 100).toInt()}% Mengunduh...',
-                    style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: AppTheme.primaryBlue),
+                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: context.appColors.accent),
                   ),
                   if (_totalBytes > 0)
                     Text(
@@ -372,7 +372,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
             ),
           ElevatedButton.icon(
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.primaryBlue,
+              backgroundColor: context.appColors.accent,
               foregroundColor: Colors.white,
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             ),

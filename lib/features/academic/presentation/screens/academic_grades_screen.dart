@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../../../../core/widgets/liquid_glass.dart';
 import '../../../../core/widgets/pastel_card_tone.dart';
 import '../../../../theme/app_theme.dart';
 import '../../data/portal_ai_text.dart';
@@ -169,7 +168,7 @@ class _AcademicGradesScreenState extends State<AcademicGradesScreen> {
   }
 
   Widget _buildHeroGpaCard(BuildContext context, AcademicGradesResponse data) {
-    final isDark = context.isDarkMode;
+    final colors = context.appColors;
     final sksLulus = data.mutu?.totalSksPassed ?? 0;
     final sksAmbil = data.mutu?.totalSksTaken ?? 0;
     final totalMutu = data.mutu?.totalMutuPassed ?? 0.0;
@@ -177,21 +176,8 @@ class _AcademicGradesScreenState extends State<AcademicGradesScreen> {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: isDark
-              ? const [Color(0xFF1A2D6B), Color(0xFF2845C7)]
-              : const [Color(0xFF355CEB), Color(0xFF2845C7)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(18),
-        boxShadow: [
-          BoxShadow(
-            color: AppTheme.primaryBlue.withValues(alpha: isDark ? 0.28 : 0.24),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
-          ),
-        ],
+        color: colors.surfaceAlt,
+        borderRadius: BorderRadius.circular(16),
       ),
       child: Column(
         children: [
@@ -327,8 +313,11 @@ class _AcademicGradesScreenState extends State<AcademicGradesScreen> {
   }
 
   Widget _buildSearchField(AppColorTokens colors) {
-    return LiquidGlassSurface(
-      borderRadius: 16,
+    return Container(
+      decoration: BoxDecoration(
+        color: colors.surfaceAlt,
+        borderRadius: BorderRadius.circular(16),
+      ),
       child: TextField(
         controller: _searchController,
         style: TextStyle(color: colors.textPrimary, fontSize: 13.5),
@@ -628,8 +617,11 @@ class _AcademicGradesScreenState extends State<AcademicGradesScreen> {
   }
 
   Widget _buildEmptyResults(AppColorTokens colors) {
-    return LiquidGlassSurface(
-      borderRadius: 18,
+    return Container(
+      decoration: BoxDecoration(
+        color: colors.surfaceAlt,
+        borderRadius: BorderRadius.circular(16),
+      ),
       padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 20),
       child: Column(
         children: [

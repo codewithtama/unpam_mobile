@@ -815,10 +815,10 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
                               children: [
                                 Row(
                                   children: [
-                                    const Icon(
+                                    Icon(
                                       Icons.question_answer_rounded,
                                       size: 15,
-                                      color: AppTheme.primaryBlue,
+                                      color: context.appColors.accent,
                                     ),
                                     const SizedBox(width: 6),
                                     Expanded(
@@ -899,7 +899,7 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
                                                 visualDensity:
                                                     VisualDensity.compact,
                                                 backgroundColor:
-                                                    AppTheme.primaryBlue,
+                                                    context.appColors.accent,
                                                 foregroundColor: Colors.white,
                                               ),
                                               onPressed: () {

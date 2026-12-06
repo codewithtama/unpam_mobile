@@ -143,10 +143,7 @@ class MyUnpamMenuSheet extends StatelessWidget {
                         ),
                         decoration: BoxDecoration(
                           color: colors.accentMuted,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color: colors.accent.withValues(alpha: 0.22),
-                          ),
+                          borderRadius: BorderRadius.circular(16),
                         ),
                         child: Row(
                           children: [

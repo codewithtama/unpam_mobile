@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../../../../core/widgets/liquid_glass.dart';
 import '../../../../core/widgets/pastel_card_tone.dart';
 import '../../../../theme/app_theme.dart';
 import '../../data/portal_ai_text.dart';
@@ -137,28 +136,15 @@ class _LectureScheduleScreenState extends State<LectureScheduleScreen> {
     BuildContext context,
     LectureScheduleResponse data,
   ) {
-    final isDark = context.isDarkMode;
+    final colors = context.appColors;
     final semName = data.semester?.namaSemesterRegistrasi ?? 'Semester Berjalan';
     final mhs = data.mahasiswa;
 
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: isDark
-              ? const [Color(0xFF1A2D6B), Color(0xFF2845C7)]
-              : const [Color(0xFF355CEB), Color(0xFF2845C7)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(18),
-        boxShadow: [
-          BoxShadow(
-            color: AppTheme.primaryBlue.withValues(alpha: isDark ? 0.28 : 0.22),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
-          ),
-        ],
+        color: colors.surfaceAlt,
+        borderRadius: BorderRadius.circular(16),
       ),
       child: Row(
         children: [
@@ -204,8 +190,11 @@ class _LectureScheduleScreenState extends State<LectureScheduleScreen> {
   }
 
   Widget _buildPeriodSegment(AppColorTokens colors) {
-    return LiquidGlassSurface(
-      borderRadius: 14,
+    return Container(
+      decoration: BoxDecoration(
+        color: colors.surfaceAlt,
+        borderRadius: BorderRadius.circular(14),
+      ),
       padding: const EdgeInsets.all(4),
       child: Row(
         children: [
@@ -461,8 +450,11 @@ class _LectureScheduleScreenState extends State<LectureScheduleScreen> {
   }
 
   Widget _buildEmptySchedule(AppColorTokens colors) {
-    return LiquidGlassSurface(
-      borderRadius: 18,
+    return Container(
+      decoration: BoxDecoration(
+        color: colors.surfaceAlt,
+        borderRadius: BorderRadius.circular(16),
+      ),
       padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 20),
       child: Column(
         children: [

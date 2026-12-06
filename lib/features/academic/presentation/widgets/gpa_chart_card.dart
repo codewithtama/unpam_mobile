@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import '../../../../core/widgets/liquid_glass.dart';
 import '../../../../theme/app_theme.dart';
 import '../../domain/models/academic_extra_models.dart';
 import '../../domain/models/academic_grades_model.dart';
@@ -137,8 +136,11 @@ class GpaChartCard extends StatelessWidget {
             : (fallbackIpk != null && fallbackIpk! > 0 ? fallbackIpk : null));
     final latestIps = points.isNotEmpty ? points.last.ips : null;
 
-    return LiquidGlassSurface(
-      borderRadius: 20,
+    return Container(
+      decoration: BoxDecoration(
+        color: colors.surfaceAlt,
+        borderRadius: BorderRadius.circular(16),
+      ),
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

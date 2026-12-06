@@ -8,7 +8,6 @@ import '../../../../core/providers/theme_provider.dart';
 import '../../../../core/services/notification_service.dart';
 import '../../../../core/services/storage_service.dart';
 import '../../../../core/utils/portal_token_utils.dart';
-import '../../../../core/widgets/liquid_glass.dart';
 import '../../../../core/widgets/pastel_card_tone.dart';
 import '../../../../core/widgets/responsive_layout.dart';
 import '../../../../core/widgets/the_pams_loading.dart';
@@ -816,8 +815,11 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                         if (session.needsLogin && mentari.hasCourses) {
                           return Padding(
                             padding: const EdgeInsets.only(bottom: 12),
-                            child: LiquidGlassSurface(
-                              borderRadius: 14,
+                            child: Container(
+                              decoration: BoxDecoration(
+                                color: ctx.appColors.surfaceAlt,
+                                borderRadius: BorderRadius.circular(16),
+                              ),
                               padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
                               child: Row(
                                 children: [
@@ -1162,9 +1164,8 @@ class _GlobalSearchBar extends StatelessWidget {
     final colors = context.appColors;
     return Container(
       decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: colors.border),
+        color: colors.surfaceAlt,
+        borderRadius: BorderRadius.circular(16),
       ),
       child: TextField(
         controller: controller,
@@ -1452,13 +1453,10 @@ class _MentariOverviewBanner extends StatelessWidget {
     required this.onOpenMentari,
   });
 
-  static const List<Color> _heroGradient = [
-    Color(0xFF1D4ED8),
-    Color(0xFF2563EB),
-  ];
-
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final tone = PastelCardTone.of(context, 2);
     final Widget child;
     if (isLoading && courses.isEmpty) {
       child = const HomeHeroLoadingSkeleton(key: ValueKey('hero-skeleton'));
@@ -1468,34 +1466,30 @@ class _MentariOverviewBanner extends StatelessWidget {
         width: double.infinity,
         padding: const EdgeInsets.all(18),
         decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            colors: _heroGradient,
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
+          color: tone.background,
           borderRadius: BorderRadius.circular(20),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
+            Text(
               'Mentari E-Learning',
               style: TextStyle(
-                color: Colors.white,
+                color: colors.textPrimary,
                 fontSize: 17,
                 fontWeight: FontWeight.w800,
               ),
             ),
             const SizedBox(height: 6),
-            const Text(
+            Text(
               'Hubungkan akun Satu UNPAM (SSO) untuk membuka Mentari LMS, Jadwal, Presensi, dan Asisten AI.',
-              style: TextStyle(color: Colors.white70, fontSize: 12.5),
+              style: TextStyle(color: colors.textMuted, fontSize: 12.5),
             ),
             const SizedBox(height: 14),
-            ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.white,
-                foregroundColor: _heroGradient.first,
+            FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: tone.accent,
+                foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 16,
                   vertical: 11,
@@ -1526,19 +1520,8 @@ class _MentariOverviewBanner extends StatelessWidget {
         width: double.infinity,
         padding: const EdgeInsets.fromLTRB(18, 16, 16, 16),
         decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            colors: _heroGradient,
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
+          color: tone.background,
           borderRadius: BorderRadius.circular(20),
-          boxShadow: [
-            BoxShadow(
-              color: _heroGradient.first.withValues(alpha: 0.22),
-              blurRadius: 16,
-              offset: const Offset(0, 6),
-            ),
-          ],
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1551,7 +1534,7 @@ class _MentariOverviewBanner extends StatelessWidget {
                     vertical: 5,
                   ),
                   decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.16),
+                    color: tone.accent.withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(999),
                   ),
                   child: Row(
@@ -1561,7 +1544,7 @@ class _MentariOverviewBanner extends StatelessWidget {
                         hasPending
                             ? Icons.pending_actions_rounded
                             : Icons.verified_rounded,
-                        color: Colors.white,
+                        color: tone.accent,
                         size: 14,
                       ),
                       const SizedBox(width: 6),
@@ -1569,8 +1552,8 @@ class _MentariOverviewBanner extends StatelessWidget {
                         hasPending
                             ? '$pendingTotal Jadwal Tugas Aktif'
                             : 'Belum ada tugas aktif',
-                        style: const TextStyle(
-                          color: Colors.white,
+                        style: TextStyle(
+                          color: tone.accent,
                           fontSize: 11.5,
                           fontWeight: FontWeight.w700,
                         ),
@@ -1584,7 +1567,7 @@ class _MentariOverviewBanner extends StatelessWidget {
                     child: Container(
                       padding: const EdgeInsets.fromLTRB(8, 4, 10, 4),
                       decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.18),
+                        color: tone.accent.withValues(alpha: 0.14),
                         borderRadius: BorderRadius.circular(999),
                       ),
                       child: Row(
@@ -1600,8 +1583,8 @@ class _MentariOverviewBanner extends StatelessWidget {
                               isLoading ? 'Memuat MK...' : 'Cek forum...',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Colors.white,
+                              style: TextStyle(
+                                color: tone.accent,
                                 fontSize: 11,
                                 fontWeight: FontWeight.w700,
                               ),
@@ -1616,8 +1599,8 @@ class _MentariOverviewBanner extends StatelessWidget {
             const SizedBox(height: 10),
             Text(
               '${courses.length} Mata Kuliah Aktif',
-              style: const TextStyle(
-                color: Colors.white,
+              style: TextStyle(
+                color: colors.textPrimary,
                 fontSize: 18,
                 fontWeight: FontWeight.w800,
                 letterSpacing: -0.3,
@@ -1628,8 +1611,8 @@ class _MentariOverviewBanner extends StatelessWidget {
               hasPending
                   ? 'Selesaikan pretest, forum, posttest, dan kuesioner langsung dari daftar di bawah.'
                   : 'Tidak ada tugas pertemuan yang tertunda saat ini.',
-              style: const TextStyle(
-                color: Colors.white70,
+              style: TextStyle(
+                color: colors.textMuted,
                 fontSize: 12.5,
                 height: 1.35,
               ),
@@ -1637,10 +1620,10 @@ class _MentariOverviewBanner extends StatelessWidget {
             const SizedBox(height: 14),
             Row(
               children: [
-                ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    foregroundColor: _heroGradient.first,
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: tone.accent,
+                    foregroundColor: Colors.white,
                     elevation: 0,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 14,
@@ -1668,8 +1651,8 @@ class _MentariOverviewBanner extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.end,
-                    style: const TextStyle(
-                      color: Colors.white70,
+                    style: TextStyle(
+                      color: colors.textMuted,
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
                     ),
@@ -2000,9 +1983,12 @@ class _VerticalMentariCoursesSection extends StatelessWidget {
                       : 'Memeriksa forum diskusi yang sedang dibuka...',
                 )
               : filtered.isEmpty
-                  ? LiquidGlassSurface(
+                  ? Container(
                       key: const ValueKey('courses-empty'),
-                      borderRadius: 16,
+                      decoration: BoxDecoration(
+                        color: colors.surfaceAlt,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
                       padding: const EdgeInsets.all(18),
                       child: Row(
                         children: [
@@ -2425,8 +2411,11 @@ class AiApiKeyReminderBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    return LiquidGlassSurface(
-      borderRadius: 14,
+    return Container(
+      decoration: BoxDecoration(
+        color: colors.surfaceAlt,
+        borderRadius: BorderRadius.circular(16),
+      ),
       padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
       child: Row(
         children: [
@@ -2434,7 +2423,7 @@ class AiApiKeyReminderBanner extends StatelessWidget {
             width: 34,
             height: 34,
             decoration: BoxDecoration(
-              color: AppTheme.primaryBlue.withValues(alpha: 0.12),
+              color: colors.accent.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(10),
             ),
             child: const Icon(
