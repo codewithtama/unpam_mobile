@@ -692,7 +692,6 @@ class _MentariNativeQuizScreenState extends State<MentariNativeQuizScreen> {
             decoration: BoxDecoration(
               color: colors.surface,
               borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: colors.border),
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -749,7 +748,6 @@ class _MentariNativeQuizScreenState extends State<MentariNativeQuizScreen> {
             decoration: BoxDecoration(
               color: colors.surface,
               borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: colors.border),
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -852,7 +850,6 @@ class _MentariNativeQuizScreenState extends State<MentariNativeQuizScreen> {
                       decoration: BoxDecoration(
                         color: colors.surfaceAlt,
                         borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: colors.border),
                       ),
                       child: Text(
                         '$answeredCount/${_questions.length} • $aiModelName',
@@ -951,163 +948,106 @@ class _MentariNativeQuizScreenState extends State<MentariNativeQuizScreen> {
         ),
         Divider(height: 1, color: colors.border),
 
-        if (currentQuestion != null)
+        if (_questions.isNotEmpty)
           Expanded(
-            child: ListView(
+            child: ListView.separated(
               padding: const EdgeInsets.all(16),
-              children: [
-                Container(
+              itemCount: _questions.length,
+              separatorBuilder: (_, __) => const SizedBox(height: 14),
+              itemBuilder: (context, qIdx) {
+                final q = _questions[qIdx];
+                final tone = PastelCardTone.of(context, qIdx);
+                return Container(
                   padding: const EdgeInsets.all(18),
                   decoration: BoxDecoration(
-                    color: colors.surface,
+                    color: tone.background,
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: colors.border),
                   ),
-                  child: Text(
-                    currentQuestion.questionText,
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      color: colors.textPrimary,
-                      height: 1.45,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                ...currentQuestion.options.map((opt) {
-                  final isSelected = currentQuestion.selectedOptionId == opt.id;
-                  final isAiRec =
-                      currentQuestion.aiRecommendedOptionId == opt.id;
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(16),
-                      onTap: () => _selectOption(_currentIndex, opt.id),
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 160),
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: isSelected
-                              ? AppTheme.primaryLight
-                              : colors.surface,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                            color: isSelected
-                                ? AppTheme.primaryLight
-                                : (isAiRec
-                                    ? AppTheme.accentGold
-                                    : colors.border),
-                            width: isSelected || isAiRec ? 1.6 : 1,
-                          ),
-                        ),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Container(
-                              width: 28,
-                              height: 28,
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(
-                                color: isSelected
-                                    ? Colors.white.withValues(alpha: 0.22)
-                                    : colors.surfaceAlt,
-                                shape: BoxShape.circle,
-                              ),
-                              child: Text(
-                                opt.label,
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w800,
-                                  color:
-                                      isSelected ? Colors.white : colors.accent,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Text(
-                                opt.text,
-                                style: TextStyle(
-                                  fontSize: 13.5,
-                                  height: 1.4,
-                                  color: isSelected
-                                      ? Colors.white
-                                      : colors.textPrimary,
-                                  fontWeight: isSelected
-                                      ? FontWeight.w600
-                                      : FontWeight.w400,
-                                ),
-                              ),
-                            ),
-                          ],
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Soal ${qIdx + 1} dari ${_questions.length}',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: tone.accent,
                         ),
                       ),
-                    ),
-                  );
-                }),
-                if (currentQuestion.aiExplanation != null) ...[
-                  const SizedBox(height: 6),
-                  Builder(
-                    builder: (_) {
-                      final isFailed = (currentQuestion.aiConfidence ?? 100) == 0;
-                      final accentColor = isFailed
-                          ? AppTheme.dangerRed
-                          : AppTheme.accentGold;
-                      final sourceText = currentQuestion.aiSourceLabel;
-                      final conf = currentQuestion.aiConfidence;
-                      return Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: accentColor.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color: accentColor.withValues(alpha: 0.45),
-                          ),
+                      const SizedBox(height: 8),
+                      Text(
+                        q.questionText,
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: colors.textPrimary,
+                          height: 1.45,
                         ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            if (sourceText != null &&
-                                sourceText.isNotEmpty) ...[
-                              Row(
+                      ),
+                      const SizedBox(height: 12),
+                      ...q.options.map((opt) {
+                        final isSelected = q.selectedOptionId == opt.id;
+                        final isAiRec = q.aiRecommendedOptionId == opt.id;
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: () => _selectOption(qIdx, opt.id),
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 160),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 12,
+                              ),
+                              decoration: BoxDecoration(
+                                color: isSelected
+                                    ? tone.accent
+                                    : colors.surface.withValues(alpha: 0.78),
+                                borderRadius: BorderRadius.circular(12),
+                                border: isAiRec && !isSelected
+                                    ? Border.all(
+                                        color: AppTheme.accentGold,
+                                        width: 1.5,
+                                      )
+                                    : null,
+                              ),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Icon(
-                                    isFailed
-                                        ? Icons.warning_amber_rounded
-                                        : Icons.auto_awesome_rounded,
-                                    size: 16,
-                                    color: accentColor,
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    conf != null && conf > 0
-                                        ? '$sourceText • Yakin $conf%'
-                                        : sourceText,
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w800,
-                                      color: accentColor,
+                                  Expanded(
+                                    child: Text(
+                                      opt.text,
+                                      style: TextStyle(
+                                        fontSize: 13.5,
+                                        fontWeight: isSelected
+                                            ? FontWeight.w700
+                                            : FontWeight.w500,
+                                        color: isSelected
+                                            ? Colors.white
+                                            : colors.textPrimary,
+                                      ),
                                     ),
                                   ),
+                                  if (isAiRec) ...[
+                                    const SizedBox(width: 8),
+                                    Icon(
+                                      Icons.auto_awesome_rounded,
+                                      size: 16,
+                                      color: isSelected
+                                          ? Colors.white
+                                          : AppTheme.accentGold,
+                                    ),
+                                  ],
                                 ],
                               ),
-                              const SizedBox(height: 6),
-                            ],
-                            Text(
-                              currentQuestion.aiExplanation!,
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                color: colors.textPrimary,
-                                height: 1.4,
-                              ),
                             ),
-                          ],
-                        ),
-                      );
-                    },
+                          ),
+                        );
+                      }),
+                    ],
                   ),
-                ],
-              ],
+                );
+              },
             ),
           ),
 
