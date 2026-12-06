@@ -45,11 +45,11 @@ void main() {
         await tester.pumpWidget(
           MaterialApp(
             theme: AppTheme.lightTheme,
-            home: Scaffold(
+            home: const Scaffold(
               body: SingleChildScrollView(
-                padding: const EdgeInsets.all(16),
+                padding: EdgeInsets.all(16),
                 child: Column(
-                  children: const [
+                  children: [
                     SizedBox(height: 380, child: ScheduleLoadingSkeleton()),
                     SizedBox(height: 16),
                     SizedBox(height: 380, child: AttendanceLoadingSkeleton()),

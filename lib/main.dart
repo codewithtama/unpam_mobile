@@ -10,6 +10,7 @@ import 'core/providers/theme_provider.dart';
 import 'core/services/storage_service.dart';
 import 'core/services/ai_service.dart';
 import 'core/services/biometric_auth_service.dart';
+import 'core/services/background_watcher_service.dart';
 import 'core/services/notification_service.dart';
 import 'features/ai_assistant/presentation/providers/ai_provider.dart';
 import 'features/auth/presentation/providers/biometric_provider.dart';
@@ -103,6 +104,7 @@ void main() async {
   // Inisialisasi notifikasi & pengingat secara non-blocking setelah UI tampil
   unawaited(NotificationService().initialize());
   unawaited(DeadlineReminderService().initialize());
+  unawaited(BackgroundWatcherService().initializeAndSchedule());
 }
 
 class ThePamsApp extends StatelessWidget {

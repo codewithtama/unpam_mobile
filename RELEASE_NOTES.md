@@ -1,6 +1,12 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.99 (Terbaru)
+## Versi 1.0.100 (Terbaru)
+
+- **Pemantau Forum & Tenggat di Latar Belakang (`Background Watcher`)**:
+  - Aplikasi kini memindai balasan forum diskusi Mentari secara berkala (±15 menit saat ada koneksi internet) meskipun aplikasi sedang ditutup, dan langsung memunculkan notifikasi pop-up di layar HP.
+  - Menambahkan toggle **Pantau Forum di Latar Belakang** di halaman Profil beserta catatan waktu pengecekan latar terakhir.
+
+## Versi 1.0.99
 
 - **Animasi Loading Lengkap di Seluruh Menu (Jadwal, Presensi, E-Learning, Profile)**:
   - **Jadwal**: Shimmer skeleton grup hari & kartu jadwal, pill sinkronisasi `Memperbarui jadwal kuliah...`, serta transisi masuk halus.

@@ -1,7 +1,7 @@
 name: unpam_mobile
 description: "The PAMs - Portal Perkuliahan & Akademik Terpadu"
 publish_to: 'none'
-version: 1.0.99+99
+version: 1.0.100+100
 
 environment:
   sdk: '>=3.0.0 <4.0.0'
@@ -31,6 +31,7 @@ dependencies:
   device_info_plus: ^13.3.0
   html: ^0.15.7
   lottie: ^3.1.2
+  workmanager: ^0.5.2
 
 dev_dependencies:
   flutter_test:

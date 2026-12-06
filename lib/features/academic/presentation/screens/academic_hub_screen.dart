@@ -9,6 +9,7 @@ import '../../../updater/presentation/dialogs/update_dialog.dart';
 import '../../../../core/network/cloudflare_clearance_modal.dart';
 import '../../../../core/providers/theme_provider.dart';
 import '../../../../core/services/app_cache_cleanup_service.dart';
+import '../../../../core/services/background_watcher_service.dart';
 import '../../../../core/services/storage_service.dart';
 import '../../../../theme/app_theme.dart';
 import '../../../mentari/presentation/providers/mentari_provider.dart';
@@ -46,12 +47,18 @@ class AcademicHubScreen extends StatefulWidget {
 class _AcademicHubScreenState extends State<AcademicHubScreen> {
   final UpdateCheckerService _updateChecker = UpdateCheckerService();
   bool _isCheckingUpdate = false;
+  bool _isBackgroundWatcherEnabled = true;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      final prefs = context.read<StorageService>().rawPreferences;
+      setState(() {
+        _isBackgroundWatcherEnabled =
+            BackgroundWatcherService.isEnabledFromPrefs(prefs);
+      });
       final portal = context.read<AcademicPortalProvider>();
       if (!portal.biodata.hasData && !portal.biodata.isLoading) {
         portal.fetchBiodata();
@@ -178,6 +185,21 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
       context: context,
       builder: (_) => const AboutDeveloperDialog(),
     );
+  }
+
+  String _backgroundWatcherSubtitle(StorageService storage) {
+    if (!_isBackgroundWatcherEnabled) {
+      return 'Nonaktif • Hanya cek forum saat aplikasi dibuka';
+    }
+    final lastRun = BackgroundWatcherService.lastRunAtFromPrefs(
+      storage.rawPreferences,
+    );
+    if (lastRun == null) {
+      return 'Aktif • Cek otomatis ±15 menit saat ada internet';
+    }
+    final hh = lastRun.hour.toString().padLeft(2, '0');
+    final mm = lastRun.minute.toString().padLeft(2, '0');
+    return 'Aktif • Terakhir cek latar pukul $hh:$mm';
   }
 
   Future<void> _confirmClearCache() async {
@@ -874,6 +896,44 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
                           icon: Icons.lock_outline_rounded,
                           title: 'Ganti Password',
                           onTap: () => NativeChangePasswordSheet.show(context),
+                        ),
+                        Divider(height: 1, color: colors.border),
+                        SwitchListTile.adaptive(
+                          secondary: Icon(
+                            Icons.notifications_active_outlined,
+                            color: colors.textMuted,
+                            size: 20,
+                          ),
+                          title: Text(
+                            'Pantau Forum di Latar Belakang',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              color: colors.textPrimary,
+                            ),
+                          ),
+                          subtitle: Text(
+                            _backgroundWatcherSubtitle(storage),
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: colors.textMuted,
+                            ),
+                          ),
+                          value: _isBackgroundWatcherEnabled,
+                          onChanged: (val) async {
+                            setState(() => _isBackgroundWatcherEnabled = val);
+                            await BackgroundWatcherService().setEnabled(
+                              val,
+                              prefs: storage.rawPreferences,
+                            );
+                            if (!context.mounted) return;
+                            ThePamsToast.info(
+                              context,
+                              val
+                                  ? 'Pemantau forum latar belakang diaktifkan (cek berkala ±15 menit).'
+                                  : 'Pemantau forum latar belakang dimatikan.',
+                            );
+                          },
                         ),
                         Divider(height: 1, color: colors.border),
                         _ProfileActionTile(
