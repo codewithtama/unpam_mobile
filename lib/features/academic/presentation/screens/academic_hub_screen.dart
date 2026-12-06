@@ -7,7 +7,6 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../updater/data/update_checker_service.dart';
 import '../../../updater/presentation/dialogs/update_dialog.dart';
 import '../../../../core/network/cloudflare_clearance_modal.dart';
-import '../../../../core/providers/theme_provider.dart';
 import '../../../../core/services/app_cache_cleanup_service.dart';
 import '../../../../core/services/background_watcher_service.dart';
 import '../../../../core/services/storage_service.dart';
@@ -18,6 +17,7 @@ import '../../data/my_unpam_session.dart';
 import '../../domain/models/student_biodata_model.dart';
 import '../providers/academic_portal_provider.dart';
 import '../widgets/gpa_chart_card.dart';
+import '../../../../core/widgets/campus_curved_header.dart';
 import '../../../../core/widgets/pastel_card_tone.dart';
 import '../../../../core/widgets/responsive_layout.dart';
 import '../../../../core/widgets/the_pams_loading.dart';
@@ -261,7 +261,6 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    final themeProv = context.watch<ThemeProvider>();
     final portal = context.watch<AcademicPortalProvider>();
     final mentari = context.watch<MentariProvider>();
     final storage = context.read<StorageService>();
@@ -334,56 +333,15 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.only(bottom: 32),
             children: [
-              // Header Banner Kampus + Avatar Overlapping
-              Stack(
-                clipBehavior: Clip.none,
-                alignment: Alignment.bottomCenter,
-                children: [
-                  SizedBox(
-                    height: 104,
-                    width: double.infinity,
-                    child: Stack(
-                      children: [
-                        Positioned.fill(
-                          child: Container(
-                            decoration: BoxDecoration(
-                              color: colors.surfaceAlt,
-                              border: Border(
-                                bottom: BorderSide(
-                                  color: colors.border,
-                                  width: 1,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        Positioned(
-                          top: MediaQuery.of(context).padding.top + 6,
-                          right: 10,
-                          child: Material(
-                            color: colors.surface.withValues(alpha: 0.9),
-                            shape: const CircleBorder(),
-                            child: IconButton(
-                              tooltip: themeProv.isDarkMode
-                                  ? 'Mode Terang'
-                                  : 'Mode Gelap',
-                              onPressed: () => themeProv.toggleTheme(),
-                              icon: Icon(
-                                themeProv.isDarkMode
-                                    ? Icons.light_mode_rounded
-                                    : Icons.dark_mode_outlined,
-                                color: colors.textPrimary,
-                                size: 20,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Positioned(
-                    bottom: -46,
-                    child: GestureDetector(
+              CampusCurvedHeader(
+                title: 'Profil Mahasiswa',
+                subtitle: effectiveBiodata.nim.isNotEmpty
+                    ? 'NIM ${effectiveBiodata.nim}'
+                    : 'Portal Akademik UNPAM',
+              ),
+              const SizedBox(height: 18),
+              Center(
+                child: GestureDetector(
                       onTap: () => _reloadStudentPhoto(portal),
                       child: Stack(
                         clipBehavior: Clip.none,
@@ -446,10 +404,8 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
                         ],
                       ),
                     ),
-                  ),
-                ],
               ),
-              const SizedBox(height: 54),
+              const SizedBox(height: 12),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 20),
                 child: AnimatedSwitcher(
