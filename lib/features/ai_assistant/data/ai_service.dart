@@ -2275,15 +2275,16 @@ class AiService {
       ]);
     }
 
-    if (lower.contains('izin menanggapi pendapat dari rekan')) {
+    if (lower.contains('pendapat teman sekelas') ||
+        lower.contains('izin menanggapi pendapat dari rekan')) {
       final nameMatch = RegExp(
-        r'Izin menanggapi pendapat dari rekan\s+([^,\n"\x27]+)',
+        r'(?:Pendapat Teman Sekelas\s*\(|Izin menanggapi pendapat dari rekan\s+)([^)\n,"\x27]+)',
         caseSensitive: false,
       ).firstMatch(prompt);
       final peerName = nameMatch?.group(1)?.trim() ?? 'Rekan Mahasiswa';
-      return 'Izin menanggapi pendapat dari rekan $peerName, saya sependapat dengan pemaparan yang disampaikan mengenai konsep utama pada materi $cleanCourse ini. '
-          'Sebagai tambahan, penerapan prinsip tersebut dalam praktik nyata juga perlu memperhatikan aspek efisiensi, evaluasi berkala, serta kesiapan sistem pendukung agar tujuan utama dapat tercapai secara konsisten. '
-          'Dengan menggabungkan pemahaman teoretis dan evaluasi praktis di lapangan, hasil penerapannya akan jauh lebih optimal. Terima kasih.';
+      return 'Poin yang disampaikan $peerName mengenai $cleanCourse sangat menarik, terutama pada keterkaitan antara konsep dasar dan penerapannya. '
+          'Selain hal tersebut, praktik di lapangan juga perlu memperhatikan aspek efisiensi, evaluasi berkala, serta kesiapan sistem pendukung agar tujuan utama dapat tercapai secara konsisten. '
+          'Dengan menggabungkan pemahaman teoretis dan evaluasi praktis, hasil penerapannya akan jauh lebih optimal.';
     }
 
     if (lower.contains('forum') ||
@@ -2351,21 +2352,24 @@ class AiService {
       }
     }
 
-    // 2. Coba Pollinations OpenAI-compatible endpoints
-    for (final endpoint in [
-      'https://text.pollinations.ai/openai',
-      'https://text.pollinations.ai/',
-    ]) {
+    // 2. Coba multi-endpoint gratis tanpa API key (Pollinations + LLM7)
+    final freeEndpoints = <({String url, String model})>[
+      (url: 'https://text.pollinations.ai/openai', model: 'openai'),
+      (url: 'https://api.llm7.io/v1/chat/completions', model: 'gpt-4o-mini'),
+      (url: 'https://api.llm7.io/v1/chat/completions', model: 'deepseek-chat'),
+      (url: 'https://text.pollinations.ai/', model: 'openai'),
+    ];
+    for (final target in freeEndpoints) {
       try {
         final response = await _dio.post<dynamic>(
-          endpoint,
+          target.url,
           data: {
             'messages': [
               {'role': 'system', 'content': systemPrompt},
               {'role': 'user', 'content': prompt}
             ],
-            'model': 'openai',
-            'jsonMode': false,
+            'model': target.model,
+            'temperature': 0.35,
           },
           options: Options(
             sendTimeout: const Duration(seconds: 20),
@@ -2812,7 +2816,7 @@ class AiService {
         'Tuliskan tanggapan atau opini diskusi dengan gaya bahasa manusiawi yang alami, lugas, mengalir, dan bernalar akademis.\n'
         'ATURAN FORMAT WAJIB (PERSIS EKSTENSI THE PAMS):\n'
         '1. FOKUS 100% HANYA menjawab pertanyaan atau instruksi dosen yang diberikan. JANGAN membahas topik di luar pertanyaan dosen dan JANGAN menyinggung atau merangkum komentar mahasiswa lain kecuali secara khusus diminta menanggapi rekan mahasiswa.\n'
-        '2. Awali jawaban dengan sapaan sopan seperti "Izin menjawab Bapak/Ibu Dosen," (kecuali jika diminta menanggapi rekan mahasiswa, gunakan "Izin menanggapi pendapat dari rekan [Nama],").\n'
+        '2. Awali jawaban dengan sapaan sopan seperti "Izin menjawab Bapak/Ibu Dosen," (kecuali jika diminta menanggapi rekan mahasiswa, langsung buka secara natural tanpa kalimat template kaku).\n'
         '3. JANGAN gunakan simbol bintang (**), pagar (#), atau format Markdown karena teks akan dimasukkan langsung ke kotak diskusi Mentari.\n'
         '4. Gunakan gaya bahasa Indonesia yang luwes, santun, dan logis. Sajikan penalaran yang jelas serta contoh konkret kontekstual dalam 2-3 paragraf yang utuh tanpa poin-poin bernomor atau subjudul kaku.\n'
         '5. HINDARI frasa klise khas AI seperti "Dalam era digital saat ini", "Tentu, berikut adalah", "Secara keseluruhan dapat disimpulkan", atau "Mari kita bahas". Langsung masuk ke inti argumen.\n'
@@ -2909,7 +2913,8 @@ class AiService {
         'Topik Utama Dosen:\n"""\n$mainTopic\n"""\n\n'
         'Pendapat Teman Sekelas ($peerName):\n"""\n$peerContent\n"""\n\n'
         'Instruksi Gaya Bahasa: $toneInstruction\n'
-        '- Awali tanggapan dengan kalimat natural seperti: "Izin menanggapi pendapat dari rekan $peerName, ..."\n'
+        '- Langsung buka tanggapan secara natural, sopan, dan bervariasi dengan merujuk pada poin spesifik dari pendapat $peerName.\n'
+        '- DILARANG memakai kalimat pembuka template/klise seperti "Izin menanggapi pendapat dari rekan..." atau "Saya setuju dengan penjelasan yang diberikan".\n'
         '- Berikan persetujuan, tambahan sudut pandang baru, contoh nyata, atau penguatan argumen yang relevan dengan topik utama dosen.\n'
         '- JANGAN gunakan format Markdown (jangan pakai tanda bintang **, pagar #, atau backtick). Gunakan teks biasa yang rapi dalam 1-2 paragraf.';
 

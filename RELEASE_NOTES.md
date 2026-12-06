@@ -1,6 +1,12 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.101 (Terbaru)
+## Versi 1.0.102 (Terbaru)
+
+- **Upgrade AI Bawaan (The PAMs AI) & Balasan Forum Lebih Natural**:
+  - AI bawaan tanpa API key kini merotasi beberapa endpoint gratis (`Pollinations` & `LLM7` dengan model `openai`, `gpt-4o-mini`, `deepseek-chat`) agar respons lebih cerdas dan stabil.
+  - Balasan forum teman sekelas tidak lagi diawali kalimat template kaku, melainkan langsung masuk ke tanggapan yang natural dan kontekstual.
+
+## Versi 1.0.101
 
 - **Pemantau Forum & Tenggat di Latar Belakang (`Background Watcher`)**:
   - Memperbarui engine `workmanager` (`0.10.10`) agar kompatibel penuh dengan build rilis Android modern (APK split-per-ABI ~21–24 MB).
