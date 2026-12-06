@@ -1,6 +1,13 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.97 (Terbaru)
+## Versi 1.0.98 (Terbaru)
+
+- **Animasi Loading Menu Home (Beranda)**:
+  - Menambahkan efek kilau **Shimmer Skeleton** pada header profil, kartu ringkasan Mentari, dan daftar mata kuliah saat data sedang dimuat.
+  - Menambahkan **Status Pill Lottie** kontekstual (`Memuat daftar mata kuliah Mentari...` / `Memeriksa forum diskusi yang sedang dibuka...`) serta indikator live-sync di kartu Mentari dan bar status forum.
+  - Menambahkan transisi masuk halus (*fade & slide-up*) ketika kartu mata kuliah selesai dimuat.
+
+## Versi 1.0.97
 
 - **Perbaikan Notifikasi Pop-Up Melayang & Layar Kunci di HP**:
   - Kanal notifikasi diperbarui (forum, deadline, pembaruan, pengingat API key) dan kanal lama dihapus agar Android tidak lagi menahan pengaturan prioritas lama sehingga banner melayang (heads-up) bisa muncul.

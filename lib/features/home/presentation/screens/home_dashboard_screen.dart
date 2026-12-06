@@ -195,11 +195,17 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
         children: [
           Row(
             children: [
-              Icon(
-                Icons.forum_outlined,
-                size: 16,
-                color: colors.accent,
-              ),
+              if (mentari.isSyncingTopicsAndNotifs)
+                const ThePamsMiniLoader(
+                  size: 18,
+                  assetPath: ThePamsLottieAssets.refresh,
+                )
+              else
+                Icon(
+                  Icons.forum_outlined,
+                  size: 16,
+                  color: colors.accent,
+                ),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
@@ -770,6 +776,8 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                           studentName: studentName,
                           initials: _initialsFromName(studentName),
                           photoBytes: portal.studentPhotoBytes,
+                          isLoadingBiodata:
+                              portal.biodata.isLoading && rawName.isEmpty,
                           isDarkMode: themeProv.isDarkMode,
                           hasNotif:
                               mentari.getPendingSummaryCounts().total > 0 ||
@@ -871,6 +879,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                         pendingTotal: mentari.getPendingSummaryCounts().total,
                         syncStatusLabel: mentari.syncStatusLabel,
                         isLoading: mentari.isLoadingCourses,
+                        isSyncingForum: mentari.isSyncingTopicsAndNotifs,
                         onRefresh: () {
                           HapticFeedback.lightImpact();
                           mentari.fetchCourses(forceRefresh: true);
@@ -958,6 +967,7 @@ class _HomeHeader extends StatelessWidget {
   final String studentName;
   final String initials;
   final Uint8List? photoBytes;
+  final bool isLoadingBiodata;
   final bool isDarkMode;
   final bool hasNotif;
   final VoidCallback onTapProfile;
@@ -969,6 +979,7 @@ class _HomeHeader extends StatelessWidget {
     required this.studentName,
     required this.initials,
     this.photoBytes,
+    this.isLoadingBiodata = false,
     required this.isDarkMode,
     required this.hasNotif,
     required this.onTapProfile,
@@ -980,51 +991,55 @@ class _HomeHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.appColors;
     final hasPhoto = photoBytes != null && photoBytes!.isNotEmpty;
+    final avatarCircle = Container(
+      width: 44,
+      height: 44,
+      decoration: BoxDecoration(
+        color: colors.accentMuted,
+        shape: BoxShape.circle,
+        border: Border.all(
+          color: colors.accent.withValues(alpha: 0.28),
+          width: 1.5,
+        ),
+      ),
+      alignment: Alignment.center,
+      child: hasPhoto
+          ? ClipOval(
+              child: Image.memory(
+                photoBytes!,
+                width: 42,
+                height: 42,
+                fit: BoxFit.cover,
+                alignment: Alignment.topCenter,
+                gaplessPlayback: true,
+                errorBuilder: (_, __, ___) => Text(
+                  initials,
+                  style: TextStyle(
+                    color: colors.accent,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 15,
+                  ),
+                ),
+              ),
+            )
+          : Text(
+              initials,
+              style: TextStyle(
+                color: colors.accent,
+                fontWeight: FontWeight.w800,
+                fontSize: 15,
+              ),
+            ),
+    );
+
     return Row(
       children: [
         InkWell(
           onTap: onTapProfile,
           borderRadius: BorderRadius.circular(26),
-          child: Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: colors.accentMuted,
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: colors.accent.withValues(alpha: 0.28),
-                width: 1.5,
-              ),
-            ),
-            alignment: Alignment.center,
-            child: hasPhoto
-                ? ClipOval(
-                    child: Image.memory(
-                      photoBytes!,
-                      width: 42,
-                      height: 42,
-                      fit: BoxFit.cover,
-                      alignment: Alignment.topCenter,
-                      gaplessPlayback: true,
-                      errorBuilder: (_, __, ___) => Text(
-                        initials,
-                        style: TextStyle(
-                          color: colors.accent,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 15,
-                        ),
-                      ),
-                    ),
-                  )
-                : Text(
-                    initials,
-                    style: TextStyle(
-                      color: colors.accent,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 15,
-                    ),
-                  ),
-          ),
+          child: !hasPhoto && isLoadingBiodata
+              ? ThePamsShimmer(child: avatarCircle)
+              : avatarCircle,
         ),
         const SizedBox(width: 12),
         Expanded(
@@ -1042,16 +1057,34 @@ class _HomeHeader extends StatelessWidget {
                     fontWeight: FontWeight.w500,
                   ),
                 ),
-                Text(
-                  studentName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 16.5,
-                    fontWeight: FontWeight.w800,
-                    color: colors.textPrimary,
-                    letterSpacing: -0.25,
-                  ),
+                AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 220),
+                  switchInCurve: Curves.easeOutCubic,
+                  switchOutCurve: Curves.easeInCubic,
+                  child: isLoadingBiodata
+                      ? const ThePamsShimmer(
+                          key: ValueKey('header-name-shimmer'),
+                          child: Padding(
+                            padding: EdgeInsets.only(top: 4),
+                            child: ShimmerSkeletonBox(
+                              width: 148,
+                              height: 16,
+                              borderRadius: 6,
+                            ),
+                          ),
+                        )
+                      : Text(
+                          studentName,
+                          key: const ValueKey('header-name-text'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 16.5,
+                            fontWeight: FontWeight.w800,
+                            color: colors.textPrimary,
+                            letterSpacing: -0.25,
+                          ),
+                        ),
                 ),
               ],
             ),
@@ -1326,11 +1359,75 @@ class _ForumReplyHomeCard extends StatelessWidget {
   }
 }
 
+class HomeHeroLoadingSkeleton extends StatelessWidget {
+  const HomeHeroLoadingSkeleton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: colors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const ThePamsMiniLoader(
+                size: 22,
+                assetPath: ThePamsLottieAssets.runRex,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Menghubungkan & memuat ringkasan Mentari...',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: colors.accent,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          const ThePamsShimmer(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ShimmerSkeletonBox(width: 140, height: 22, borderRadius: 999),
+                SizedBox(height: 12),
+                ShimmerSkeletonBox(width: 210, height: 20, borderRadius: 8),
+                SizedBox(height: 8),
+                ShimmerSkeletonBox(
+                  width: double.infinity,
+                  height: 14,
+                  borderRadius: 8,
+                ),
+                SizedBox(height: 16),
+                ShimmerSkeletonBox(width: 132, height: 36, borderRadius: 11),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _MentariOverviewBanner extends StatelessWidget {
   final List<MentariCourseModel> courses;
   final int pendingTotal;
   final String syncStatusLabel;
   final bool isLoading;
+  final bool isSyncingForum;
   final VoidCallback onRefresh;
   final VoidCallback onOpenMentari;
 
@@ -1339,6 +1436,7 @@ class _MentariOverviewBanner extends StatelessWidget {
     required this.pendingTotal,
     required this.syncStatusLabel,
     required this.isLoading,
+    this.isSyncingForum = false,
     required this.onRefresh,
     required this.onOpenMentari,
   });
@@ -1350,61 +1448,12 @@ class _MentariOverviewBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.appColors;
+    final Widget child;
     if (isLoading && courses.isEmpty) {
-      return Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(18),
-        decoration: BoxDecoration(
-          color: colors.surface,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: colors.border),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              width: 140,
-              height: 22,
-              decoration: BoxDecoration(
-                color: colors.surfaceAlt,
-                borderRadius: BorderRadius.circular(999),
-              ),
-            ),
-            const SizedBox(height: 12),
-            Container(
-              width: 210,
-              height: 20,
-              decoration: BoxDecoration(
-                color: colors.surfaceAlt,
-                borderRadius: BorderRadius.circular(8),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Container(
-              width: double.infinity,
-              height: 14,
-              decoration: BoxDecoration(
-                color: colors.surfaceAlt,
-                borderRadius: BorderRadius.circular(8),
-              ),
-            ),
-            const SizedBox(height: 16),
-            Container(
-              width: 132,
-              height: 36,
-              decoration: BoxDecoration(
-                color: colors.surfaceAlt,
-                borderRadius: BorderRadius.circular(11),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    if (courses.isEmpty) {
-      return Container(
+      child = const HomeHeroLoadingSkeleton(key: ValueKey('hero-skeleton'));
+    } else if (courses.isEmpty) {
+      child = Container(
+        key: const ValueKey('hero-empty'),
         width: double.infinity,
         padding: const EdgeInsets.all(18),
         decoration: BoxDecoration(
@@ -1459,124 +1508,371 @@ class _MentariOverviewBanner extends StatelessWidget {
           ],
         ),
       );
-    }
-
-    final hasPending = pendingTotal > 0;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(18, 16, 16, 16),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: _heroGradient,
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: _heroGradient.first.withValues(alpha: 0.22),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
+    } else {
+      final hasPending = pendingTotal > 0;
+      child = Container(
+        key: const ValueKey('hero-loaded'),
+        width: double.infinity,
+        padding: const EdgeInsets.fromLTRB(18, 16, 16, 16),
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            colors: _heroGradient,
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
           ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.16),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      hasPending
-                          ? Icons.pending_actions_rounded
-                          : Icons.verified_rounded,
-                      color: Colors.white,
-                      size: 14,
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      hasPending
-                          ? '$pendingTotal Jadwal Tugas Aktif'
-                          : 'Belum ada tugas aktif',
-                      style: const TextStyle(
+          borderRadius: BorderRadius.circular(20),
+          boxShadow: [
+            BoxShadow(
+              color: _heroGradient.first.withValues(alpha: 0.22),
+              blurRadius: 16,
+              offset: const Offset(0, 6),
+            ),
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        hasPending
+                            ? Icons.pending_actions_rounded
+                            : Icons.verified_rounded,
                         color: Colors.white,
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
+                        size: 14,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        hasPending
+                            ? '$pendingTotal Jadwal Tugas Aktif'
+                            : 'Belum ada tugas aktif',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Spacer(),
+                if (isLoading || isSyncingForum)
+                  Flexible(
+                    child: Container(
+                      padding: const EdgeInsets.fromLTRB(8, 4, 10, 4),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.18),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const ThePamsMiniLoader(
+                            size: 16,
+                            assetPath: ThePamsLottieAssets.refresh,
+                          ),
+                          const SizedBox(width: 5),
+                          Flexible(
+                            child: Text(
+                              isLoading ? 'Memuat MK...' : 'Cek forum...',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ],
-                ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Text(
+              '${courses.length} Mata Kuliah Aktif',
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.3,
               ),
-              const Spacer(),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Text(
-            '${courses.length} Mata Kuliah Aktif',
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 18,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.3,
             ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            hasPending
-                ? 'Selesaikan pretest, forum, posttest, dan kuesioner langsung dari daftar di bawah.'
-                : 'Tidak ada tugas pertemuan yang tertunda saat ini.',
-            style: const TextStyle(
-              color: Colors.white70,
-              fontSize: 12.5,
-              height: 1.35,
+            const SizedBox(height: 4),
+            Text(
+              hasPending
+                  ? 'Selesaikan pretest, forum, posttest, dan kuesioner langsung dari daftar di bawah.'
+                  : 'Tidak ada tugas pertemuan yang tertunda saat ini.',
+              style: const TextStyle(
+                color: Colors.white70,
+                fontSize: 12.5,
+                height: 1.35,
+              ),
             ),
-          ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.white,
-                  foregroundColor: _heroGradient.first,
-                  elevation: 0,
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-                  minimumSize: const Size(0, 36),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(11),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: _heroGradient.first,
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 9,
+                    ),
+                    minimumSize: const Size(0, 36),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(11),
+                    ),
+                  ),
+                  onPressed: onOpenMentari,
+                  icon: const Icon(Icons.wb_sunny_rounded, size: 16),
+                  label: const Text(
+                    'Buka Mentari',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                 ),
-                onPressed: onOpenMentari,
-                icon: const Icon(Icons.wb_sunny_rounded, size: 16),
-                label: const Text(
-                  'Buka Mentari',
-                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    syncStatusLabel,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.end,
+                    style: const TextStyle(
+                      color: Colors.white70,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 ),
+              ],
+            ),
+          ],
+        ),
+      );
+    }
+
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 260),
+      switchInCurve: Curves.easeOutCubic,
+      switchOutCurve: Curves.easeInCubic,
+      child: child,
+    );
+  }
+}
+
+class HomeCourseListSkeleton extends StatelessWidget {
+  final String statusMessage;
+  final int itemCount;
+
+  const HomeCourseListSkeleton({
+    super.key,
+    required this.statusMessage,
+    this.itemCount = 3,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(
+            color: colors.accentMuted.withValues(alpha: 0.65),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: colors.accent.withValues(alpha: 0.2),
+            ),
+          ),
+          child: Row(
+            children: [
+              const ThePamsMiniLoader(
+                size: 22,
+                assetPath: ThePamsLottieAssets.runRex,
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  syncStatusLabel,
+                  statusMessage,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.end,
-                  style: const TextStyle(
-                    color: Colors.white70,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: colors.textPrimary,
                   ),
                 ),
               ),
             ],
           ),
-        ],
+        ),
+        const SizedBox(height: 10),
+        ThePamsShimmer(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (var i = 0; i < itemCount; i++) ...[
+                if (i > 0) const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+                  decoration: BoxDecoration(
+                    color: colors.surface,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: colors.border),
+                  ),
+                  child: const Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ShimmerSkeletonBox(width: 4, height: 54, borderRadius: 4),
+                      SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: ShimmerSkeletonBox(
+                                    height: 14,
+                                    borderRadius: 6,
+                                  ),
+                                ),
+                                SizedBox(width: 12),
+                                ShimmerSkeletonBox(
+                                  width: 78,
+                                  height: 20,
+                                  borderRadius: 8,
+                                ),
+                              ],
+                            ),
+                            SizedBox(height: 8),
+                            ShimmerSkeletonBox(
+                              width: 120,
+                              height: 11,
+                              borderRadius: 6,
+                            ),
+                            SizedBox(height: 12),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: ShimmerSkeletonBox(
+                                    height: 24,
+                                    borderRadius: 8,
+                                  ),
+                                ),
+                                SizedBox(width: 6),
+                                Expanded(
+                                  child: ShimmerSkeletonBox(
+                                    height: 24,
+                                    borderRadius: 8,
+                                  ),
+                                ),
+                                SizedBox(width: 6),
+                                Expanded(
+                                  child: ShimmerSkeletonBox(
+                                    height: 24,
+                                    borderRadius: 8,
+                                  ),
+                                ),
+                                SizedBox(width: 6),
+                                Expanded(
+                                  child: ShimmerSkeletonBox(
+                                    height: 24,
+                                    borderRadius: 8,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _HomeCourseEntryTransition extends StatefulWidget {
+  final int index;
+  final Widget child;
+
+  const _HomeCourseEntryTransition({
+    super.key,
+    required this.index,
+    required this.child,
+  });
+
+  @override
+  State<_HomeCourseEntryTransition> createState() =>
+      _HomeCourseEntryTransitionState();
+}
+
+class _HomeCourseEntryTransitionState extends State<_HomeCourseEntryTransition>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _curved;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 420),
+    );
+    final start = (widget.index.clamp(0, 5) * 0.08).toDouble();
+    _curved = CurvedAnimation(
+      parent: _controller,
+      curve: Interval(start, 1.0, curve: Curves.easeOutCubic),
+    );
+    _controller.forward();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+      return widget.child;
+    }
+    return FadeTransition(
+      opacity: _curved,
+      child: SlideTransition(
+        position: Tween<Offset>(
+          begin: const Offset(0, 0.045),
+          end: Offset.zero,
+        ).animate(_curved),
+        child: widget.child,
       ),
     );
   }
@@ -1618,62 +1914,8 @@ class _VerticalMentariCoursesSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    if (courses.isEmpty) {
-      if (!isLoading) return const SizedBox.shrink();
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (var i = 0; i < 3; i++) ...[
-            if (i > 0) const SizedBox(height: 10),
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: colors.surface,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: colors.border),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    width: 190,
-                    height: 14,
-                    decoration: BoxDecoration(
-                      color: colors.surfaceAlt,
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Container(
-                    width: 120,
-                    height: 11,
-                    decoration: BoxDecoration(
-                      color: colors.surfaceAlt,
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      for (var j = 0; j < 4; j++) ...[
-                        if (j > 0) const SizedBox(width: 6),
-                        Container(
-                          width: 58,
-                          height: 22,
-                          decoration: BoxDecoration(
-                            color: colors.surfaceAlt,
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ],
-      );
+    if (courses.isEmpty && !isLoading) {
+      return const SizedBox.shrink();
     }
     const dayOrder = [
       'Minggu',
@@ -1732,120 +1974,107 @@ class _VerticalMentariCoursesSection extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 6),
-        if (filtered.isEmpty &&
-            searchQuery.isEmpty &&
-            (isLoading || mentari.isSyncingTopicsAndNotifs))
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (var i = 0; i < 3; i++) ...[
-                if (i > 0) const SizedBox(height: 10),
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: colors.surface,
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: colors.border),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        width: 190,
-                        height: 14,
-                        decoration: BoxDecoration(
-                          color: colors.surfaceAlt,
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Container(
-                        width: 120,
-                        height: 11,
-                        decoration: BoxDecoration(
-                          color: colors.surfaceAlt,
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ],
-          )
-        else if (filtered.isEmpty)
-          LiquidGlassSurface(
-            borderRadius: 16,
-            padding: const EdgeInsets.all(18),
-            child: Row(
-              children: [
-                Icon(
-                  searchQuery.isEmpty
-                      ? Icons.forum_outlined
-                      : Icons.search_off_rounded,
-                  color: colors.textMuted,
-                  size: 22,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    searchQuery.isEmpty
-                        ? 'Belum ada mata kuliah dengan forum diskusi terbuka saat ini.'
-                        : 'Tidak ada mata kuliah dengan forum terbuka yang cocok dengan "$searchQuery".',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      color: colors.textMuted,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          )
-        else
-          Column(
-            children: [
-              for (var idx = 0; idx < filtered.length; idx++) ...[
-                if (idx > 0) const SizedBox(height: 10),
-                Builder(
-                  builder: (ctx) {
-                    final course = filtered[idx];
-                    final stepStatus = mentari.getCourseStepStatus(course);
-                    return RepaintBoundary(
-                      child: _VerticalCourseCard(
-                        course: course,
-                        hasLoadedSections: stepStatus.hasLoadedSections,
-                        pretestDone: stepStatus.pretestDone,
-                        forumDone: stepStatus.forumDone,
-                        forumNotOpenedByLecturer:
-                            stepStatus.forumNotOpenedByLecturer,
-                        posttestDone: stepStatus.posttestDone,
-                        questionnaireDone: stepStatus.questionnaireDone,
-                        activeMeetingNumber: stepStatus.activeMeetingNumber,
-                        totalMeetingsCount: stepStatus.totalMeetingsCount,
-                        courseTime: _findCourseTime(course),
-                        onTap: () {
-                          HapticFeedback.lightImpact();
-                          Navigator.of(ctx).push(
-                            MaterialPageRoute(
-                              builder: (_) => MentariCourseDetailScreen(
-                                course: course,
-                                initialMeetingNumber:
-                                    stepStatus.hasLoadedSections &&
-                                            stepStatus.activeMeetingNumber > 0
-                                        ? stepStatus.activeMeetingNumber
-                                        : null,
+        AnimatedSwitcher(
+          duration: const Duration(milliseconds: 240),
+          switchInCurve: Curves.easeOutCubic,
+          switchOutCurve: Curves.easeInCubic,
+          child: (courses.isEmpty && isLoading) ||
+                  (filtered.isEmpty &&
+                      searchQuery.isEmpty &&
+                      (isLoading || mentari.isSyncingTopicsAndNotifs))
+              ? HomeCourseListSkeleton(
+                  key: ValueKey('courses-skeleton-${isLoading ? 'mk' : 'forum'}'),
+                  statusMessage: isLoading
+                      ? 'Memuat daftar mata kuliah Mentari...'
+                      : 'Memeriksa forum diskusi yang sedang dibuka...',
+                )
+              : filtered.isEmpty
+                  ? LiquidGlassSurface(
+                      key: const ValueKey('courses-empty'),
+                      borderRadius: 16,
+                      padding: const EdgeInsets.all(18),
+                      child: Row(
+                        children: [
+                          Icon(
+                            searchQuery.isEmpty
+                                ? Icons.forum_outlined
+                                : Icons.search_off_rounded,
+                            color: colors.textMuted,
+                            size: 22,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              searchQuery.isEmpty
+                                  ? 'Belum ada mata kuliah dengan forum diskusi terbuka saat ini.'
+                                  : 'Tidak ada mata kuliah dengan forum terbuka yang cocok dengan "$searchQuery".',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: colors.textMuted,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
-                          );
-                        },
+                          ),
+                        ],
                       ),
-                    );
-                  },
-                ),
-              ],
-            ],
-          ),
+                    )
+                  : Column(
+                      key: const ValueKey('courses-loaded'),
+                      children: [
+                        for (var idx = 0; idx < filtered.length; idx++) ...[
+                          if (idx > 0) const SizedBox(height: 10),
+                          Builder(
+                            builder: (ctx) {
+                              final course = filtered[idx];
+                              final stepStatus =
+                                  mentari.getCourseStepStatus(course);
+                              return _HomeCourseEntryTransition(
+                                key: ValueKey('course-entry-${course.id}'),
+                                index: idx,
+                                child: RepaintBoundary(
+                                  child: _VerticalCourseCard(
+                                    course: course,
+                                    hasLoadedSections:
+                                        stepStatus.hasLoadedSections,
+                                    pretestDone: stepStatus.pretestDone,
+                                    forumDone: stepStatus.forumDone,
+                                    forumNotOpenedByLecturer:
+                                        stepStatus.forumNotOpenedByLecturer,
+                                    posttestDone: stepStatus.posttestDone,
+                                    questionnaireDone:
+                                        stepStatus.questionnaireDone,
+                                    activeMeetingNumber:
+                                        stepStatus.activeMeetingNumber,
+                                    totalMeetingsCount:
+                                        stepStatus.totalMeetingsCount,
+                                    courseTime: _findCourseTime(course),
+                                    onTap: () {
+                                      HapticFeedback.lightImpact();
+                                      Navigator.of(ctx).push(
+                                        MaterialPageRoute(
+                                          builder: (_) =>
+                                              MentariCourseDetailScreen(
+                                            course: course,
+                                            initialMeetingNumber: stepStatus
+                                                        .hasLoadedSections &&
+                                                    stepStatus
+                                                            .activeMeetingNumber >
+                                                        0
+                                                ? stepStatus.activeMeetingNumber
+                                                : null,
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ],
+                      ],
+                    ),
+        ),
       ],
     );
   }
