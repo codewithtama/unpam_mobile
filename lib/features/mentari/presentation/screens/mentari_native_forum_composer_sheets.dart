@@ -74,11 +74,11 @@ extension _MentariForumComposerSheets on _MentariNativeForumScreenState {
               ),
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: const CircleAvatar(
-                  backgroundColor: Color(0x1F2563EB),
+                leading: CircleAvatar(
+                  backgroundColor: context.appColors.accent.withValues(alpha: 0.12),
                   child: Icon(
                     Icons.description_rounded,
-                    color: AppTheme.primaryBlue,
+                    color: context.appColors.accent,
                   ),
                 ),
                 title: const Text(

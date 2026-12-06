@@ -2426,9 +2426,9 @@ class AiApiKeyReminderBanner extends StatelessWidget {
               color: colors.accent.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(10),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.key_rounded,
-              color: AppTheme.primaryBlue,
+              color: colors.accent,
               size: 18,
             ),
           ),

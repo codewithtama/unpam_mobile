@@ -431,7 +431,7 @@ class _MentariNativeQuizScreenState extends State<MentariNativeQuizScreen> {
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.primaryBlue,
+              backgroundColor: context.appColors.accent,
               foregroundColor: Colors.white,
             ),
             onPressed: () => Navigator.pop(ctx, true),
