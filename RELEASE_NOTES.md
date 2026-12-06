@@ -1,6 +1,11 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.105 (Terbaru)
+## Versi 1.0.106 (Terbaru)
+
+- **Penyelarasan UI Pastel pada Kuis Pretest & Posttest**:
+  - Tampilan panel navigasi soal pada layar **Pretest & Posttest** (`mentari_native_quiz_screen`) kini menggunakan palet warna pastel lembut yang serasi dengan seluruh menu aplikasi.
+
+## Versi 1.0.105
 
 - **Penyeragaman Desain Kartu Pastel di Seluruh Aplikasi**:
   - **Home, Presensi, E-Learning, & Profile**: Kartu mata kuliah, akordion presensi, ruang kelas Mentari, serta 3 kartu metrik profil (`IPK`, `SKS`, `Semester`) kini menggunakan palet warna pastel lembut (*soft rose*, *soft mint*, *soft sky*, *soft amber*) untuk *Light Mode* dan *Dark Mode*.

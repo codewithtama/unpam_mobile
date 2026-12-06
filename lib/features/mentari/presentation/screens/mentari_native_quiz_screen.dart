@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../../../../core/constants/api_constants.dart';
 import '../../../../core/network/cloudflare_clearance_modal.dart';
 import '../../../../core/widgets/liquid_glass.dart';
+import '../../../../core/widgets/pastel_card_tone.dart';
 import '../../../../core/widgets/the_pams_loading.dart';
 import '../../../../theme/app_theme.dart';
 import '../../../ai_assistant/presentation/providers/ai_provider.dart';
@@ -786,7 +787,7 @@ class _MentariNativeQuizScreenState extends State<MentariNativeQuizScreen> {
       children: [
         // Top question pill navigator + inline AI bar
         Container(
-          color: colors.surface,
+          color: PastelCardTone.of(context, 2).background,
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
           child: Column(
             children: [
