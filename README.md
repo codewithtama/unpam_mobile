@@ -2,8 +2,8 @@
 
 [![Flutter](https://img.shields.io/badge/Flutter-3.41.7-02569B?logo=flutter&logoColor=white)](https://flutter.dev)
 [![Dart](https://img.shields.io/badge/Dart-3.11.5-0175C2?logo=dart&logoColor=white)](https://dart.dev)
-[![Release](https://img.shields.io/badge/Release-v1.0.78-10B981?logo=github&logoColor=white)](https://github.com/codewithtama/unpam_mobile/releases/tag/v1.0.78)
-[![Tests](https://img.shields.io/badge/Tests-152%20Passed-brightgreen?logo=checkmarx&logoColor=white)](test/widget_test.dart)
+[![Release](https://img.shields.io/badge/Release-v1.0.100-10B981?logo=github&logoColor=white)](https://github.com/codewithtama/unpam_mobile/releases/tag/v1.0.100)
+[![Tests](https://img.shields.io/badge/Tests-192%20Passed-brightgreen?logo=checkmarx&logoColor=white)](test/widget_test.dart)
 [![AI Providers](https://img.shields.io/badge/AI%20Providers-32%20Engines-6366F1?logo=openai&logoColor=white)](#4-the-pams-ai-multi-engine-32-provider--vision-ocr)
 [![Platform](https://img.shields.io/badge/Platform-Android%20(API%2021%2B)-3DDC84?logo=android&logoColor=white)](https://android.com)
 
@@ -15,13 +15,13 @@ Aplikasi ini menggabungkan akses **API Native** (untuk forum diskusi, pretest/po
 
 ## Galeri Screenshot Aplikasi
 
-| Beranda (Home Dashboard) | The PAMs AI (Minimalis + Waktu Respons) | Pengaturan & Diagnostik AI |
-| :---: | :---: | :---: |
-| <img src="docs/screenshots/01_home_dashboard.png" width="240" alt="Home Dashboard" /> | <img src="docs/screenshots/02_ai_assistant.png" width="240" alt="The PAMs AI Assistant" /> | <img src="docs/screenshots/03_ai_model_config.png" width="240" alt="Pengaturan & Diagnostik AI" /> |
+| Home (Beranda) | Jadwal Kuliah | Presensi & Kehadiran | E-Learning (Mentari) |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/home.jpg" width="210" alt="Home Dashboard" /> | <img src="docs/screenshots/jadwal.jpg" width="210" alt="Jadwal Kuliah" /> | <img src="docs/screenshots/presensi.jpg" width="210" alt="Presensi dan Jadwal" /> | <img src="docs/screenshots/elearning.jpg" width="210" alt="Ruang Kelas E-Learning" /> |
 
-| Parafrase Akademik | Pusat Akademik (SIAKAD) |
-| :---: | :---: |
-| <img src="docs/screenshots/04_ai_paraphrase.png" width="240" alt="Parafrase Akademik" /> | <img src="docs/screenshots/05_academic_hub.png" width="240" alt="Pusat Akademik" /> |
+| Profile & Grafik IPK | The PAMs AI Assistant | Parafrase Akademik |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/profile.jpg" width="210" alt="Profile & Grafik IPK" /> | <img src="docs/screenshots/ai_assistant.jpg" width="210" alt="The PAMs AI Assistant" /> | <img src="docs/screenshots/ai_parafrase.jpg" width="210" alt="Parafrase Akademik" /> |
 
 ---
 
@@ -53,23 +53,23 @@ graph TD
     D -->|Semua Izin Disetujui| E[MainNavigationScreen<br/>Shell 5 Tab Native]
 
     subgraph "MainNavigationScreen (5 Tab Utama)"
-        E --> T0[Tab 0: Beranda<br/>HomeDashboardScreen]
-        E --> T1[Tab 1: Mentari LMS<br/>Native + WebView Fallback]
-        E --> T2[Tab 2: Akademik<br/>MyUnpam Native + WebView]
-        E --> T3[Tab 3: The PAMs AI<br/>Chat Minimalis & Parafrase]
-        E --> T4[Tab 4: Jadwal<br/>Hari Ini, Mingguan & Deadline]
+        E --> T0[Tab 0: Home<br/>HomeDashboardScreen]
+        E --> T1[Tab 1: Jadwal<br/>ScheduleScreen]
+        E --> T2[Tab 2: Presensi<br/>AttendanceScreen]
+        E --> T3[Tab 3: E-Learning<br/>MentariHomeScreen]
+        E --> T4[Tab 4: Profile<br/>AcademicHubScreen]
     end
 
-    subgraph "Mentari Native & Notifikasi"
-        T1 --> M1[Materi 21 Pertemuan & RPS]
-        T1 --> M2[Forum Diskusi Native + AI<br/>& Pill Ubah AI]
-        T1 --> M3[Pretest & Posttest Native<br/>AI Auto-Solve & Pill Ubah AI]
-        T1 --> M4[Tugas Upload & Generator .docx]
-        M2 -->|Balasan Baru Terdeteksi| N1[Heads-Up Notif WA/Telegram Style<br/>+ Kartu Beranda]
+    subgraph "Mentari Native & Background Watcher"
+        T3 --> M1[Materi 21 Pertemuan & RPS]
+        T3 --> M2[Forum Diskusi Native + AI<br/>& Pill Ubah AI]
+        T3 --> M3[Pretest & Posttest Native<br/>AI Auto-Solve & Pill Ubah AI]
+        T3 --> M4[Tugas Upload, Ekstraksi PDF AI<br/>& Generator .docx]
+        M2 -->|Balasan Baru / Background ±15m| N1[Heads-Up & Lockscreen Notif<br/>+ Kartu Beranda]
     end
 
     subgraph "The PAMs AI Engine (32 Provider)"
-        T3 --> AI1[AiService + Stopwatch<br/>Waktu Respons dalam Detik]
+        T0 --> AI1[AiService + Stopwatch<br/>Waktu Respons dalam Detik]
         AI1 --> AI2[Multi-Key Pool + Cooldown 65s<br/>Mode Ketat / Auto-Failover]
         AI1 --> AI3[Vision OCR + Mini AI Overlay<br/>+ Parafrase Akademik 4 Mode]
     end
@@ -77,7 +77,8 @@ graph TD
     subgraph "Layanan Inti, Keamanan & OTA"
         E --> S1[StorageService + SecureStorage<br/>Android Hardware Keystore]
         E --> S2[UpdateCheckerService<br/>GitHub API + Resume .part Recovery]
-        T2 --> S3[WebViewDownloadBridge<br/>W3C Blob PDF Extractor]
+        E --> S4[BackgroundWatcherService<br/>WorkManager Periodic Sync]
+        T4 --> S3[WebViewDownloadBridge<br/>W3C Blob PDF Extractor]
     end
 ```
 
@@ -96,8 +97,9 @@ graph TD
   * Membaca seluruh topik dan komentar kelas dengan rapi, mendukung lampiran gambar/file.
   * **Buat Draf Jawaban AI**, **Buat 4 Pertanyaan ke Dosen**, **Tanggapi Pendapat Teman** (dengan pilihan gaya bahasa), dan **Cek Kemiripan** terhadap komentar teman sekelas sebelum mengirim.
   * Dilengkapi **Pill Ubah AI** langsung di pojok kanan atas `AppBar` untuk mengganti atau mengetes provider AI tanpa keluar dari forum.
-* **Notifikasi Pop-Up Heads-Up Balasan Forum**:
-  * Memindai topik pada forum mata kuliah, mencocokkan kepemilikan postingan (`authorNim`, `user.username`, `mahasiswa.username`), dan memunculkan **Heads-up Notification** bergaya chat (`Importance.max`, `BigTextStyleInformation`, kanal `the_pams_forum_reply_v2`) ketika ada balasan baru. Ketuk notifikasi untuk langsung membuka layar forum terkait.
+* **Notifikasi Pop-Up Heads-Up & Background Watcher**:
+  * Memindai topik pada forum mata kuliah, mencocokkan kepemilikan postingan (`authorNim`, `user.username`, `mahasiswa.username`), dan memunculkan **Heads-up & Lockscreen Notification** (`Importance.max`, `NotificationVisibility.public`, kanal `the_pams_forum_reply_v3`) ketika ada balasan baru, dilengkapi tombol **Tes Pop-Up** dan pintasan **Atur Pop-Up** ke pengaturan kanal Android.
+  * Didukung **Background Watcher** (`workmanager`) yang mengecek balasan forum secara berkala (±15 menit saat ada internet) meski aplikasi ditutup, dengan toggle kontrol di halaman Profile.
 * **Pretest & Posttest Native**:
   * Mendukung pengerjaan soal pilihan ganda dengan timer hitung mundur, **AI Auto-Solve** (dengan cache jawaban Pretest ke Posttest), serta **Pill Ubah AI** langsung di `AppBar` kuis.
 * **Penugasan & Generator `.docx`**:
@@ -176,8 +178,8 @@ unpam_mobile/
 │   │   └── updater/                   # In-App OTA Updater & Release History Dialog
 │   ├── theme/                         # AppTheme & AppColorTokens (Light & Dark)
 │   └── main.dart                      # Entrypoint aplikasi & MultiProvider setup
-├── test/                              # 13 file suite test (152+ unit & widget tests)
-├── pubspec.yaml                       # Dependensi & versi aplikasi (v1.0.78+78)
+├── test/                              # Suite unit & widget tests (192 tests)
+├── pubspec.yaml                       # Dependensi & versi aplikasi (v1.0.100+100)
 └── README.md                          # Dokumentasi proyek
 ```
 
@@ -203,7 +205,7 @@ flutter pub get
 # 3. Jalankan static analysis (0 warning / 0 error)
 flutter analyze
 
-# 4. Jalankan seluruh unit & widget tests (152 tests)
+# 4. Jalankan seluruh unit & widget tests (192 tests)
 flutter test --no-pub
 
 # 5. Jalankan aplikasi pada perangkat Android
