@@ -2,6 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:unpam_mobile/core/services/storage_service.dart';
 import 'package:unpam_mobile/features/ai_assistant/data/ai_service.dart';
+import 'package:unpam_mobile/features/mentari/domain/models/mentari_interactive_models.dart';
+import 'package:unpam_mobile/features/mentari/presentation/screens/mentari_native_forum_screen.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -28,6 +30,32 @@ void main() {
         isNot(contains('saya setuju dengan penjelasan yang diberikan')),
       );
       expect(reply, contains('ARIEF ALIFIAN'));
+    },
+  );
+
+  test(
+    'MentariNativeForumScreen.canReplyToPost disallows nested replies (replyLevel >= 2)',
+    () {
+      final rootPost = MentariForumPostModel(
+        id: 'p1',
+        authorName: 'Mahasiswa A',
+        authorNim: '241011750001',
+        content: 'Pendapat utama',
+        createdAt: DateTime(2026, 12, 6, 10, 0),
+        replyLevel: 1,
+      );
+      final nestedReply = MentariForumPostModel(
+        id: 'p2',
+        authorName: 'Mahasiswa B',
+        authorNim: '241011750002',
+        content: 'Menanggapi Mahasiswa A',
+        createdAt: DateTime(2026, 12, 6, 10, 5),
+        parentId: 'p1',
+        replyLevel: 2,
+      );
+
+      expect(MentariNativeForumScreen.canReplyToPost(rootPost), isTrue);
+      expect(MentariNativeForumScreen.canReplyToPost(nestedReply), isFalse);
     },
   );
 }

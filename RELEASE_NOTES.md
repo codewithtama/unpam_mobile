@@ -1,6 +1,11 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.102 (Terbaru)
+## Versi 1.0.103 (Terbaru)
+
+- **Penyesuaian Aturan Balasan Forum Mentari**:
+  - Tombol **Tanggapi Pendapat** kini hanya tampil pada komentar utama dan otomatis disembunyikan pada balasan *nested* (komentar yang menanggapi komentar lain) sesuai aturan Mentari LMS.
+
+## Versi 1.0.102
 
 - **Upgrade AI Bawaan (The PAMs AI) & Balasan Forum Lebih Natural**:
   - AI bawaan tanpa API key kini merotasi beberapa endpoint gratis (`Pollinations` & `LLM7` dengan model `openai`, `gpt-4o-mini`, `deepseek-chat`) agar respons lebih cerdas dan stabil.

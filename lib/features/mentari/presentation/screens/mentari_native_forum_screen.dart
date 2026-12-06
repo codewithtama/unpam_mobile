@@ -30,6 +30,10 @@ part 'mentari_native_forum_composer_sheets.dart';
 part 'mentari_native_forum_widgets.dart';
 
 class MentariNativeForumScreen extends StatefulWidget {
+  /// Aturan Mentari: hanya komentar utama (`replyLevel < 2`) yang dapat ditanggapi;
+  /// balasan atas komentar lain (`replyLevel >= 2`) tidak dapat dibalas lagi.
+  static bool canReplyToPost(MentariForumPostModel post) => post.replyLevel < 2;
+
   final MentariModuleModel module;
   final String courseTitle;
   final String sectionTitle;
@@ -1230,7 +1234,9 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
                                     ],
                                   ),
                                 ),
-                                TextButton.icon(
+                                if (!isNested &&
+                                    MentariNativeForumScreen.canReplyToPost(post))
+                                  TextButton.icon(
                                   style: TextButton.styleFrom(
                                     visualDensity: VisualDensity.compact,
                                     foregroundColor: post.isLecturer
