@@ -394,11 +394,11 @@ class _MentariHomeScreenState extends State<MentariHomeScreen> {
                         Container(
                           decoration: BoxDecoration(
                             color: colors.surfaceAlt,
-                            borderRadius: BorderRadius.circular(16),
+                            borderRadius: BorderRadius.circular(14),
                           ),
                           padding: const EdgeInsets.symmetric(
                             horizontal: 14,
-                            vertical: 4,
+                            vertical: 2,
                           ),
                           child: Row(
                             children: [

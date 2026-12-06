@@ -340,7 +340,7 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
                 alignment: Alignment.bottomCenter,
                 children: [
                   SizedBox(
-                    height: 170,
+                    height: 104,
                     width: double.infinity,
                     child: Stack(
                       children: [

@@ -549,8 +549,8 @@ class _SummaryDotStat extends StatelessWidget {
         const SizedBox(width: 6),
         Text(
           label,
-          style: const TextStyle(
-            color: Colors.white,
+          style: TextStyle(
+            color: context.appColors.textPrimary,
             fontSize: 12,
             fontWeight: FontWeight.w600,
           ),
