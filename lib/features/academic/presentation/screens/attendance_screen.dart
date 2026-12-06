@@ -620,20 +620,6 @@ class _AttendanceCourseAccordion extends StatelessWidget {
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Container(
-                        width: 42,
-                        height: 42,
-                        decoration: BoxDecoration(
-                          color: tone.accent.withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Icon(
-                          Icons.menu_book_rounded,
-                          color: tone.accent,
-                          size: 20,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -641,57 +627,25 @@ class _AttendanceCourseAccordion extends StatelessWidget {
                             Text(
                               course.namaMataKuliah.toUpperCase(),
                               style: TextStyle(
-                                fontSize: 13.5,
+                                fontSize: 15,
                                 fontWeight: FontWeight.w800,
                                 color: colors.textPrimary,
+                                height: 1.25,
                               ),
                             ),
                             const SizedBox(height: 6),
-                            Wrap(
-                              spacing: 6,
-                              runSpacing: 4,
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 3,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: tone.accent.withValues(alpha: 0.14),
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: Text(
-                                    course.idKelas,
-                                    style: TextStyle(
-                                      fontSize: 10.5,
-                                      fontWeight: FontWeight.w700,
-                                      color: tone.accent,
-                                    ),
-                                  ),
-                                ),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 3,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: colors.surfaceAlt,
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: Text(
-                                    '${course.sks} SKS',
-                                    style: TextStyle(
-                                      fontSize: 10.5,
-                                      fontWeight: FontWeight.w600,
-                                      color: colors.textMuted,
-                                    ),
-                                  ),
-                                ),
-                              ],
+                            Text(
+                              '${course.idKelas} • ${course.sks} SKS',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w500,
+                                color: colors.textMuted,
+                              ),
                             ),
                           ],
                         ),
                       ),
+                      const SizedBox(width: 8),
                       Icon(
                         isExpanded
                             ? Icons.arrow_upward_rounded

@@ -524,106 +524,29 @@ class _MentariCourseDetailScreenState extends State<MentariCourseDetailScreen> {
                                         color: colors.textPrimary,
                                       ),
                                     ),
-                                    const SizedBox(height: 14),
+                                    const SizedBox(height: 6),
                                     Row(
                                       children: [
-                                        Expanded(
-                                          child: InkWell(
-                                            borderRadius:
-                                                BorderRadius.circular(14),
-                                            onTap: () =>
-                                                _showParticipantsSheet(participants),
-                                            child: Container(
-                                              padding: const EdgeInsets.symmetric(
-                                                horizontal: 12,
-                                                vertical: 11,
-                                              ),
-                                              decoration: BoxDecoration(
-                                                color: colors.surfaceAlt,
-                                                borderRadius:
-                                                    BorderRadius.circular(14),
-                                              ),
-                                              child: Row(
-                                                children: [
-                                                  Icon(
-                                                    Icons.group_outlined,
-                                                    color: colors.accent,
-                                                    size: 20,
-                                                  ),
-                                                  const SizedBox(width: 10),
-                                                  Column(
-                                                    crossAxisAlignment:
-                                                        CrossAxisAlignment.start,
-                                                    children: [
-                                                      Text(
-                                                        'Peserta',
-                                                        style: TextStyle(
-                                                          fontSize: 11,
-                                                          color: colors.textMuted,
-                                                        ),
-                                                      ),
-                                                      Text(
-                                                        '${participants.length} Mhs',
-                                                        style: TextStyle(
-                                                          fontSize: 14,
-                                                          fontWeight:
-                                                              FontWeight.w800,
-                                                          color:
-                                                              colors.textPrimary,
-                                                        ),
-                                                      ),
-                                                    ],
-                                                  ),
-                                                ],
-                                              ),
+                                        InkWell(
+                                          borderRadius:
+                                              BorderRadius.circular(8),
+                                          onTap: () => _showParticipantsSheet(
+                                              participants),
+                                          child: Text(
+                                            '${participants.length} Mhs',
+                                            style: TextStyle(
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w600,
+                                              color: colors.accent,
                                             ),
                                           ),
                                         ),
-                                        const SizedBox(width: 10),
-                                        Expanded(
-                                          child: Container(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 12,
-                                              vertical: 11,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: colors.surfaceAlt,
-                                              borderRadius:
-                                                  BorderRadius.circular(14),
-                                            ),
-                                            child: Row(
-                                              children: [
-                                                Icon(
-                                                  Icons.menu_book_outlined,
-                                                  color: colors.accent,
-                                                  size: 20,
-                                                ),
-                                                const SizedBox(width: 10),
-                                                Column(
-                                                  crossAxisAlignment:
-                                                      CrossAxisAlignment.start,
-                                                  children: [
-                                                    Text(
-                                                      'Sesi',
-                                                      style: TextStyle(
-                                                        fontSize: 11,
-                                                        color: colors.textMuted,
-                                                      ),
-                                                    ),
-                                                    Text(
-                                                      '${sections.length} sesi',
-                                                      style: TextStyle(
-                                                        fontSize: 14,
-                                                        fontWeight:
-                                                            FontWeight.w800,
-                                                        color:
-                                                            colors.textPrimary,
-                                                      ),
-                                                    ),
-                                                  ],
-                                                ),
-                                              ],
-                                            ),
+                                        Text(
+                                          ' • ${sections.length} sesi',
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w500,
+                                            color: colors.textMuted,
                                           ),
                                         ),
                                       ],
@@ -1016,8 +939,9 @@ class _MentariCourseDetailScreenState extends State<MentariCourseDetailScreen> {
                         width: double.infinity,
                         child: ElevatedButton.icon(
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: context.appColors.accent,
+                            backgroundColor: tone.accent,
                             foregroundColor: Colors.white,
+                            elevation: 0,
                             padding: const EdgeInsets.symmetric(vertical: 11),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),
