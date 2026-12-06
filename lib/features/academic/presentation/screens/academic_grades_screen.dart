@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../../core/widgets/liquid_glass.dart';
+import '../../../../core/widgets/pastel_card_tone.dart';
 import '../../../../theme/app_theme.dart';
 import '../../data/portal_ai_text.dart';
 import '../../domain/models/academic_grades_model.dart';
@@ -512,11 +513,15 @@ class _AcademicGradesScreenState extends State<AcademicGradesScreen> {
 
   Widget _buildCourseCard(CourseGradeItem course, AppColorTokens colors) {
     final gradeColor = _getGradeColor(course.fgrade, colors);
+    final tone = PastelCardTone.of(context, course.hashCode.abs());
 
-    return LiquidGlassSurface(
-      borderRadius: 16,
+    return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: tone.background,
+        borderRadius: BorderRadius.circular(16),
+      ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [

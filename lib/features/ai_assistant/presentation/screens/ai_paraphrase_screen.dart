@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:unpam_mobile/core/widgets/campus_curved_header.dart';
 import 'package:unpam_mobile/core/widgets/liquid_glass.dart';
+import 'package:unpam_mobile/core/widgets/pastel_card_tone.dart';
 import 'package:unpam_mobile/core/widgets/responsive_layout.dart';
 import 'package:unpam_mobile/core/widgets/the_pams_loading.dart';
 import 'package:unpam_mobile/features/ai_assistant/domain/models/ai_message_model.dart';
@@ -257,12 +258,12 @@ class _AiParaphraseScreenState extends State<AiParaphraseScreen> {
   }
 
   Widget _buildHeaderBanner(AppColorTokens colors) {
+    final tone = PastelCardTone.of(context, 2);
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: colors.accentMuted,
+        color: tone.background,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: colors.accent.withValues(alpha: 0.22)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -659,7 +660,7 @@ class _AiParaphraseScreenState extends State<AiParaphraseScreen> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             decoration: BoxDecoration(
-              color: colors.accentMuted,
+              color: PastelCardTone.of(context, 1).background,
               borderRadius:
                   const BorderRadius.vertical(top: Radius.circular(17)),
             ),

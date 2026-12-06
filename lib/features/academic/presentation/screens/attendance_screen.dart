@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../../../../core/widgets/campus_curved_header.dart';
 import '../../../../core/widgets/liquid_glass.dart';
+import '../../../../core/widgets/pastel_card_tone.dart';
 import '../../../../core/widgets/responsive_layout.dart';
 import '../../../../theme/app_theme.dart';
 import '../../../mentari/presentation/providers/mentari_provider.dart';
@@ -507,6 +508,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                                         index: idx,
                                         child: _AttendanceCourseAccordion(
                                           course: course,
+                                          toneIndex: idx,
                                           isExpanded: isExpanded,
                                           meetings: resolved.meetings,
                                           isLoadingMeetings:
@@ -573,6 +575,7 @@ class _SummaryDotStat extends StatelessWidget {
 
 class _AttendanceCourseAccordion extends StatelessWidget {
   final AttendanceCourseItem course;
+  final int toneIndex;
   final bool isExpanded;
   final List<AttendanceMeetingItem>? meetings;
   final bool isLoadingMeetings;
@@ -583,6 +586,7 @@ class _AttendanceCourseAccordion extends StatelessWidget {
 
   const _AttendanceCourseAccordion({
     required this.course,
+    this.toneIndex = 0,
     required this.isExpanded,
     required this.meetings,
     required this.isLoadingMeetings,
@@ -596,6 +600,7 @@ class _AttendanceCourseAccordion extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
+    final tone = PastelCardTone.of(context, toneIndex);
     final list = meetings ?? const <AttendanceMeetingItem>[];
     final attended = list.where((m) => m.isAttended).length;
     final total = list.length;
@@ -611,8 +616,11 @@ class _AttendanceCourseAccordion extends StatelessWidget {
       barColor = AppTheme.dangerRed;
     }
 
-    return LiquidGlassSurface(
-      borderRadius: 18,
+    return Container(
+      decoration: BoxDecoration(
+        color: tone.background,
+        borderRadius: BorderRadius.circular(18),
+      ),
       child: Column(
         children: [
           InkWell(
@@ -629,12 +637,12 @@ class _AttendanceCourseAccordion extends StatelessWidget {
                         width: 42,
                         height: 42,
                         decoration: BoxDecoration(
-                          color: colors.accentMuted,
+                          color: tone.accent.withValues(alpha: 0.14),
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Icon(
                           Icons.menu_book_rounded,
-                          color: colors.accent,
+                          color: tone.accent,
                           size: 20,
                         ),
                       ),
@@ -662,7 +670,7 @@ class _AttendanceCourseAccordion extends StatelessWidget {
                                     vertical: 3,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: colors.accentMuted,
+                                    color: tone.accent.withValues(alpha: 0.14),
                                     borderRadius: BorderRadius.circular(8),
                                   ),
                                   child: Text(
@@ -670,7 +678,7 @@ class _AttendanceCourseAccordion extends StatelessWidget {
                                     style: TextStyle(
                                       fontSize: 10.5,
                                       fontWeight: FontWeight.w700,
-                                      color: colors.accent,
+                                      color: tone.accent,
                                     ),
                                   ),
                                 ),

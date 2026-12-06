@@ -589,6 +589,7 @@ class _MentariHomeScreenState extends State<MentariHomeScreen> {
                                 index: idx,
                                 child: MentariCourseCard(
                                   course: visibleCourses[idx],
+                                  toneIndex: idx,
                                   progressPercent: provider
                                       .getCourseStepStatus(visibleCourses[idx])
                                       .progressPercent,

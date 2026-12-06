@@ -19,6 +19,7 @@ import '../../domain/models/student_biodata_model.dart';
 import '../providers/academic_portal_provider.dart';
 import '../widgets/gpa_chart_card.dart';
 import '../../../../core/widgets/liquid_glass.dart';
+import '../../../../core/widgets/pastel_card_tone.dart';
 import '../../../../core/widgets/responsive_layout.dart';
 import '../../../../core/widgets/the_pams_loading.dart';
 import '../../../../core/widgets/the_pams_toast.dart';
@@ -651,6 +652,7 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
                           iconColor: const Color(0xFFD97706),
                           value: ipkText,
                           label: 'IPK',
+                          toneIndex: 3,
                           isLoading: isMetricsLoading,
                           onTap: () => Navigator.push(
                             context,
@@ -667,6 +669,7 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
                           iconColor: AppTheme.primaryLight,
                           value: sksText,
                           label: 'SKS',
+                          toneIndex: 2,
                           isLoading: isMetricsLoading,
                           onTap: () => Navigator.push(
                             context,
@@ -683,6 +686,7 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
                           iconColor: AppTheme.successGreen,
                           value: semesterPadded,
                           label: 'Semester',
+                          toneIndex: 1,
                           isLoading: isInitialBiodataLoading,
                           onTap: () => Navigator.push(
                             context,
@@ -1003,6 +1007,7 @@ class _ProfileMetricCard extends StatelessWidget {
   final Color iconColor;
   final String value;
   final String label;
+  final int toneIndex;
   final bool isLoading;
   final VoidCallback onTap;
 
@@ -1011,6 +1016,7 @@ class _ProfileMetricCard extends StatelessWidget {
     required this.iconColor,
     required this.value,
     required this.label,
+    this.toneIndex = 0,
     this.isLoading = false,
     required this.onTap,
   });
@@ -1018,15 +1024,15 @@ class _ProfileMetricCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
+    final tone = PastelCardTone.of(context, toneIndex);
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(18),
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 10),
         decoration: BoxDecoration(
-          color: colors.surface,
+          color: tone.background,
           borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: colors.border),
         ),
         child: Column(
           children: [
@@ -1034,10 +1040,10 @@ class _ProfileMetricCard extends StatelessWidget {
               width: 34,
               height: 34,
               decoration: BoxDecoration(
-                color: iconColor.withValues(alpha: 0.14),
+                color: tone.accent.withValues(alpha: 0.14),
                 borderRadius: BorderRadius.circular(10),
               ),
-              child: Icon(icon, color: iconColor, size: 18),
+              child: Icon(icon, color: tone.accent, size: 18),
             ),
             const SizedBox(height: 8),
             isLoading

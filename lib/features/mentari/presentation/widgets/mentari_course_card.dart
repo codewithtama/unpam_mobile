@@ -1,17 +1,19 @@
 import 'package:flutter/material.dart';
-import '../../../../core/widgets/liquid_glass.dart';
+import '../../../../core/widgets/pastel_card_tone.dart';
 import '../../../../theme/app_theme.dart';
 import '../../domain/models/mentari_course_model.dart';
 
 class MentariCourseCard extends StatelessWidget {
   final MentariCourseModel course;
   final int? progressPercent;
+  final int toneIndex;
   final VoidCallback onTap;
 
   const MentariCourseCard({
     super.key,
     required this.course,
     this.progressPercent,
+    this.toneIndex = 0,
     required this.onTap,
   });
 
@@ -31,11 +33,15 @@ class MentariCourseCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    final accent = colors.accent;
+    final tone = PastelCardTone.of(context, toneIndex);
+    final accent = tone.accent;
     final isCoding = _isCodingCourse(course.cleanTitle);
 
-    return LiquidGlassSurface(
-      borderRadius: 18,
+    return Container(
+      decoration: BoxDecoration(
+        color: tone.background,
+        borderRadius: BorderRadius.circular(18),
+      ),
       child: Material(
         color: Colors.transparent,
         borderRadius: BorderRadius.circular(18),
@@ -54,7 +60,7 @@ class MentariCourseCard extends StatelessWidget {
                       width: 44,
                       height: 44,
                       decoration: BoxDecoration(
-                        color: colors.accentMuted,
+                        color: accent.withValues(alpha: 0.14),
                         borderRadius: BorderRadius.circular(12),
                       ),
                       alignment: Alignment.center,

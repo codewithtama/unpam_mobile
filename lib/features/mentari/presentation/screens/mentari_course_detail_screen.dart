@@ -7,6 +7,7 @@ import '../../../../core/network/cloudflare_clearance_modal.dart';
 import '../../../../core/services/file_download_service.dart';
 import '../../../../core/widgets/campus_curved_header.dart';
 import '../../../../core/widgets/liquid_glass.dart';
+import '../../../../core/widgets/pastel_card_tone.dart';
 import '../../../../core/widgets/responsive_layout.dart';
 import '../../../../core/widgets/the_pams_loading.dart';
 import '../../../../theme/app_theme.dart';
@@ -879,11 +880,15 @@ class _MentariCourseDetailScreenState extends State<MentariCourseDetailScreen> {
 
   Widget _buildSectionAccordion(MentariSectionModel section) {
     final colors = context.appColors;
+    final tone = PastelCardTone.of(context, section.sectionNumber.abs());
     final isExpanded = _expandedSectionIds.contains(section.id);
 
-    return LiquidGlassSurface(
-      borderRadius: 18,
+    return Container(
       margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        color: tone.background,
+        borderRadius: BorderRadius.circular(18),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

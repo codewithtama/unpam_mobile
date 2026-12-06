@@ -9,6 +9,7 @@ import '../../../../core/services/notification_service.dart';
 import '../../../../core/services/storage_service.dart';
 import '../../../../core/utils/portal_token_utils.dart';
 import '../../../../core/widgets/liquid_glass.dart';
+import '../../../../core/widgets/pastel_card_tone.dart';
 import '../../../../core/widgets/responsive_layout.dart';
 import '../../../../core/widgets/the_pams_loading.dart';
 import '../../../../core/widgets/the_pams_toast.dart';
@@ -183,12 +184,12 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
             : 'Belum memindai balasan forum';
     final scanNote = mentari.lastForumScanNote;
 
+    final statusTone = PastelCardTone.of(context, 2);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: colors.surfaceAlt,
+        color: statusTone.background,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: colors.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -592,9 +593,15 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                                         ),
                                       );
                                     },
-                                    child: LiquidGlassSurface(
-                                      borderRadius: 16,
+                                    child: Container(
                                       padding: const EdgeInsets.all(12),
+                                      decoration: BoxDecoration(
+                                        color: PastelCardTone.of(
+                                          ctx,
+                                          r.id.hashCode.abs(),
+                                        ).background,
+                                        borderRadius: BorderRadius.circular(16),
+                                      ),
                                       child: Row(
                                         crossAxisAlignment:
                                             CrossAxisAlignment.start,
@@ -679,9 +686,15 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                                       Navigator.pop(ctx);
                                       widget.onSwitchTab(3);
                                     },
-                                    child: LiquidGlassSurface(
-                                      borderRadius: 16,
+                                    child: Container(
                                       padding: const EdgeInsets.all(12),
+                                      decoration: BoxDecoration(
+                                        color: PastelCardTone.of(
+                                          ctx,
+                                          d.id.hashCode.abs(),
+                                        ).background,
+                                        borderRadius: BorderRadius.circular(16),
+                                      ),
                                       child: Row(
                                         children: [
                                           const Icon(
@@ -1245,15 +1258,13 @@ class _ForumReplyHomeCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
+    final tone = PastelCardTone.of(context, reply.id.hashCode.abs());
     final isLecturer = reply.roleLabel == 'Dosen';
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
       decoration: BoxDecoration(
-        color: colors.surface,
+        color: tone.background,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: colors.accent.withValues(alpha: 0.35),
-        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -2034,6 +2045,7 @@ class _VerticalMentariCoursesSection extends StatelessWidget {
                                 child: RepaintBoundary(
                                   child: _VerticalCourseCard(
                                     course: course,
+                                    toneIndex: idx,
                                     hasLoadedSections:
                                         stepStatus.hasLoadedSections,
                                     pretestDone: stepStatus.pretestDone,
@@ -2082,6 +2094,7 @@ class _VerticalMentariCoursesSection extends StatelessWidget {
 
 class _VerticalCourseCard extends StatelessWidget {
   final MentariCourseModel course;
+  final int toneIndex;
   final bool hasLoadedSections;
   final bool pretestDone;
   final bool forumDone;
@@ -2095,6 +2108,7 @@ class _VerticalCourseCard extends StatelessWidget {
 
   const _VerticalCourseCard({
     required this.course,
+    this.toneIndex = 0,
     required this.hasLoadedSections,
     required this.pretestDone,
     required this.forumDone,
@@ -2110,6 +2124,7 @@ class _VerticalCourseCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
+    final tone = PastelCardTone.of(context, toneIndex);
     final allStepsDone = hasLoadedSections &&
         pretestDone &&
         forumDone &&
@@ -2123,7 +2138,7 @@ class _VerticalCourseCard extends StatelessWidget {
     } else if (isAmber) {
       accentColor = AppTheme.accentGold;
     } else {
-      accentColor = colors.accent;
+      accentColor = tone.accent;
     }
 
     final timeOrDay = courseTime ?? course.namaHari ?? course.cleanCode;
@@ -2132,7 +2147,7 @@ class _VerticalCourseCard extends StatelessWidget {
         : null;
 
     return Material(
-      color: colors.surface,
+      color: tone.background,
       borderRadius: BorderRadius.circular(18),
       child: InkWell(
         onTap: onTap,
@@ -2141,7 +2156,6 @@ class _VerticalCourseCard extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: colors.border),
           ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,

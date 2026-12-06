@@ -1,6 +1,14 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.104 (Terbaru)
+## Versi 1.0.105 (Terbaru)
+
+- **Penyeragaman Desain Kartu Pastel di Seluruh Aplikasi**:
+  - **Home, Presensi, E-Learning, & Profile**: Kartu mata kuliah, akordion presensi, ruang kelas Mentari, serta 3 kartu metrik profil (`IPK`, `SKS`, `Semester`) kini menggunakan palet warna pastel lembut (*soft rose*, *soft mint*, *soft sky*, *soft amber*) untuk *Light Mode* dan *Dark Mode*.
+  - **Layanan Akademik Inti**: Kartu Jadwal Kuliah MyUnpam dan Kartu Nilai/KHS per mata kuliah tampil serasi dengan gaya pastel.
+  - **Notifikasi, Detail Mata Kuliah, & Forum Diskusi**: Kartu notifikasi balasan forum, jadwal tugas aktif, daftar pertemuan (1–21), serta komentar diskusi kini memakai desain pastel yang nyaman dibaca.
+  - **Fitur AI**: Banner dan hasil **Parafrase Akademik** serta daftar **Pengaturan Model AI** tampil seragam dengan tema pastel.
+
+## Versi 1.0.104
 
 - **Redesign Tampilan Kartu Jadwal Kuliah**:
   - Tampilan tab **Jadwal** kini menggunakan kartu timeline pastel (*soft rose*, *soft mint*, *soft sky*, *soft amber*) dengan baris hari & jam di atas kartu serta warna aksen dosen yang serasi untuk *Light Mode* dan *Dark Mode*.

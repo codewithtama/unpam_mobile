@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../../core/widgets/liquid_glass.dart';
+import '../../../../core/widgets/pastel_card_tone.dart';
 import '../../../../theme/app_theme.dart';
 import '../../data/portal_ai_text.dart';
 import '../../domain/models/lecture_schedule_model.dart';
@@ -279,24 +280,27 @@ class _LectureScheduleScreenState extends State<LectureScheduleScreen> {
   }
 
   Widget _buildScheduleCard(LectureScheduleItem item, AppColorTokens colors) {
+    final tone = PastelCardTone.of(context, item.hashCode.abs());
     final isOnline = item.isOnline;
-    final modeColor = isOnline ? colors.accent : AppTheme.successGreen;
+    final modeColor = isOnline ? tone.accent : AppTheme.successGreen;
     final modeLabel = isOnline ? 'Online (Daring)' : 'Tatap Muka (Luring)';
     final modeIcon =
         isOnline ? Icons.laptop_chromebook_rounded : Icons.person_pin_circle_rounded;
 
-    return LiquidGlassSurface(
-      borderRadius: 18,
+    return Container(
       margin: const EdgeInsets.only(bottom: 12),
+      decoration: BoxDecoration(
+        color: tone.background,
+        borderRadius: BorderRadius.circular(18),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             decoration: BoxDecoration(
-              color: colors.surfaceAlt,
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(17)),
-              border: Border(bottom: BorderSide(color: colors.border)),
+              color: tone.accent.withValues(alpha: 0.08),
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -307,7 +311,7 @@ class _LectureScheduleScreenState extends State<LectureScheduleScreen> {
                       Icon(
                         Icons.event_note_rounded,
                         size: 16,
-                        color: colors.accent,
+                        color: tone.accent,
                       ),
                       const SizedBox(width: 6),
                       Flexible(

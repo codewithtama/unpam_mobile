@@ -12,6 +12,7 @@ import '../../../../core/network/cloudflare_clearance_modal.dart';
 import '../../../../core/services/file_download_service.dart';
 import '../../../../core/services/storage_service.dart';
 import '../../../../core/widgets/liquid_glass.dart';
+import '../../../../core/widgets/pastel_card_tone.dart';
 import '../../../../core/widgets/the_pams_loading.dart';
 import '../../../../core/widgets/the_pams_toast.dart';
 import '../../../../theme/app_theme.dart';
@@ -1098,9 +1099,12 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
                                     currentName: portalForPost
                                         .biodata.data?.namaMahasiswa,
                                   );
-                                  final card = LiquidGlassSurface(
+                                  final cardTone = PastelCardTone.of(
+                                    context,
+                                    post.id.hashCode.abs(),
+                                  );
+                                  final card = Container(
                         key: isHighlightedTarget ? _highlightCardKey : null,
-                        borderRadius: 18,
                         margin: isHighlightedTarget
                             ? EdgeInsets.zero
                             : EdgeInsets.only(
@@ -1108,6 +1112,10 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
                                 bottom: 10,
                               ),
                         padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: cardTone.background,
+                          borderRadius: BorderRadius.circular(18),
+                        ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [

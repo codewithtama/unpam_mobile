@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../../../core/widgets/pastel_card_tone.dart';
 import '../../../../core/widgets/responsive_layout.dart';
 import '../../../../theme/app_theme.dart';
 import '../../domain/models/ai_model_config.dart';
@@ -901,15 +902,14 @@ class _AiModelConfigSheetState extends State<AiModelConfigSheet> {
           final isSelected = opt.id == aiProv.activeModel.id;
           final hasKey = aiProv.hasKeyForModel(opt);
           final isCustomProvider = opt.provider != AiProviderType.freeCloud;
+          final tone = PastelCardTone.of(context, opt.id.hashCode.abs());
 
           return Container(
             margin: const EdgeInsets.only(bottom: 8),
             decoration: BoxDecoration(
               color: isSelected
                   ? colors.accentMuted.withValues(alpha: 0.55)
-                  : colors.surfaceAlt.withValues(
-                      alpha: context.isDarkMode ? 0.55 : 0.45,
-                    ),
+                  : tone.background,
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
                 color: isSelected
