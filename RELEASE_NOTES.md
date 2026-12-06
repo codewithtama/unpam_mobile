@@ -1,6 +1,11 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.103 (Terbaru)
+## Versi 1.0.104 (Terbaru)
+
+- **Redesign Tampilan Kartu Jadwal Kuliah**:
+  - Tampilan tab **Jadwal** kini menggunakan kartu timeline pastel (*soft rose*, *soft mint*, *soft sky*, *soft amber*) dengan baris hari & jam di atas kartu serta warna aksen dosen yang serasi untuk *Light Mode* dan *Dark Mode*.
+
+## Versi 1.0.103
 
 - **Penyesuaian Aturan Balasan Forum Mentari**:
   - Tombol **Tanggapi Pendapat** kini hanya tampil pada komentar utama dan otomatis disembunyikan pada balasan *nested* (komentar yang menanggapi komentar lain) sesuai aturan Mentari LMS.

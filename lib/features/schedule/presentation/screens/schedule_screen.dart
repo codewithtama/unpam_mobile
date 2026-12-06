@@ -12,7 +12,6 @@ import '../../../mentari/presentation/providers/mentari_provider.dart';
 import '../../domain/models/schedule_model.dart';
 import '../providers/schedule_provider.dart';
 
-import 'package:unpam_mobile/core/utils/app_logger.dart';
 /// Layar Jadwal Kuliah dengan header melengkung Royal Cobalt terpadu,
 /// filter Semester & Kelas ber-indikator ceklis, dan tata letak responsif.
 class ScheduleScreen extends StatefulWidget {
@@ -87,22 +86,6 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     if (start.isNotEmpty && end.isNotEmpty) return '$start - $end';
     if (start.isNotEmpty) return start;
     return '-';
-  }
-
-  String _durationLabel(CourseSchedule item) {
-    try {
-      final p1 = item.jamMulai.replaceAll('.', ':').split(':');
-      final p2 = item.jamSelesai.replaceAll('.', ':').split(':');
-      if (p1.length >= 2 && p2.length >= 2) {
-        final m1 = int.parse(p1[0]) * 60 + int.parse(p1[1]);
-        final m2 = int.parse(p2[0]) * 60 + int.parse(p2[1]);
-        final diff = m2 - m1;
-        if (diff > 0) return '$diff mnt';
-      }
-    } catch (err) {
-      AppLogger.warn('ScheduleScreen', err);
-    }
-    return '100 mnt';
   }
 
   String _formatRoom(CourseSchedule item) {
@@ -409,19 +392,35 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                                           ),
                                         ),
                                         AdaptiveResponsiveRows(
-                                          runSpacing: 10,
+                                          runSpacing: 12,
                                           children: [
-                                            for (final item in entry.value)
+                                            for (var cardIdx = 0;
+                                                cardIdx < entry.value.length;
+                                                cardIdx++)
                                               _ScheduleCardTile(
-                                                timeRange:
-                                                    _formatTimeRange(item),
-                                                duration: _durationLabel(item),
-                                                courseName: item.namaMataKuliah,
-                                                lecturer: item.dosen.isNotEmpty
-                                                    ? item.dosen
+                                                dayLabel: entry.value[cardIdx]
+                                                        .hari
+                                                        .trim()
+                                                        .isNotEmpty
+                                                    ? entry.value[cardIdx].hari
+                                                        .trim()
+                                                    : entry.key,
+                                                timeRange: _formatTimeRange(
+                                                  entry.value[cardIdx],
+                                                ),
+                                                courseName: entry.value[cardIdx]
+                                                    .namaMataKuliah,
+                                                lecturer: entry.value[cardIdx]
+                                                        .dosen
+                                                        .isNotEmpty
+                                                    ? entry.value[cardIdx].dosen
                                                     : 'Dosen Pengampu',
-                                                roomLabel: _formatRoom(item),
-                                                kelas: item.kelas,
+                                                roomLabel: _formatRoom(
+                                                  entry.value[cardIdx],
+                                                ),
+                                                kelas:
+                                                    entry.value[cardIdx].kelas,
+                                                toneIndex: cardIdx,
                                               ),
                                           ],
                                         ),
@@ -663,136 +662,172 @@ class _FilterDropdownPill<T> extends StatelessWidget {
   }
 }
 
+class _ScheduleCardTone {
+  final Color background;
+  final Color accent;
+
+  const _ScheduleCardTone({
+    required this.background,
+    required this.accent,
+  });
+
+  static _ScheduleCardTone of(BuildContext context, int index) {
+    final isDark = context.isDarkMode;
+    switch (index % 4) {
+      case 0:
+        return isDark
+            ? const _ScheduleCardTone(
+                background: Color(0xFF2B1C1E),
+                accent: Color(0xFFFCA5A5),
+              )
+            : const _ScheduleCardTone(
+                background: Color(0xFFFCECEC),
+                accent: Color(0xFFC2410C),
+              );
+      case 1:
+        return isDark
+            ? const _ScheduleCardTone(
+                background: Color(0xFF17281E),
+                accent: Color(0xFF86EFAC),
+              )
+            : const _ScheduleCardTone(
+                background: Color(0xFFEAF6EA),
+                accent: Color(0xFF15803D),
+              );
+      case 2:
+        return isDark
+            ? const _ScheduleCardTone(
+                background: Color(0xFF172536),
+                accent: Color(0xFF93C5FD),
+              )
+            : const _ScheduleCardTone(
+                background: Color(0xFFE8F3FC),
+                accent: Color(0xFF1D4ED8),
+              );
+      default:
+        return isDark
+            ? const _ScheduleCardTone(
+                background: Color(0xFF2B2416),
+                accent: Color(0xFFFCD34D),
+              )
+            : const _ScheduleCardTone(
+                background: Color(0xFFFEF6E7),
+                accent: Color(0xFFB45309),
+              );
+    }
+  }
+}
+
 class _ScheduleCardTile extends StatelessWidget {
+  final String dayLabel;
   final String timeRange;
-  final String duration;
   final String courseName;
   final String lecturer;
   final String roomLabel;
   final String kelas;
+  final int toneIndex;
 
   const _ScheduleCardTile({
+    required this.dayLabel,
     required this.timeRange,
-    required this.duration,
     required this.courseName,
     required this.lecturer,
     required this.roomLabel,
     required this.kelas,
+    required this.toneIndex,
   });
 
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    return LiquidGlassSurface(
-      borderRadius: 18,
-      padding: const EdgeInsets.all(15),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+    final tone = _ScheduleCardTone.of(context, toneIndex);
+    final metaLine = kelas.trim().isNotEmpty
+        ? '${kelas.trim()} • $roomLabel'
+        : roomLabel;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(
+              Icons.calendar_today_outlined,
+              size: 14,
+              color: colors.textMuted,
+            ),
+            const SizedBox(width: 7),
+            Expanded(
+              child: Text(
+                '$dayLabel, $timeRange',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: colors.textMuted,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(16, 15, 16, 14),
+          decoration: BoxDecoration(
+            color: tone.background,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                timeRange,
+                courseName.toUpperCase(),
                 style: TextStyle(
                   fontSize: 14.5,
                   fontWeight: FontWeight.w800,
                   color: colors.textPrimary,
+                  height: 1.25,
                 ),
               ),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-                decoration: BoxDecoration(
-                  color: colors.accentMuted,
-                  borderRadius: BorderRadius.circular(99),
+              const SizedBox(height: 4),
+              Text(
+                metaLine,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                  color: colors.textMuted,
                 ),
-                child: Text(
-                  duration,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    color: colors.accent,
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Icon(
+                    Icons.person_outline_rounded,
+                    size: 16,
+                    color: tone.accent,
                   ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            courseName,
-            style: TextStyle(
-              fontSize: 14.5,
-              fontWeight: FontWeight.w800,
-              color: colors.textPrimary,
-              height: 1.25,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              Icon(
-                Icons.person_outline_rounded,
-                size: 15,
-                color: colors.textMuted,
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  lecturer.toUpperCase(),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w500,
-                    color: colors.textMuted,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 11),
-          Divider(height: 1, color: colors.border),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Icon(
-                Icons.location_city_rounded,
-                size: 15,
-                color: colors.textMuted,
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  roomLabel,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: colors.textPrimary,
-                  ),
-                ),
-              ),
-              if (kelas.isNotEmpty)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: colors.accentMuted,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    kelas,
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: colors.accent,
+                  const SizedBox(width: 7),
+                  Expanded(
+                    child: Text(
+                      lecturer.toUpperCase(),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: tone.accent,
+                      ),
                     ),
                   ),
-                ),
+                ],
+              ),
             ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
