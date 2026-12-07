@@ -1120,7 +1120,7 @@ class MentariService {
   }
 
   /// Mengunduh lampiran Mentari (format apa pun) memakai cookie + User-Agent sesi.
-  Future<({Uint8List bytes, String? fileName})> downloadAttachment(
+  Future<({Uint8List bytes, String? fileName})> _fetchAttachmentRaw(
     String url,
   ) async {
     final resolved = MentariModuleModel.resolveSakuraUrl(url) ?? url.trim();
@@ -1129,6 +1129,11 @@ class MentariService {
     }
     final headers = await _buildHeaders();
     headers['Accept'] = '*/*';
+    final bearer = activeBearerToken;
+    if (!headers.containsKey('Authorization') && bearer != null && bearer.trim().isNotEmpty) {
+      final tk = bearer.trim();
+      headers['Authorization'] = tk.toLowerCase().startsWith('bearer ') ? tk : 'Bearer $tk';
+    }
     headers['Referer'] = '${ApiConstants.mentariBaseUrl}/';
     final res = await _dio.get<List<int>>(
       resolved,
@@ -1171,6 +1176,124 @@ class MentariService {
       name = plain.group(1)!.trim();
     }
     return (bytes: bytes, fileName: name);
+  }
+
+  /// Mengenali tipe berkas dari magic bytes. Mengembalikan ekstensi berawalan
+  /// titik, atau null bila isi bukan berkas biner yang dikenal.
+  static String? sniffFileExtension(List<int> b) {
+    bool starts(List<int> sig) {
+      if (b.length < sig.length) return false;
+      for (var i = 0; i < sig.length; i++) {
+        if (b[i] != sig[i]) return false;
+      }
+      return true;
+    }
+
+    if (starts(const [0x25, 0x50, 0x44, 0x46])) return '.pdf';
+    if (starts(const [0x50, 0x4B, 0x03, 0x04])) {
+      final head = latin1.decode(b.take(4096).toList(), allowInvalid: true);
+      if (head.contains('word/')) return '.docx';
+      if (head.contains('ppt/')) return '.pptx';
+      if (head.contains('xl/')) return '.xlsx';
+      return '.zip';
+    }
+    if (starts(const [0xD0, 0xCF, 0x11, 0xE0])) return '.doc';
+    if (starts(const [0x52, 0x61, 0x72, 0x21])) return '.rar';
+    if (starts(const [0x89, 0x50, 0x4E, 0x47])) return '.png';
+    if (starts(const [0xFF, 0xD8, 0xFF])) return '.jpg';
+    return null;
+  }
+
+  /// Mencari URL lanjutan atau data base64 di dalam respons JSON/teks.
+  static ({String? url, Uint8List? bytes}) extractAttachmentPayload(
+    String text,
+  ) {
+    final trimmed = text.trim();
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+      return (url: trimmed, bytes: null);
+    }
+    Object? decoded;
+    try {
+      decoded = jsonDecode(trimmed);
+    } catch (_) {
+      return (url: null, bytes: null);
+    }
+    const urlKeys = {
+      'url', 'fileurl', 'file_url', 'link', 'path', 'download_url', 'downloadurl',
+    };
+    const dataKeys = {'data', 'content', 'base64', 'file', 'filedata'};
+    String? foundUrl;
+    Uint8List? foundBytes;
+
+    void walk(Object? node, int depth) {
+      if (depth > 4 || (foundUrl != null && foundBytes != null)) return;
+      if (node is Map) {
+        node.forEach((k, v) {
+          final key = k.toString().toLowerCase();
+          if (v is String) {
+            final val = v.trim();
+            if (foundUrl == null &&
+                urlKeys.contains(key) &&
+                val.isNotEmpty &&
+                val != 'null') {
+              foundUrl = val;
+            } else if (foundBytes == null &&
+                dataKeys.contains(key) &&
+                val.length > 100 &&
+                !val.startsWith('http')) {
+              try {
+                final raw = val.contains(',') && val.startsWith('data:')
+                    ? val.substring(val.indexOf(',') + 1)
+                    : val;
+                foundBytes = Uint8List.fromList(
+                  base64Decode(raw.replaceAll(RegExp(r'\s+'), '')),
+                );
+              } catch (_) {}
+            }
+          } else {
+            walk(v, depth + 1);
+          }
+        });
+      } else if (node is List) {
+        for (final item in node) {
+          walk(item, depth + 1);
+        }
+      }
+    }
+
+    walk(decoded, 0);
+    return (url: foundUrl, bytes: foundBytes);
+  }
+
+  /// Mengunduh lampiran Mentari, memvalidasi isinya, dan mengikuti respons
+  /// JSON dari endpoint API hingga mendapat berkas sebenarnya.
+  Future<({Uint8List bytes, String? fileName, String extension})>
+      downloadAttachment(String url) async {
+    var raw = await _fetchAttachmentRaw(url);
+    String lastSnippet = '';
+    for (var hop = 0; hop < 3; hop++) {
+      final ext = sniffFileExtension(raw.bytes);
+      if (ext != null) {
+        return (bytes: raw.bytes, fileName: raw.fileName, extension: ext);
+      }
+      final text = utf8.decode(raw.bytes.take(200000).toList(), allowMalformed: true);
+      lastSnippet = text.trim();
+      final payload = extractAttachmentPayload(text);
+      final inline = payload.bytes;
+      if (inline != null) {
+        final inlineExt = sniffFileExtension(inline);
+        if (inlineExt != null) {
+          return (bytes: inline, fileName: raw.fileName, extension: inlineExt);
+        }
+      }
+      final next = payload.url;
+      if (next == null) break;
+      raw = await _fetchAttachmentRaw(next);
+    }
+    final cut = lastSnippet.length > 120 ? lastSnippet.substring(0, 120) : lastSnippet;
+    throw StateError(
+      'Isi lampiran bukan berkas yang dikenal. Respons server: "$cut"',
+    );
   }
 
   static String mimeTypeForExtension(String fileName) {

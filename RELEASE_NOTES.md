@@ -1,6 +1,10 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.126 (Terbaru)
+## Versi 1.0.127 (Terbaru)
+- Memperbaiki lampiran Penugasan Terstruktur yang terunduh tetapi tidak terbaca sebagai PDF: aplikasi kini memeriksa isi berkas, mengikuti respons JSON dari server, dan memberi ekstensi sesuai jenis berkas sebenarnya.
+- Menampilkan cuplikan respons server pada pesan error bila isi lampiran tidak dikenal.
+
+## Versi 1.0.126
 - Memperbaiki unduhan lampiran di Penugasan Terstruktur dengan sesi Mentari (cookie dan User-Agent), sehingga berkas dari semua format dapat diunduh dan dibuka.
 - Menampilkan pesan error yang jelas bila sesi kedaluwarsa atau terhalang Cloudflare, dan tidak lagi menyimpan berkas rusak.
 

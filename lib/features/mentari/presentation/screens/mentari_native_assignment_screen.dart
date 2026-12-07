@@ -482,19 +482,13 @@ class _MentariNativeAssignmentScreenState
     setState(() => _isDownloading = true);
     try {
       final file = await service.downloadAttachment(rawUrl);
-      final urlName = Uri.tryParse(rawUrl)?.pathSegments.lastWhere(
-            (s) => s.isNotEmpty,
-            orElse: () => '',
-          );
-      var name = (widget.module.fileName ?? file.fileName ?? urlName ?? '').trim();
-      if (name.isEmpty) name = widget.module.name;
-      if (!name.contains('.')) {
-        final fromUrl = (urlName ?? '').contains('.')
-            ? (urlName ?? '').substring((urlName ?? '').lastIndexOf('.'))
-            : '';
-        name = '$name$fromUrl';
-      }
+      var base = (widget.module.fileName ?? file.fileName ?? '').trim();
+      if (base.isEmpty) base = widget.module.name.trim();
+      final dot = base.lastIndexOf('.');
+      if (dot > 0 && base.length - dot <= 6) base = base.substring(0, dot);
+      final name = '$base${file.extension}';
       final saved =
+          await FileDownloadService().persistBytesToFile(file.bytes, name);
           await FileDownloadService().persistBytesToFile(file.bytes, name);
       final opened = await OpenFilex.open(saved.path);
       if (!mounted) return;
