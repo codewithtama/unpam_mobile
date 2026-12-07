@@ -1,6 +1,28 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.106 (Terbaru)
+## Versi 1.0.114 (Terbaru)
+
+- **Jadwal Kuliah Daring & Luring**:
+  - Mengganti filter `Periode` menjadi **`Semua | Daring | Luring`** dan menghapus badge `Periode`.
+  - Kelas **Daring** kini tampil bersih dengan label `Online (Daring)` tanpa hari atau jam.
+- **Perbaikan Teks Kartu Ringkasan**:
+  - Memperbaiki warna teks kartu ringkasan atas di **Rangkuman Nilai** dan **Jadwal Kuliah** agar terbaca jelas.
+- **Redesign Presensi Kuliah**:
+  - Tata letak **Presensi Kuliah** disamakan dengan **Jadwal**: 3 baris bersih tanpa pill putih atau progress bar tebal.
+- **Penyederhanaan Home & Profil**:
+  - Menghapus banner Mentari di **Home** dan menu `Ganti Password` di **Profil**.
+
+## Versi 1.0.113
+
+- **Pretest & Posttest**: Menghapus tombol `Sebelumnya`/`Berikutnya` dan menggantinya dengan satu tombol penuh **`Kirim Jawaban`**.
+- **Penyatuan Tab Jadwal & Kartu Nilai di Home**: Tab Jadwal utama memakai `LectureScheduleScreen`, dan kartu **Rangkuman Nilai** ditambahkan di Home.
+- **Penghapusan Menu Duplikat**: Menghapus `Layanan Akademik Inti`, `Presensi Kuliah`, `AI Parafraase`, `Biodata & KTM` duplikat, serta memindahkan **Biometric Vault** ke **Profil**.
+
+## Versi 1.0.107 – 1.0.112
+
+- **Penyelarasan UI & Tata Letak Menyeluruh**: Menghapus kartu ber-border kaku (`LiquidGlassSurface`), banner biru kartun di Profil, serta menyamakan desain kartu E-Learning, Detail Mata Kuliah, dan Pretest/Posttest (semua soal tampil berurutan) agar serasi dengan gaya **Jadwal**.
+
+## Versi 1.0.106
 
 - **Penyelarasan UI Pastel pada Kuis Pretest & Posttest**:
   - Tampilan panel navigasi soal pada layar **Pretest & Posttest** (`mentari_native_quiz_screen`) kini menggunakan palet warna pastel lembut yang serasi dengan seluruh menu aplikasi.
