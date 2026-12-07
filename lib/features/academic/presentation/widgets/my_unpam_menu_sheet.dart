@@ -1,12 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../../../core/widgets/responsive_layout.dart';
 import '../../../../theme/app_theme.dart';
-import '../../../ai_assistant/presentation/screens/ai_paraphrase_screen.dart';
-import '../../../auth/presentation/widgets/biometric_vault_sheet.dart';
 import '../screens/academic_grades_screen.dart';
-import '../screens/attendance_screen.dart';
 import '../screens/lecture_schedule_screen.dart';
-import '../screens/student_profile_screen.dart';
 
 /// Menu layanan resmi mengikuti struktur sidebar `my.unpam.ac.id`:
 /// BERANDA -> AKADEMIK (KRS, Jadwal Kuliah, Kartu Ujian, KHS, Rangkuman Nilai)
@@ -187,12 +183,6 @@ class MyUnpamMenuSheet extends StatelessWidget {
                       ],
                     ),
 
-                    _MyUnpamDirectItem(
-                      icon: Icons.qr_code_scanner_rounded,
-                      title: 'PRESENSI KULIAH',
-                      onTap: () => _open(context, const AttendanceScreen()),
-                    ),
-
                     Padding(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 12,
@@ -213,11 +203,6 @@ class MyUnpamMenuSheet extends StatelessWidget {
                         ),
                       ),
                     ),
-                    _MyUnpamDirectItem(
-                      icon: Icons.badge_outlined,
-                      title: 'BIODATA & KTM',
-                      onTap: () => _open(context, const StudentProfileScreen()),
-                    ),
                     if (onOpenAiTools != null)
                       _MyUnpamDirectItem(
                         icon: Icons.auto_awesome_rounded,
@@ -227,19 +212,6 @@ class MyUnpamMenuSheet extends StatelessWidget {
                           onOpenAiTools!.call();
                         },
                       ),
-                    _MyUnpamDirectItem(
-                      icon: Icons.spellcheck_rounded,
-                      title: 'AI PARAFRASE AKADEMIK',
-                      onTap: () => _open(context, const AiParaphraseScreen()),
-                    ),
-                    _MyUnpamDirectItem(
-                      icon: Icons.fingerprint_rounded,
-                      title: 'BIOMETRIC VAULT',
-                      onTap: () {
-                        Navigator.of(context).pop();
-                        BiometricVaultSheet.show(context);
-                      },
-                    ),
                   ],
                 ),
               ),

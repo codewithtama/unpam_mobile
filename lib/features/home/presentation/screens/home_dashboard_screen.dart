@@ -15,6 +15,7 @@ import '../../../../core/widgets/the_pams_toast.dart';
 import '../../../../theme/app_theme.dart';
 import '../../../academic/data/my_unpam_session.dart';
 import '../../../academic/presentation/providers/academic_portal_provider.dart';
+import '../../../academic/presentation/screens/academic_grades_screen.dart';
 import '../../../academic/presentation/screens/student_profile_screen.dart';
 import '../../../academic/presentation/widgets/sso_auth_modal.dart';
 import '../../../ai_assistant/presentation/providers/ai_provider.dart';
@@ -901,6 +902,81 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                         },
                         onOpenMentari: () => widget.onSwitchTab(3),
                       ),
+                    ),
+                    const SizedBox(height: 12),
+                    Consumer<AcademicPortalProvider>(
+                      builder: (ctx, portal, __) {
+                        final history = portal.academicHistory.data;
+                        final subtitleText =
+                            history != null && history.semesters.isNotEmpty
+                                ? 'IPK, IPS & KHS • ${history.semesters.length} Semester'
+                                : 'Ketuk untuk melihat IPK, IPS & KHS';
+                        final tone = PastelCardTone.of(ctx, 1);
+                        final colors = ctx.appColors;
+                        return InkWell(
+                          borderRadius: BorderRadius.circular(16),
+                          onTap: () {
+                            Navigator.of(ctx).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => const AcademicGradesScreen(),
+                              ),
+                            );
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.all(16),
+                            decoration: BoxDecoration(
+                              color: tone.background,
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'Rangkuman Nilai',
+                                        style: TextStyle(
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w800,
+                                          color: colors.textPrimary,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        subtitleText,
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w500,
+                                          color: colors.textMuted,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 8,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: tone.accent,
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: const Text(
+                                    'Lihat Nilai',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
                     ),
                     Consumer<MentariProvider>(
                       builder: (ctx, mentari, __) {

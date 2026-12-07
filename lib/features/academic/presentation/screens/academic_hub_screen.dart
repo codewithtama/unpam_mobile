@@ -16,6 +16,7 @@ import '../../../schedule/presentation/providers/schedule_provider.dart';
 import '../../data/my_unpam_session.dart';
 import '../../domain/models/student_biodata_model.dart';
 import '../providers/academic_portal_provider.dart';
+import '../../../auth/presentation/widgets/biometric_vault_sheet.dart';
 import '../widgets/gpa_chart_card.dart';
 import '../../../../core/widgets/campus_curved_header.dart';
 import '../../../../core/widgets/pastel_card_tone.dart';
@@ -23,7 +24,6 @@ import '../../../../core/widgets/responsive_layout.dart';
 import '../../../../core/widgets/the_pams_loading.dart';
 import '../../../../core/widgets/the_pams_toast.dart';
 import '../../../ai_assistant/presentation/screens/ai_assistant_screen.dart';
-import '../widgets/my_unpam_menu_sheet.dart';
 import '../widgets/native_change_password_sheet.dart';
 import '../widgets/portal_state_views.dart';
 import '../widgets/student_id_card_sheet.dart';
@@ -142,10 +142,6 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
     } catch (_) {
       return 'Sesi aktif';
     }
-  }
-
-  void _showAllAcademicMenusSheet() {
-    MyUnpamMenuSheet.show(context);
   }
 
   Future<void> _checkForUpdatesManually() async {
@@ -853,9 +849,9 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
                     child: Column(
                       children: [
                         _ProfileActionTile(
-                          icon: Icons.apps_rounded,
-                          title: 'Layanan Akademik Inti',
-                          onTap: _showAllAcademicMenusSheet,
+                          icon: Icons.fingerprint_rounded,
+                          title: 'Biometric Vault',
+                          onTap: () => BiometricVaultSheet.show(context),
                         ),
                         Divider(height: 1, color: colors.border),
                         _ProfileActionTile(

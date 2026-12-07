@@ -23,7 +23,7 @@ import '../../../mentari/presentation/screens/mentari_native_forum_screen.dart';
 import '../../../schedule/data/deadline_reminder_service.dart';
 import '../../../schedule/data/schedule_service.dart';
 import '../../../schedule/presentation/providers/schedule_provider.dart';
-import '../../../schedule/presentation/screens/schedule_screen.dart';
+import '../../../academic/presentation/screens/lecture_schedule_screen.dart';
 import '../../../updater/data/update_checker_service.dart';
 import '../../../updater/presentation/dialogs/update_dialog.dart';
 import '../dialogs/ai_tools_menu_sheet.dart';
@@ -424,10 +424,8 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
                 _mountedTabs.contains(1)
                     ? TickerMode(
                         enabled: _currentNavIndex == 1,
-                        child: RepaintBoundary(
-                          child: ScheduleScreen(
-                            onOpenDeadlineUrl: (url) => _selectTab(3),
-                          ),
+                        child: const RepaintBoundary(
+                          child: LectureScheduleScreen(),
                         ),
                       )
                     : const SizedBox.shrink(),

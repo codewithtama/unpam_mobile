@@ -1060,55 +1060,36 @@ class _MentariNativeQuizScreenState extends State<MentariNativeQuizScreen> {
           ),
           child: SafeArea(
             top: false,
-            child: Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: _currentIndex > 0
-                        ? () => setState(() => _currentIndex--)
-                        : null,
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                    ),
-                    child: const Text('Sebelumnya'),
+            child: SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                onPressed: _isSubmitting ? null : _submitQuiz,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: colors.accent,
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
                   ),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _currentIndex < _questions.length - 1
-                      ? ElevatedButton(
-                          onPressed: () => setState(() => _currentIndex++),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppTheme.primaryLight,
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                          ),
-                          child: const Text('Berikutnya'),
-                        )
-                      : ElevatedButton(
-                          onPressed: _isSubmitting ? null : _submitQuiz,
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppTheme.successGreen,
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                          ),
-                          child: _isSubmitting
-                              ? const SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child: ThePamsMiniLoader(size: 36, assetPath: ThePamsLottieAssets.submit),
-                                )
-                              : const Text('Kirim Kuis'),
+                child: _isSubmitting
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: ThePamsMiniLoader(
+                          size: 36,
+                          assetPath: ThePamsLottieAssets.submit,
                         ),
-                ),
-              ],
+                      )
+                    : Text(
+                        'Kirim Jawaban (${_questions.where((q) => q.selectedOptionId != null).length}/${_questions.length})',
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+              ),
             ),
           ),
         ),
