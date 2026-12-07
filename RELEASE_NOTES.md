@@ -1,6 +1,13 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.115 (Terbaru)
+## Versi 1.0.116 (Terbaru)
+
+- **Popup Otomatis Verifikasi Cloudflare Mentari**:
+  - Ketika Mentari membutuhkan verifikasi Cloudflare, aplikasi kini langsung menampilkan popup modal di layar (`Verifikasi Cloudflare`) sebelum melanjutkan penggunaan.
+- **Perbaikan Label Prodi di KTM**:
+  - Menghapus duplikasi `S1 S-1` pada kartu KTM sehingga tampil bersih (`SISTEM INFORMASI S1`).
+
+## Versi 1.0.115
 
 - **Penyelarasan E-Learning**:
   - Kartu semester di **E-Learning** kini disamakan desainnya dengan kartu semester di **Jadwal Kuliah**.

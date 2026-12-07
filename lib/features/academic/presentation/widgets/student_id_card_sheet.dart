@@ -238,7 +238,9 @@ class StudentKtmCard extends StatelessWidget {
             '')
         .trim()
         .toUpperCase();
-    final prodiLabel = (jenjang.isNotEmpty && !prodiRaw.contains(jenjang))
+    final prodiNorm = prodiRaw.replaceAll('-', '').replaceAll(' ', '');
+    final jenjangNorm = jenjang.replaceAll('-', '').replaceAll(' ', '');
+    final prodiLabel = (jenjangNorm.isNotEmpty && !prodiNorm.contains(jenjangNorm))
         ? '$prodiRaw $jenjang'
         : prodiRaw;
     final hasPhoto = photoBytes != null && photoBytes!.isNotEmpty;

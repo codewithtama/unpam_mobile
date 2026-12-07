@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../../core/constants/api_constants.dart';
+import '../../../../core/network/cloudflare_clearance_modal.dart';
 import '../../../../core/services/notification_service.dart';
 import '../../../../core/services/storage_service.dart';
 import '../../../../core/widgets/liquid_glass.dart';
@@ -377,8 +379,99 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
     }
   }
 
+  bool _isCloudflareDialogOpen = false;
+
+  Future<void> _showCloudflareBlockingDialog() async {
+    if (_isCloudflareDialogOpen || !mounted) return;
+    _isCloudflareDialogOpen = true;
+    try {
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) {
+          final colors = ctx.appColors;
+          return PopScope(
+            canPop: false,
+            child: AlertDialog(
+              backgroundColor: colors.surface,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(18),
+              ),
+              title: Row(
+                children: [
+                  Icon(Icons.verified_user_rounded, color: colors.accent),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Verifikasi Cloudflare Diperlukan',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        color: colors.textPrimary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              content: Text(
+                'Mentari LMS meminta verifikasi Cloudflare sebelum sinkronisasi dapat dilanjutkan. Tekan tombol di bawah untuk menyelesaikan verifikasi.',
+                style: TextStyle(
+                  fontSize: 13.5,
+                  color: colors.textMuted,
+                  height: 1.45,
+                ),
+              ),
+              actions: [
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: colors.accent,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 13),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    onPressed: () async {
+                      Navigator.of(ctx).pop();
+                      final cleared = await CloudflareClearanceModal.show(
+                        context,
+                        targetUrl: ApiConstants.mentariBaseUrl,
+                        portalTitle: 'Mentari LMS',
+                      );
+                      if (cleared == true && mounted) {
+                        final mentari = context.read<MentariProvider>();
+                        mentari.clearCloudflareFlag();
+                        mentari.fetchCourses(forceRefresh: true);
+                      }
+                    },
+                    child: const Text(
+                      'Verifikasi Cloudflare',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      );
+    } finally {
+      _isCloudflareDialogOpen = false;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final needsCloudflare = context.select<MentariProvider, bool>(
+      (m) => m.needsCloudflareVerify,
+    );
+    if (needsCloudflare && !_isCloudflareDialogOpen) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _showCloudflareBlockingDialog();
+      });
+    }
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
