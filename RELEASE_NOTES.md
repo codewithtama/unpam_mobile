@@ -1,6 +1,10 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.118 (Terbaru)
+## Versi 1.0.119 (Terbaru)
+
+- **Gaya Bahasa Forum Diskusi AI**: Mengubah pembuka balasan Forum Diskusi menjadi `"Berdasarkan pengetahuan saya,"` agar lebih alami dan tidak kaku.
+
+## Versi 1.0.118
 
 - **Navigasi 4 Tab Utama**: Tab Jadwal dan E-Learning kini digabung menjadi satu tab `Jadwal` dengan tampilan UI Jadwal yang lebih ringkas.
 - **Kuesioner & Pertemuan Mentari**: Menghapus tombol `Isi Otomatis (AI)` pada kuesioner serta tombol `Auto-Selesaikan Pertemuan Ini dengan AI` pada detail pertemuan, dan menyempurnakan tampilan kuesioner dengan gaya pastel tanpa border.

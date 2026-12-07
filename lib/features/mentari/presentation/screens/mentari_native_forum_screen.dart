@@ -77,7 +77,7 @@ class MentariNativeForumScreen extends StatefulWidget {
         'ATURAN FOKUS KETAT: Jawab HANYA pertanyaan atau instruksi dosen di atas secara langsung dan tepat. JANGAN membahas hal lain di luar pertanyaan dosen dan JANGAN menyinggung komentar mahasiswa lain.',
       )
       ..writeln(
-        'Awali dengan sapaan sopan seperti "Izin menjawab Bapak/Ibu Dosen," dan gunakan teks biasa tanpa tanda ** atau #.',
+        'Awali secara natural seperti "Berdasarkan pengetahuan saya," dan gunakan teks biasa tanpa tanda ** atau #.',
       );
     if (revisionInstruction != null &&
         revisionInstruction.trim().isNotEmpty &&
