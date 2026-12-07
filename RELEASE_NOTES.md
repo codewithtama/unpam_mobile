@@ -1,6 +1,9 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.132 (Terbaru)
+## Versi 1.0.133 (Terbaru)
+- Memperbaiki tuntas unduhan lampiran Penugasan Terstruktur: mencegah bentrok cookie cf_clearance lintas domain (mentari vs sakura), memuat origin sakura.unpam.ac.id agar etch di WebView berjalan same-origin tanpa CORS, dan memasang fallback downloadViaWebView untuk Cloudflare/HTTP 403.
+
+## Versi 1.0.132
 - Memperbaiki modal unduhan WebView agar memvalidasi isi berkas biner terlebih dahulu sebelum menutup layar verifikasi.
 
 ## Versi 1.0.131

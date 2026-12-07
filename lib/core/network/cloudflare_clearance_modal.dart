@@ -659,10 +659,19 @@ class _WebViewDownloadModalState extends State<_WebViewDownloadModal> {
   bool _done = false;
   String _status = 'Menghubungkan ke server lampiran...';
 
+  late final Uri _targetUri;
+  late final Uri _originUri;
+
   @override
   void initState() {
     super.initState();
-    final uri = CloudflareClearanceModal.resolveInitialUrl(widget.targetUrl);
+    _targetUri = CloudflareClearanceModal.resolveInitialUrl(widget.targetUrl);
+    _originUri = Uri(
+      scheme: _targetUri.scheme,
+      host: _targetUri.host,
+      port: _targetUri.hasPort ? _targetUri.port : null,
+      path: '/',
+    );
     _controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..addJavaScriptChannel(
@@ -674,7 +683,7 @@ class _WebViewDownloadModalState extends State<_WebViewDownloadModal> {
           onPageFinished: (_) => _checkAndFetch(),
         ),
       )
-      ..loadRequest(uri);
+      ..loadRequest(_originUri);
 
     _pollTimer = Timer.periodic(
       const Duration(milliseconds: 900),
@@ -703,14 +712,11 @@ class _WebViewDownloadModalState extends State<_WebViewDownloadModal> {
         }
         return;
       }
-      final bodyReady = parsed['bodyReady'] == true;
-      final uri = CloudflareClearanceModal.resolveInitialUrl(widget.targetUrl);
-      final cookies = await WebViewCookieManager().getCookies(domain: uri);
-      final hasCf = cookies.any((c) => c.name == 'cf_clearance');
-      if (!bodyReady && !hasCf) return;
+      final href = (parsed['href'] ?? '').toString();
+      final currentOrigin = Uri.tryParse(href)?.origin ?? '';
+      if (currentOrigin != _originUri.origin) return;
 
       _fetchStarted = true;
-      _pollTimer?.cancel();
       if (mounted) {
         setState(() => _status = 'Mengunduh berkas lampiran...');
       }
@@ -720,7 +726,7 @@ class _WebViewDownloadModalState extends State<_WebViewDownloadModal> {
           try {
             const res = await fetch($escapedUrl, { credentials: 'include' });
             if (!res.ok) {
-              ThePamsDownload.postMessage(JSON.stringify({ error: 'HTTP ' + res.status }));
+              ThePamsDownload.postMessage(JSON.stringify({ error: 'HTTP ' + res.status, status: res.status }));
               return;
             }
             const disp = res.headers.get('content-disposition') || '';

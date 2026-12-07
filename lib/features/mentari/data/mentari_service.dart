@@ -1135,19 +1135,19 @@ class MentariService {
       headers['Authorization'] = tk.toLowerCase().startsWith('bearer ') ? tk : 'Bearer $tk';
     }
     headers['Referer'] = '${ApiConstants.mentariBaseUrl}/';
-    // Gabungkan cookie dari domain tujuan (mis. sakura.unpam.ac.id) jika berbeda dari mentari.
+    // Untuk domain selain mentari (mis. sakura.unpam.ac.id), gunakan hanya cookie domain tujuan
+    // agar cf_clearance milik mentari tidak menimpa cf_clearance domain tujuan.
     final resolvedUri = Uri.tryParse(resolved);
     if (resolvedUri != null &&
         resolvedUri.hasScheme &&
         resolvedUri.host != Uri.parse(ApiConstants.mentariBaseUrl).host) {
+      headers.remove('Cookie');
       try {
         final targetCookies =
             await WebViewCookieManager().getCookies(domain: resolvedUri);
         if (targetCookies.isNotEmpty) {
-          final extra =
+          headers['Cookie'] =
               targetCookies.map((c) => '${c.name}=${c.value}').join('; ');
-          final existing = headers['Cookie'] ?? '';
-          headers['Cookie'] = existing.isEmpty ? extra : '$existing; $extra';
         }
       } catch (err) {
         AppLogger.warn('MentariService', err);

@@ -12,6 +12,7 @@ import '../../../../core/widgets/liquid_glass.dart';
 import '../../../../theme/app_theme.dart';
 import '../../../academic/presentation/providers/academic_portal_provider.dart';
 import '../../../ai_assistant/presentation/providers/ai_provider.dart';
+import '../../data/mentari_service.dart';
 import '../../data/unpam_docx_generator.dart';
 import '../../domain/models/mentari_interactive_models.dart';
 import '../../domain/models/mentari_module_model.dart';
@@ -475,7 +476,7 @@ class _MentariNativeAssignmentScreenState
     }
   }
 
-  Future<void> _downloadAttachment({bool retriedAfterCf = false}) async {
+  Future<void> _downloadAttachment() async {
     final rawUrl = (widget.module.fileUrl ?? '').trim();
     if (rawUrl.isEmpty) return;
     final messenger = ScaffoldMessenger.of(context);
@@ -483,47 +484,74 @@ class _MentariNativeAssignmentScreenState
     setState(() => _isDownloading = true);
     try {
       final file = await service.downloadAttachment(rawUrl);
-      var base = (widget.module.fileName ?? file.fileName ?? '').trim();
-      if (base.isEmpty) base = widget.module.name.trim();
-      final dot = base.lastIndexOf('.');
-      if (dot > 0 && base.length - dot <= 6) base = base.substring(0, dot);
-      final name = '$base${file.extension}';
-      final saved =
-          await FileDownloadService().persistBytesToFile(file.bytes, name);
-          await FileDownloadService().persistBytesToFile(file.bytes, name);
-      final opened = await OpenFilex.open(saved.path);
-      if (!mounted) return;
-      final noApp = opened.type == ResultType.noAppToOpen;
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            noApp
-                ? 'Tersimpan di ${saved.path}, tapi tidak ada aplikasi untuk membukanya.'
-                : 'Tersimpan: $name',
-          ),
-        ),
+      await _saveAndOpenDownloadedBytes(
+        bytes: file.bytes,
+        suggestedName: widget.module.fileName ?? file.fileName,
+        extension: file.extension,
+        messenger: messenger,
       );
     } on CloudflareChallengeException catch (e) {
       if (!mounted) return;
-      if (!retriedAfterCf) {
-        setState(() => _isDownloading = false);
-        final verified = await CloudflareClearanceModal.show(
-          context,
-          targetUrl: e.targetUrl,
-        );
-        if (verified == true && mounted) {
-          await _downloadAttachment(retriedAfterCf: true);
-        }
-        return;
-      }
-      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+      setState(() => _isDownloading = false);
+      await _downloadViaWebViewFallback(e.targetUrl, messenger);
+      return;
     } catch (e) {
       if (!mounted) return;
+      final errText = e is StateError ? e.message : e.toString();
+      if (errText.contains('HTTP 403')) {
+        setState(() => _isDownloading = false);
+        await _downloadViaWebViewFallback(rawUrl, messenger);
+        return;
+      }
       final msg = e is StateError ? e.message : 'Gagal mengunduh lampiran: $e';
       messenger.showSnackBar(SnackBar(content: Text(msg)));
     } finally {
       if (mounted) setState(() => _isDownloading = false);
     }
+  }
+
+  Future<void> _downloadViaWebViewFallback(
+    String targetUrl,
+    ScaffoldMessengerState messenger,
+  ) async {
+    final webFile = await CloudflareClearanceModal.downloadViaWebView(
+      context,
+      targetUrl: targetUrl,
+    );
+    if (webFile == null || !mounted) return;
+    final ext = MentariService.sniffFileExtension(webFile.bytes) ?? '.pdf';
+    await _saveAndOpenDownloadedBytes(
+      bytes: webFile.bytes,
+      suggestedName: widget.module.fileName ?? webFile.fileName,
+      extension: ext,
+      messenger: messenger,
+    );
+  }
+
+  Future<void> _saveAndOpenDownloadedBytes({
+    required List<int> bytes,
+    required String? suggestedName,
+    required String extension,
+    required ScaffoldMessengerState messenger,
+  }) async {
+    var base = (suggestedName ?? '').trim();
+    if (base.isEmpty) base = widget.module.name.trim();
+    final dot = base.lastIndexOf('.');
+    if (dot > 0 && base.length - dot <= 6) base = base.substring(0, dot);
+    final name = '$base$extension';
+    final saved = await FileDownloadService().persistBytesToFile(bytes, name);
+    final opened = await OpenFilex.open(saved.path);
+    if (!mounted) return;
+    final noApp = opened.type == ResultType.noAppToOpen;
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          noApp
+              ? 'Tersimpan di ${saved.path}, tapi tidak ada aplikasi untuk membukanya.'
+              : 'Tersimpan: $name',
+        ),
+      ),
+    );
   }
 
   @override
