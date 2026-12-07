@@ -1,6 +1,9 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.131 (Terbaru)
+## Versi 1.0.132 (Terbaru)
+- Memperbaiki modal unduhan WebView agar memvalidasi isi berkas biner terlebih dahulu sebelum menutup layar verifikasi.
+
+## Versi 1.0.131
 - Memperbaiki unduhan lampiran Penugasan Terstruktur dengan fallback unduh langsung di dalam WebView (downloadViaWebView) saat Dio ditolak Cloudflare.
 
 ## Versi 1.0.130

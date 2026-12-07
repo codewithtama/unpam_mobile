@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
+import '../../features/mentari/data/mentari_service.dart';
 import '../../features/mentari/data/mentari_web_fetcher.dart';
 import '../../theme/app_theme.dart';
 import '../services/storage_service.dart';
@@ -758,6 +759,13 @@ class _WebViewDownloadModalState extends State<_WebViewDownloadModal> {
         return;
       }
       final bytes = base64Decode(dataUrl.substring(comma + 1));
+      if (MentariService.sniffFileExtension(bytes) == null) {
+        _fetchStarted = false;
+        setState(() {
+          _status = 'Respons belum berupa berkas valid. Selesaikan verifikasi di layar ini.';
+        });
+        return;
+      }
       String? fileName;
       final disp = (map['disp'] ?? '').toString();
       final star = RegExp(r"filename\*=UTF-8''([^;]+)", caseSensitive: false)
