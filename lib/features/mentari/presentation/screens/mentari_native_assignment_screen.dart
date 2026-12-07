@@ -95,7 +95,8 @@ class _MentariNativeAssignmentScreenState
   final TextEditingController _prodiController = TextEditingController();
   final TextEditingController _lecturerController = TextEditingController();
 
-  String _formatStyle = 'makalah';
+  final String _formatStyle = 'makalah';
+  bool _isDownloading = false;
   bool _isGeneratingAi = false;
   bool _isReadingPdf = false;
   bool _isGeneratingDocx = false;
@@ -473,12 +474,53 @@ class _MentariNativeAssignmentScreenState
     }
   }
 
+  Future<void> _downloadAttachment() async {
+    final rawUrl = (widget.module.fileUrl ?? '').trim();
+    if (rawUrl.isEmpty) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final service = context.read<MentariProvider>().service;
+    setState(() => _isDownloading = true);
+    try {
+      final file = await service.downloadAttachment(rawUrl);
+      final urlName = Uri.tryParse(rawUrl)?.pathSegments.lastWhere(
+            (s) => s.isNotEmpty,
+            orElse: () => '',
+          );
+      var name = (widget.module.fileName ?? file.fileName ?? urlName ?? '').trim();
+      if (name.isEmpty) name = widget.module.name;
+      if (!name.contains('.')) {
+        final fromUrl = (urlName ?? '').contains('.')
+            ? (urlName ?? '').substring((urlName ?? '').lastIndexOf('.'))
+            : '';
+        name = '$name$fromUrl';
+      }
+      final saved =
+          await FileDownloadService().persistBytesToFile(file.bytes, name);
+      final opened = await OpenFilex.open(saved.path);
+      if (!mounted) return;
+      final noApp = opened.type == ResultType.noAppToOpen;
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            noApp
+                ? 'Tersimpan di ${saved.path}, tapi tidak ada aplikasi untuk membukanya.'
+                : 'Tersimpan: $name',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      final msg = e is StateError ? e.message : 'Gagal mengunduh lampiran: $e';
+      messenger.showSnackBar(SnackBar(content: Text(msg)));
+    } finally {
+      if (mounted) setState(() => _isDownloading = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    final hasAttachment =
-        (widget.module.fileUrl != null && widget.module.fileUrl!.isNotEmpty) ||
-            widget.module.url.isNotEmpty;
+    final hasAttachment = (widget.module.fileUrl ?? '').trim().isNotEmpty;
 
     return LiquidGlassScaffold(
       body: Column(
@@ -559,66 +601,7 @@ class _MentariNativeAssignmentScreenState
                         borderRadius: BorderRadius.circular(10),
                       ),
                     ),
-                    onPressed: () async {
-                      final rawTarget = (widget.module.fileUrl ??
-                              widget.modulePdfUrl ??
-                              widget.module.url)
-                          .trim();
-                      if (rawTarget.isEmpty) {
-                        if (mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Tautan lampiran soal tidak tersedia.'),
-                            ),
-                          );
-                        }
-                        return;
-                      }
-                      final parsedTarget = Uri.tryParse(rawTarget);
-                      final resolvedUrl = (parsedTarget != null && parsedTarget.hasScheme)
-                          ? rawTarget
-                          : Uri.parse('https://mentari.unpam.ac.id/')
-                              .resolve(rawTarget)
-                              .toString();
-                      final resolvedPath =
-                          (Uri.tryParse(resolvedUrl)?.path ?? '').toLowerCase();
-                      String fallbackExt = '.pdf';
-                      for (final ext in const [
-                        '.pptx',
-                        '.ppt',
-                        '.docx',
-                        '.doc',
-                        '.xlsx',
-                        '.xls',
-                        '.zip',
-                        '.rar',
-                        '.pdf',
-                      ]) {
-                        if (resolvedPath.endsWith(ext)) {
-                          fallbackExt = ext;
-                          break;
-                        }
-                      }
-                      final messenger = ScaffoldMessenger.of(context);
-                      final bearerToken =
-                          context.read<MentariProvider>().service.activeBearerToken;
-                      final result = await FileDownloadService().downloadAndOpenFile(
-                        url: resolvedUrl,
-                        customFileName:
-                            widget.module.fileName ?? '${widget.module.name}$fallbackExt',
-                        bearerToken: bearerToken,
-                        referer: 'https://mentari.unpam.ac.id/',
-                      );
-                      if (!result.isSuccess && mounted) {
-                        messenger.showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              result.errorMessage ?? 'Gagal mengunduh lampiran soal.',
-                            ),
-                          ),
-                        );
-                      }
-                    },
+                    onPressed: _isDownloading ? null : _downloadAttachment,
                     icon: const Icon(Icons.download_rounded, size: 18),
                     label: const Text('Unduh Lampiran Soal'),
                   ),

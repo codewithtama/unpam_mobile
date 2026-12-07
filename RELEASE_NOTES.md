@@ -1,6 +1,10 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.125 (Terbaru)
+## Versi 1.0.126 (Terbaru)
+- Memperbaiki unduhan lampiran di Penugasan Terstruktur dengan sesi Mentari (cookie dan User-Agent), sehingga berkas dari semua format dapat diunduh dan dibuka.
+- Menampilkan pesan error yang jelas bila sesi kedaluwarsa atau terhalang Cloudflare, dan tidak lagi menyimpan berkas rusak.
+
+## Versi 1.0.125
 - Menghapus field instruksi yang dapat diedit pada Penugasan Terstruktur agar lebih ringkas.
 - Memperbaiki tombol Unduh Lampiran Soal di Penugasan Terstruktur agar mendukung semua jenis file (PDF, DOCX, PPTX, XLSX, ZIP, dll.) secara in-app.
 

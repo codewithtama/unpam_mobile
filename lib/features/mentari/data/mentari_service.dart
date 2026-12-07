@@ -1119,6 +1119,60 @@ class MentariService {
     return bytes;
   }
 
+  /// Mengunduh lampiran Mentari (format apa pun) memakai cookie + User-Agent sesi.
+  Future<({Uint8List bytes, String? fileName})> downloadAttachment(
+    String url,
+  ) async {
+    final resolved = MentariModuleModel.resolveSakuraUrl(url) ?? url.trim();
+    if (resolved.isEmpty) {
+      throw StateError('Tautan lampiran tidak tersedia.');
+    }
+    final headers = await _buildHeaders();
+    headers['Accept'] = '*/*';
+    headers['Referer'] = '${ApiConstants.mentariBaseUrl}/';
+    final res = await _dio.get<List<int>>(
+      resolved,
+      options: Options(
+        headers: headers,
+        responseType: ResponseType.bytes,
+        followRedirects: true,
+        validateStatus: (_) => true,
+        receiveTimeout: const Duration(seconds: 90),
+      ),
+    );
+    final status = res.statusCode ?? 0;
+    final data = res.data;
+    if (status != 200 || data == null || data.isEmpty) {
+      throw StateError('Gagal mengunduh lampiran (HTTP $status).');
+    }
+    final bytes = Uint8List.fromList(data);
+    final contentType = res.headers.value('content-type') ?? '';
+    final head = utf8
+        .decode(bytes.take(256).toList(), allowMalformed: true)
+        .trimLeft()
+        .toLowerCase();
+    final looksHtml = contentType.contains('text/html') ||
+        head.startsWith('<!doctype html') ||
+        head.startsWith('<html');
+    if (looksHtml) {
+      throw StateError(
+        'Server membalas halaman web, bukan berkas. Sesi Mentari mungkin kedaluwarsa atau terhalang Cloudflare. Buka ulang Mentari lalu coba lagi.',
+      );
+    }
+    String? name;
+    final disposition = res.headers.value('content-disposition') ?? '';
+    final star = RegExp(r"filename\*=UTF-8''([^;]+)", caseSensitive: false)
+        .firstMatch(disposition);
+    final plain = RegExp(r'filename="?([^";]+)"?', caseSensitive: false)
+        .firstMatch(disposition);
+    if (star != null) {
+      name = Uri.decodeComponent(star.group(1)!.trim());
+    } else if (plain != null) {
+      name = plain.group(1)!.trim();
+    }
+    return (bytes: bytes, fileName: name);
+  }
+
   static String mimeTypeForExtension(String fileName) {
     final ext = p.extension(fileName).toLowerCase().replaceFirst('.', '');
     switch (ext) {
