@@ -1153,7 +1153,7 @@ class MentariService {
         AppLogger.warn('MentariService', err);
       }
     }
-    final res = await _dio.get<List<int>>(
+    var res = await _dio.get<List<int>>(
       resolved,
       options: Options(
         headers: headers,
@@ -1163,6 +1163,20 @@ class MentariService {
         receiveTimeout: const Duration(seconds: 90),
       ),
     );
+    if ((res.statusCode ?? 0) == 403 && headers.containsKey('Authorization')) {
+      final retryHeaders = Map<String, String>.from(headers)
+        ..remove('Authorization');
+      res = await _dio.get<List<int>>(
+        resolved,
+        options: Options(
+          headers: retryHeaders,
+          responseType: ResponseType.bytes,
+          followRedirects: true,
+          validateStatus: (_) => true,
+          receiveTimeout: const Duration(seconds: 90),
+        ),
+      );
+    }
     final status = res.statusCode ?? 0;
     final data = res.data;
     if (status == 403 || status == 503) {

@@ -1,6 +1,9 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.129 (Terbaru)
+## Versi 1.0.130 (Terbaru)
+- Memperbaiki unduhan lampiran Penugasan Terstruktur dari sakura.unpam.ac.id/api/file/... dengan mencoba ulang otomatis tanpa header Authorization bila mendapat HTTP 403.
+
+## Versi 1.0.129
 - Memperbaiki modal verifikasi Cloudflare yang macet saat membuka tautan berkas/API (seperti sakura.unpam.ac.id/api/file/...) dengan mendeteksi cookie cf_clearance agar otomatis menutup dan melanjutkan unduhan.
 
 ## Versi 1.0.128
