@@ -1,6 +1,10 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.124 (Terbaru)
+## Versi 1.0.125 (Terbaru)
+- Menghapus field instruksi yang dapat diedit pada Penugasan Terstruktur agar lebih ringkas.
+- Memperbaiki tombol Unduh Lampiran Soal di Penugasan Terstruktur agar mendukung semua jenis file (PDF, DOCX, PPTX, XLSX, ZIP, dll.) secara in-app.
+
+## Versi 1.0.124
 - Menyelaraskan UI Detail Mata Kuliah dan Penugasan Terstruktur dengan gaya kartu pastel borderless ala Jadwal serta struktur Web Mentari (Assignment, Submission Status, Add Submission).
 - Memperbaiki unduhan lampiran soal PDF di Penugasan Terstruktur dengan token autentikasi Mentari.
 - Memastikan pop-up verifikasi Cloudflare selalu muncul saat Mentari meminta verifikasi di proses sinkronisasi mana pun.

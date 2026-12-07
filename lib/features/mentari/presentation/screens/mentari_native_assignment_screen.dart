@@ -1,4 +1,4 @@
-﻿import 'dart:convert';
+import 'dart:convert';
 import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -548,26 +548,6 @@ class _MentariNativeAssignmentScreenState
                     ),
                   ],
                 ),
-                const SizedBox(height: 14),
-                Text(
-                  'Instruksi / Soal Tugas Mandiri (Dapat Diedit):',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                    color: colors.textMuted,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                TextField(
-                  controller: _promptController,
-                  minLines: 2,
-                  maxLines: 5,
-                  style: TextStyle(fontSize: 13, color: colors.textPrimary),
-                  decoration: const InputDecoration(
-                    hintText:
-                        'Instruksi soal dari Mentari atau ketik soal tugas dari dosen...',
-                  ),
-                ),
                 if (hasAttachment) ...[
                   const SizedBox(height: 10),
                   ElevatedButton.icon(
@@ -600,13 +580,32 @@ class _MentariNativeAssignmentScreenState
                           : Uri.parse('https://mentari.unpam.ac.id/')
                               .resolve(rawTarget)
                               .toString();
+                      final resolvedPath =
+                          (Uri.tryParse(resolvedUrl)?.path ?? '').toLowerCase();
+                      String fallbackExt = '.pdf';
+                      for (final ext in const [
+                        '.pptx',
+                        '.ppt',
+                        '.docx',
+                        '.doc',
+                        '.xlsx',
+                        '.xls',
+                        '.zip',
+                        '.rar',
+                        '.pdf',
+                      ]) {
+                        if (resolvedPath.endsWith(ext)) {
+                          fallbackExt = ext;
+                          break;
+                        }
+                      }
                       final messenger = ScaffoldMessenger.of(context);
                       final bearerToken =
                           context.read<MentariProvider>().service.activeBearerToken;
                       final result = await FileDownloadService().downloadAndOpenFile(
                         url: resolvedUrl,
                         customFileName:
-                            widget.module.fileName ?? '${widget.module.name}.pdf',
+                            widget.module.fileName ?? '${widget.module.name}$fallbackExt',
                         bearerToken: bearerToken,
                         referer: 'https://mentari.unpam.ac.id/',
                       );
@@ -614,14 +613,14 @@ class _MentariNativeAssignmentScreenState
                         messenger.showSnackBar(
                           SnackBar(
                             content: Text(
-                              result.errorMessage ?? 'Gagal mengunduh lampiran soal PDF.',
+                              result.errorMessage ?? 'Gagal mengunduh lampiran soal.',
                             ),
                           ),
                         );
                       }
                     },
                     icon: const Icon(Icons.download_rounded, size: 18),
-                    label: const Text('Unduh Lampiran Soal PDF'),
+                    label: const Text('Unduh Lampiran Soal'),
                   ),
                 ],
               ],
