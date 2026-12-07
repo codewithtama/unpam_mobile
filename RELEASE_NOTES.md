@@ -1,6 +1,9 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.135 (Terbaru)
+## Versi 1.0.136 (Terbaru)
+- Menyempurnakan gaya bahasa AI saat menjawab pertanyaan dosen dan membalas komentar teman di Forum Diskusi Mentari agar jauh lebih alami seperti ketikan mahasiswa sungguhan (menghapus pembuka/penutup template kaku, melarang frasa klise AI dan em-dash, serta menaikkan variasi kalimat).
+
+## Versi 1.0.135
 - Memperbaiki error HTTP 404 saat mengunduh lampiran Penugasan Terstruktur: memprioritaskan `https://mentari.unpam.ac.id/api/file/<uuid>` (menggunakan sesi Mentari yang sudah aktif) dengan fallback otomatis ke `https://sakura.unpam.ac.id/api/file/<uuid>` bila 404.
 
 ## Versi 1.0.134

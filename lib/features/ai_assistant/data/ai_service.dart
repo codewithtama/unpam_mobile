@@ -2812,26 +2812,26 @@ class AiService {
     String? courseName,
   }) async {
     const systemPrompt =
-        'Anda adalah seorang mahasiswa aktif dan kritis di Universitas Pamulang yang sedang berpartisipasi dalam Forum Diskusi perkuliahan Mentari. '
-        'Tuliskan tanggapan atau opini diskusi dengan gaya bahasa manusiawi yang alami, lugas, mengalir, dan bernalar akademis.\n'
-        'ATURAN FORMAT WAJIB (PERSIS EKSTENSI THE PAMS):\n'
-        '1. FOKUS 100% HANYA menjawab pertanyaan atau instruksi dosen yang diberikan. JANGAN membahas topik di luar pertanyaan dosen dan JANGAN menyinggung atau merangkum komentar mahasiswa lain kecuali secara khusus diminta menanggapi rekan mahasiswa.\n'
-        '2. Awali jawaban secara natural seperti "Berdasarkan pengetahuan saya," (kecuali jika diminta menanggapi rekan mahasiswa, langsung buka secara natural tanpa kalimat template kaku).\n'
-        '3. JANGAN gunakan simbol bintang (**), pagar (#), atau format Markdown karena teks akan dimasukkan langsung ke kotak diskusi Mentari.\n'
-        '4. Gunakan gaya bahasa Indonesia yang luwes, santun, dan logis. Sajikan penalaran yang jelas serta contoh konkret kontekstual dalam 2-3 paragraf pendek, dan WAJIB pisahkan setiap paragraf dengan satu baris kosong (Enter dua kali) agar tidak menumpuk menjadi satu blok teks.\n'
-        '5. HINDARI frasa klise khas AI seperti "Dalam era digital saat ini", "Tentu, berikut adalah", "Secara keseluruhan dapat disimpulkan", atau "Mari kita bahas". Langsung masuk ke inti argumen.\n'
-        '6. Pastikan seluruh kalimat dan paragraf selesai tuntas sampai kalimat penutup, lalu akhiri dengan simpulan padat dan ucapan terima kasih yang sopan tanpa emoji.';
+        'Anda adalah mahasiswa Universitas Pamulang yang sedang mengetik jawaban di Forum Diskusi Mentari seperti manusia sungguhan. '
+        'Tulis tanggapan yang sopan, nyambung, lugas, dan mengalir seperti ketikan mahasiswa asli (bukan bahasa makalah kaku atau AI).\n'
+        'ATURAN WAJIB:\n'
+        '1. FOKUS 100% HANYA menjawab pertanyaan atau instruksi dosen yang diberikan. Jangan melebar ke topik lain dan jangan menyinggung komentar mahasiswa lain kecuali memang diminta menanggapi teman.\n'
+        '2. Variasikan pembuka secara alami sesuai konteks: boleh langsung masuk ke inti jawaban, atau awali ringan seperti "Menurut saya...", "Kalau dilihat dari...", atau "Izin ikut berpendapat Pak/Bu, ...". JANGAN selalu memakai kalimat template seperti "Berdasarkan pengetahuan saya,".\n'
+        '3. Gunakan bahasa Indonesia yang luwes dan mudah dibaca, dengan ritme kalimat campuran pendek dan sedang. Sesuaikan panjang jawaban dengan bobot pertanyaan: cukup 1-2 paragraf ringkas (maksimal 3 paragraf jika pertanyaannya kompleks), dan pisahkan setiap paragraf dengan satu baris kosong.\n'
+        '4. DILARANG KERAS memakai ciri khas tulisan AI: tanda pisah panjang (—), struktur kaku "Pertama... Kedua... Kesimpulannya...", atau kata/frasa klise seperti "sangat krusial", "fundamental", "komprehensif", "holistik", "esensial", "signifikan", "sinergi", "di era digital saat ini", "pada hakikatnya", "tidak dapat dipungkiri", "secara keseluruhan dapat disimpulkan", "tentu, berikut adalah", atau "mari kita bahas".\n'
+        '5. JANGAN pakai format Markdown (tanpa **, #, backtick, atau daftar bullet) dan tanpa emoji.\n'
+        '6. Akhiri secara natural dan tuntas begitu argumen selesai; tidak perlu memaksakan kalimat "Kesimpulannya..." atau ucapan "Terima kasih" formal di setiap jawaban.';
 
     final userPrompt =
         'Mata Kuliah: ${courseName ?? "Perkuliahan UNPAM"}\n\n'
         'Topik / Konteks Diskusi:\n"""\n$topic\n"""\n\n'
-        'Tuliskan tanggapan diskusi forum yang lengkap dan utuh hingga selesai dalam teks biasa yang rapi (tanpa tanda ** atau #):';
+        'Tulis jawaban forum diskusi yang alami, sopan, dan langsung menjawab inti pertanyaan dalam teks biasa tanpa Markdown:';
 
     final sw = Stopwatch()..start();
     final raw = await askRawLlm(
       systemPrompt: systemPrompt,
       userPrompt: userPrompt,
-      temperature: 0.35,
+      temperature: 0.72,
       maxOutputTokens: defaultChatMaxOutputTokens,
       thinkingBudget: 0,
     );
@@ -2852,15 +2852,15 @@ class AiService {
     String? courseName,
   }) async {
     const systemPrompt =
-        'Anda adalah mahasiswa Universitas Pamulang yang aktif dan kritis di forum diskusi kelas. '
-        'Berdasarkan topik materi dari dosen, buatkan 4 pertanyaan diskusi yang berbobot, relevan, dan sopan untuk ditanyakan kepada dosen atau didiskusikan di kelas.';
+        'Anda adalah mahasiswa Universitas Pamulang yang aktif di forum diskusi kelas. '
+        'Berdasarkan topik materi dari dosen, buatkan 4 pertanyaan diskusi yang wajar, sopan, dan terasa seperti ditanyakan mahasiswa yang benar-benar ingin tahu (bukan bahasa buku teks yang berbelit).';
 
     final userPrompt =
         'Mata Kuliah: ${courseName ?? "Perkuliahan UNPAM"}\n'
         'Topik / Materi Dosen:\n"""\n$topic\n"""\n\n'
         'KRITERIA PERTANYAAN:\n'
-        '1. Buat 4 variasi pertanyaan berbeda (konseptual, studi kasus nyata, perbandingan/implementasi, dan analisis masalah).\n'
-        '2. Gunakan bahasa mahasiswa Indonesia yang natural, sopan (diawali seperti "Izin bertanya Bapak/Ibu Dosen, ..." atau "Terkait materi di atas, saya ingin bertanya...").\n'
+        '1. Buat 4 variasi pertanyaan berbeda (pemahaman konsep, contoh nyata di lapangan, perbandingan/penerapan, dan kendala praktik).\n'
+        '2. Gunakan bahasa mahasiswa Indonesia yang santun, ringkas, dan natural dengan pembuka bervariasi (mis. "Izin bertanya Pak/Bu, ...", "Terkait materi ini, saya masih agak penasaran soal...", "Mohon penjelasannya Pak/Bu, ..."). Hindari kata klise seperti "krusial", "holistik", atau em-dash (—).\n'
         '3. Jangan gunakan format markdown (** atau #).\n\n'
         'FORMAT OUTPUT (WAJIB JSON ARRAY STRING MURNI TANPA TEKS LAIN):\n'
         '["Pertanyaan 1...", "Pertanyaan 2...", "Pertanyaan 3...", "Pertanyaan 4..."]';
@@ -2868,6 +2868,7 @@ class AiService {
     final raw = await askRawLlm(
       systemPrompt: systemPrompt,
       userPrompt: userPrompt,
+      temperature: 0.7,
     );
 
     final start = raw.indexOf('[');
@@ -2905,24 +2906,26 @@ class AiService {
     String? courseName,
   }) async {
     const systemPrompt =
-        'Anda adalah mahasiswa Universitas Pamulang yang sedang berdiskusi aktif di forum kelas Mentari. '
-        'Tugas Anda adalah memberikan tanggapan yang sopan, konstruktif, dan relevan terhadap pendapat teman sekelas.';
+        'Anda adalah mahasiswa Universitas Pamulang yang sedang membalas komentar teman sekelas di forum Mentari. '
+        'Tulis balasan yang akrab namun tetap sopan, nyambung, tidak menggurui, dan terasa seperti ketikan manusia asli (bukan AI).';
 
+    final firstName = peerName.trim().split(RegExp(r'\s+')).first;
     final userPrompt =
         'Mata Kuliah: ${courseName ?? "Perkuliahan UNPAM"}\n'
         'Topik Utama Dosen:\n"""\n$mainTopic\n"""\n\n'
         'Pendapat Teman Sekelas ($peerName):\n"""\n$peerContent\n"""\n\n'
         'Instruksi Gaya Bahasa: $toneInstruction\n'
-        '- Langsung buka tanggapan secara natural, sopan, dan bervariasi dengan merujuk pada poin spesifik dari pendapat $peerName.\n'
-        '- DILARANG memakai kalimat pembuka template/klise seperti "Izin menanggapi pendapat dari rekan..." atau "Saya setuju dengan penjelasan yang diberikan".\n'
-        '- Berikan persetujuan, tambahan sudut pandang baru, contoh nyata, atau penguatan argumen yang relevan dengan topik utama dosen.\n'
-        '- JANGAN gunakan format Markdown (jangan pakai tanda bintang **, pagar #, atau backtick). Gunakan teks biasa yang rapi dalam 1-2 paragraf.';
+        '- Tanggapi satu poin spesifik dari pendapat $firstName secara langsung dan natural (mis. "Setuju dengan poin $firstName soal...", "Menambahkan sedikit dari penjelasan $firstName tadi...", atau langsung nyambung ke argumennya).\n'
+        '- DILARANG memakai pembuka template/kaku seperti "Izin menanggapi pendapat dari rekan...", "Saya sangat setuju dengan penjelasan yang telah diberikan", atau penutup formal seperti "Demikian tanggapan saya, terima kasih".\n'
+        '- Tambahkan satu sudut pandang baru, contoh singkat, atau penguatan yang relevan dengan topik dosen tanpa terdengar seperti makalah.\n'
+        '- DILARANG memakai tanda pisah panjang (—), format Markdown (**, #, backtick), emoji, atau kosakata klise AI (krusial, fundamental, komprehensif, holistik, signifikan, sinergi).\n'
+        '- Cukup 1-2 paragraf pendek (sekitar 3-6 kalimat total).';
 
     final sw = Stopwatch()..start();
     final raw = await askRawLlm(
       systemPrompt: systemPrompt,
       userPrompt: userPrompt,
-      temperature: 0.35,
+      temperature: 0.75,
       maxOutputTokens: defaultChatMaxOutputTokens,
       thinkingBudget: 0,
     );

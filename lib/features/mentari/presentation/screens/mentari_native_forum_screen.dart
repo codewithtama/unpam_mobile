@@ -77,7 +77,7 @@ class MentariNativeForumScreen extends StatefulWidget {
         'ATURAN FOKUS KETAT: Jawab HANYA pertanyaan atau instruksi dosen di atas secara langsung dan tepat. JANGAN membahas hal lain di luar pertanyaan dosen dan JANGAN menyinggung komentar mahasiswa lain.',
       )
       ..writeln(
-        'Awali secara natural seperti "Berdasarkan pengetahuan saya," dan gunakan teks biasa tanpa tanda ** atau #.',
+        'Tulis secara alami seperti mahasiswa sungguhan dengan pembuka bervariasi (tidak perlu template kaku) dalam teks biasa tanpa tanda ** atau #.',
       );
     if (revisionInstruction != null &&
         revisionInstruction.trim().isNotEmpty &&
@@ -159,7 +159,7 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
   static const Map<String, (String, String)> _tonePresets = {
     'natural': (
       'Natural Mahasiswa',
-      'Gunakan gaya bahasa mahasiswa Indonesia yang natural, sopan, mengalir, tidak kaku seperti robot, namun tetap berbobot secara akademik.'
+      'Gunakan gaya bahasa mahasiswa Indonesia yang santun, lugas, dan mengalir seperti ketikan asli di forum kelas — tidak kaku seperti esai/makalah dan bebas frasa klise AI.'
     ),
     'akademis': (
       'Akademis & Teori',
