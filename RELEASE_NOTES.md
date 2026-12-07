@@ -1,6 +1,10 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.133 (Terbaru)
+## Versi 1.0.134 (Terbaru)
+- Memperbaiki modal unduhan WebView untuk lampiran Penugasan Terstruktur: memuat `/robots.txt` pada origin `sakura.unpam.ac.id` dan menahan redirect ke halaman login/SSO agar langsung menjalankan same-origin `fetch`.
+- Mengaktifkan `setAcceptThirdPartyCookies`, `displayWithHybridComposition`, dan `EagerGestureRecognizer` di Android agar verifikasi Cloudflare Turnstile berjalan penuh, serta menyimpan `User-Agent` sesi setelah unduhan berhasil.
+
+## Versi 1.0.133
 - Memperbaiki tuntas unduhan lampiran Penugasan Terstruktur: mencegah bentrok cookie cf_clearance lintas domain (mentari vs sakura), memuat origin sakura.unpam.ac.id agar etch di WebView berjalan same-origin tanpa CORS, dan memasang fallback downloadViaWebView untuk Cloudflare/HTTP 403.
 
 ## Versi 1.0.132

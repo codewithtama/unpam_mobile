@@ -670,20 +670,46 @@ class _WebViewDownloadModalState extends State<_WebViewDownloadModal> {
       scheme: _targetUri.scheme,
       host: _targetUri.host,
       port: _targetUri.hasPort ? _targetUri.port : null,
-      path: '/',
+      path: '/robots.txt',
     );
     _controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..setBackgroundColor(Colors.white)
       ..addJavaScriptChannel(
         'ThePamsDownload',
         onMessageReceived: (msg) => _onDownloadPayload(msg.message),
       )
       ..setNavigationDelegate(
         NavigationDelegate(
+          onNavigationRequest: (req) {
+            final next = Uri.tryParse(req.url);
+            if (next != null && next.hasScheme) {
+              final host = next.host.toLowerCase();
+              final isCloudflare = host.contains('cloudflare.com');
+              final isLoginRedirect =
+                  next.path.toLowerCase().contains('/login') ||
+                      host.startsWith('sso.') ||
+                      host.startsWith('login.');
+              if (!isCloudflare &&
+                  (isLoginRedirect || host != _targetUri.host.toLowerCase())) {
+                Future<void>.microtask(_runSameOriginFetch);
+                return NavigationDecision.prevent;
+              }
+            }
+            return NavigationDecision.navigate;
+          },
           onPageFinished: (_) => _checkAndFetch(),
         ),
-      )
-      ..loadRequest(_originUri);
+      );
+
+    final platformController = _controller.platform;
+    final platformCookies = WebViewCookieManager().platform;
+    if (platformController is AndroidWebViewController &&
+        platformCookies is AndroidWebViewCookieManager) {
+      platformCookies.setAcceptThirdPartyCookies(platformController, true);
+    }
+
+    _controller.loadRequest(_originUri);
 
     _pollTimer = Timer.periodic(
       const Duration(milliseconds: 900),
@@ -716,10 +742,19 @@ class _WebViewDownloadModalState extends State<_WebViewDownloadModal> {
       final currentOrigin = Uri.tryParse(href)?.origin ?? '';
       if (currentOrigin != _originUri.origin) return;
 
-      _fetchStarted = true;
-      if (mounted) {
-        setState(() => _status = 'Mengunduh berkas lampiran...');
-      }
+      await _runSameOriginFetch();
+    } catch (err) {
+      AppLogger.warn('WebViewDownloadModal', err);
+    }
+  }
+
+  Future<void> _runSameOriginFetch() async {
+    if (_done || _fetchStarted || !mounted) return;
+    _fetchStarted = true;
+    if (mounted) {
+      setState(() => _status = 'Mengunduh berkas lampiran...');
+    }
+    try {
       final escapedUrl = jsonEncode(widget.targetUrl);
       await _controller.runJavaScript('''
         (async () => {
@@ -745,11 +780,12 @@ class _WebViewDownloadModalState extends State<_WebViewDownloadModal> {
         })();
       ''');
     } catch (err) {
+      _fetchStarted = false;
       AppLogger.warn('WebViewDownloadModal', err);
     }
   }
 
-  void _onDownloadPayload(String raw) {
+  Future<void> _onDownloadPayload(String raw) async {
     if (_done || !mounted) return;
     try {
       final map = jsonDecode(raw) as Map<String, dynamic>;
@@ -761,6 +797,7 @@ class _WebViewDownloadModalState extends State<_WebViewDownloadModal> {
       final dataUrl = (map['dataUrl'] ?? '').toString();
       final comma = dataUrl.indexOf(',');
       if (comma == -1) {
+        _fetchStarted = false;
         setState(() => _status = 'Format data unduhan tidak valid.');
         return;
       }
@@ -784,10 +821,44 @@ class _WebViewDownloadModalState extends State<_WebViewDownloadModal> {
         fileName = plain.group(1)!.trim();
       }
       _done = true;
+      _pollTimer?.cancel();
+      try {
+        final storage = context.read<StorageService>();
+        final rawUa =
+            await _controller.runJavaScriptReturningResult('navigator.userAgent');
+        final parsedUa = rawUa.toString().replaceAll('"', '').trim();
+        if (parsedUa.isNotEmpty && parsedUa != 'null') {
+          await storage.saveRuntimeUserAgent(parsedUa);
+        }
+      } catch (err) {
+        AppLogger.warn('WebViewDownloadModal', err);
+      }
+      if (!mounted) return;
       Navigator.of(context).pop((bytes: Uint8List.fromList(bytes), fileName: fileName));
     } catch (err) {
+      _fetchStarted = false;
       AppLogger.warn('WebViewDownloadModal', err);
     }
+  }
+
+  Widget _buildWebView() {
+    final gestureRecognizers = <Factory<OneSequenceGestureRecognizer>>{
+      Factory<OneSequenceGestureRecognizer>(() => EagerGestureRecognizer()),
+    };
+    final platformController = _controller.platform;
+    if (platformController is AndroidWebViewController) {
+      return WebViewWidget.fromPlatformCreationParams(
+        params: AndroidWebViewWidgetCreationParams(
+          controller: platformController,
+          displayWithHybridComposition: true,
+          gestureRecognizers: gestureRecognizers,
+        ),
+      );
+    }
+    return WebViewWidget(
+      controller: _controller,
+      gestureRecognizers: gestureRecognizers,
+    );
   }
 
   @override
@@ -813,7 +884,7 @@ class _WebViewDownloadModalState extends State<_WebViewDownloadModal> {
               style: TextStyle(fontSize: 12.5, color: colors.textMuted),
             ),
           ),
-          Expanded(child: WebViewWidget(controller: _controller)),
+          Expanded(child: _buildWebView()),
         ],
       ),
     );

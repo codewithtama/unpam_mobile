@@ -1,7 +1,7 @@
 name: unpam_mobile
 description: "The PAMs - Portal Perkuliahan & Akademik Terpadu"
 publish_to: 'none'
-version: 1.0.133+133
+version: 1.0.134+134
 
 environment:
   sdk: '>=3.0.0 <4.0.0'
