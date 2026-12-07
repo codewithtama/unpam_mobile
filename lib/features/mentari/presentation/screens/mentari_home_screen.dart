@@ -394,20 +394,27 @@ class _MentariHomeScreenState extends State<MentariHomeScreen> {
                         Container(
                           decoration: BoxDecoration(
                             color: colors.surfaceAlt,
-                            borderRadius: BorderRadius.circular(14),
+                            borderRadius: BorderRadius.circular(16),
                           ),
                           padding: const EdgeInsets.symmetric(
                             horizontal: 14,
-                            vertical: 2,
+                            vertical: 8,
                           ),
                           child: Row(
                             children: [
-                              Icon(
-                                Icons.calendar_today_outlined,
-                                size: 17,
-                                color: colors.accent,
+                              Container(
+                                padding: const EdgeInsets.all(10),
+                                decoration: BoxDecoration(
+                                  color: colors.accentMuted,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Icon(
+                                  Icons.calendar_month_rounded,
+                                  size: 22,
+                                  color: colors.accent,
+                                ),
                               ),
-                              const SizedBox(width: 10),
+                              const SizedBox(width: 12),
                               Expanded(
                                 child: sortedSemesters.length > 1
                                     ? DropdownButtonHideUnderline(

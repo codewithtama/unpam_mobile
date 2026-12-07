@@ -1,6 +1,13 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.114 (Terbaru)
+## Versi 1.0.115 (Terbaru)
+
+- **Penyelarasan E-Learning**:
+  - Kartu semester di **E-Learning** kini disamakan desainnya dengan kartu semester di **Jadwal Kuliah**.
+- **Sinkronisasi Catatan Rilis OTA**:
+  - Catatan rilis `RELEASE_NOTES.md` diperbarui sebelum tag rilis agar langsung tampil sesuai versi di dialog update OTA.
+
+## Versi 1.0.114
 
 - **Jadwal Kuliah Daring & Luring**:
   - Mengganti filter `Periode` menjadi **`Semua | Daring | Luring`** dan menghapus badge `Periode`.
