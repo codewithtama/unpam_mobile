@@ -307,12 +307,18 @@ class _CloudflareClearanceModalState extends State<CloudflareClearanceModal> {
 
       final isChallenge = parsed['isChallenge'] == true;
       final bodyReady = parsed['bodyReady'] == true;
+      var hasCfClearance = false;
+      if (!isChallenge && !bodyReady) {
+        final cookies =
+            await WebViewCookieManager().getCookies(domain: _currentTargetUri);
+        hasCfClearance = cookies.any((c) => c.name == 'cf_clearance');
+      }
 
       if (isChallenge && _showBlankRecovery && mounted) {
         setState(() => _showBlankRecovery = false);
       }
 
-      if (!isChallenge && bodyReady) {
+      if (!isChallenge && (bodyReady || hasCfClearance)) {
         await _persistClearanceAndClose();
       } else if (mounted) {
         setState(() {

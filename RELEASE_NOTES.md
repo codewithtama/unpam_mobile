@@ -1,6 +1,9 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.128 (Terbaru)
+## Versi 1.0.129 (Terbaru)
+- Memperbaiki modal verifikasi Cloudflare yang macet saat membuka tautan berkas/API (seperti sakura.unpam.ac.id/api/file/...) dengan mendeteksi cookie cf_clearance agar otomatis menutup dan melanjutkan unduhan.
+
+## Versi 1.0.128
 - Memperbaiki error HTTP 403 saat mengunduh lampiran Penugasan Terstruktur dengan menggabungkan cookie WebView domain tujuan (seperti sakura.unpam.ac.id) dan memicu modal verifikasi Cloudflare in-app bila diminta.
 
 ## Versi 1.0.127
