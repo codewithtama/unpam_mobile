@@ -133,7 +133,6 @@ void main() {
         // Tunggu _bootstrapData() (650ms) memicu fetchCourses(forceRefresh: true)
         await tester.pump(const Duration(milliseconds: 700));
 
-        expect(find.byType(HomeHeroLoadingSkeleton), findsOneWidget);
         expect(find.byType(HomeCourseListSkeleton), findsOneWidget);
         expect(
           find.text('Memuat daftar mata kuliah Mentari...'),

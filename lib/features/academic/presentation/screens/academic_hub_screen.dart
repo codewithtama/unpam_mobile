@@ -24,7 +24,6 @@ import '../../../../core/widgets/responsive_layout.dart';
 import '../../../../core/widgets/the_pams_loading.dart';
 import '../../../../core/widgets/the_pams_toast.dart';
 import '../../../ai_assistant/presentation/screens/ai_assistant_screen.dart';
-import '../widgets/native_change_password_sheet.dart';
 import '../widgets/portal_state_views.dart';
 import '../widgets/student_id_card_sheet.dart';
 import 'academic_grades_screen.dart';
@@ -864,12 +863,6 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
                               ),
                             ),
                           ),
-                        ),
-                        Divider(height: 1, color: colors.border),
-                        _ProfileActionTile(
-                          icon: Icons.lock_outline_rounded,
-                          title: 'Ganti Password',
-                          onTap: () => NativeChangePasswordSheet.show(context),
                         ),
                         Divider(height: 1, color: colors.border),
                         SwitchListTile.adaptive(

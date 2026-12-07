@@ -190,7 +190,7 @@ class _AcademicGradesScreenState extends State<AcademicGradesScreen> {
                   Text(
                     'Indeks Prestasi Kumulatif',
                     style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.85),
+                      color: colors.textMuted,
                       fontSize: 12.5,
                       fontWeight: FontWeight.w500,
                     ),
@@ -202,8 +202,8 @@ class _AcademicGradesScreenState extends State<AcademicGradesScreen> {
                     children: [
                       Text(
                         data.ipk,
-                        style: const TextStyle(
-                          color: Colors.white,
+                        style: TextStyle(
+                          color: colors.textPrimary,
                           fontSize: 34,
                           fontWeight: FontWeight.w800,
                           letterSpacing: -0.5,
@@ -213,7 +213,7 @@ class _AcademicGradesScreenState extends State<AcademicGradesScreen> {
                       Text(
                         '/ 4.00',
                         style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.72),
+                          color: colors.textMuted,
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
                         ),
@@ -225,13 +225,13 @@ class _AcademicGradesScreenState extends State<AcademicGradesScreen> {
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.16),
+                  color: colors.accentMuted,
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.stars_rounded,
                   size: 34,
-                  color: Colors.white,
+                  color: colors.accent,
                 ),
               ),
             ],
@@ -267,7 +267,7 @@ class _AcademicGradesScreenState extends State<AcademicGradesScreen> {
             width: double.infinity,
             child: FilledButton.tonalIcon(
               style: FilledButton.styleFrom(
-                backgroundColor: Colors.white.withValues(alpha: 0.16),
+                backgroundColor: colors.accent,
                 foregroundColor: Colors.white,
               ),
               onPressed: () => downloadAndOpenPortalPdf(

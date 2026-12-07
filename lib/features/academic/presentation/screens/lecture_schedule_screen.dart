@@ -89,8 +89,10 @@ class _LectureScheduleScreenState extends State<LectureScheduleScreen> {
     }
 
     List<LectureScheduleItem> list = data.jadwal;
-    if (_selectedPeriod != 'all') {
-      list = list.where((item) => item.idPeriode == _selectedPeriod).toList();
+    if (_selectedPeriod == 'daring') {
+      list = list.where((item) => item.isOnline).toList();
+    } else if (_selectedPeriod == 'luring') {
+      list = list.where((item) => !item.isOnline).toList();
     }
     if (_selectedDay != 'Semua') {
       list = list.where((item) => item.dayName == _selectedDay).toList();
@@ -151,13 +153,13 @@ class _LectureScheduleScreenState extends State<LectureScheduleScreen> {
           Container(
             padding: const EdgeInsets.all(11),
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.16),
+              color: colors.accentMuted,
               borderRadius: BorderRadius.circular(12),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.calendar_month_rounded,
               size: 26,
-              color: Colors.white,
+              color: colors.accent,
             ),
           ),
           const SizedBox(width: 14),
@@ -167,8 +169,8 @@ class _LectureScheduleScreenState extends State<LectureScheduleScreen> {
               children: [
                 Text(
                   semName,
-                  style: const TextStyle(
-                    color: Colors.white,
+                  style: TextStyle(
+                    color: colors.textPrimary,
                     fontSize: 15.5,
                     fontWeight: FontWeight.w800,
                   ),
@@ -177,7 +179,7 @@ class _LectureScheduleScreenState extends State<LectureScheduleScreen> {
                 Text(
                   'Kelas: ${mhs?.idKelas ?? '-'} • Shift: ${mhs?.shift?.namaShift ?? 'Reguler'}',
                   style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.86),
+                    color: colors.textMuted,
                     fontSize: 12,
                   ),
                 ),
@@ -198,9 +200,9 @@ class _LectureScheduleScreenState extends State<LectureScheduleScreen> {
       padding: const EdgeInsets.all(4),
       child: Row(
         children: [
-          _buildPeriodButton('all', 'Semua Periode', colors),
-          _buildPeriodButton('1', 'Periode 1', colors),
-          _buildPeriodButton('2', 'Periode 2', colors),
+          _buildPeriodButton('all', 'Semua', colors),
+          _buildPeriodButton('daring', 'Daring', colors),
+          _buildPeriodButton('luring', 'Luring', colors),
         ],
       ),
     );
@@ -305,7 +307,9 @@ class _LectureScheduleScreenState extends State<LectureScheduleScreen> {
                       const SizedBox(width: 6),
                       Flexible(
                         child: Text(
-                          '${item.dayName}, ${item.timeRange}',
+                          isOnline
+                              ? 'Online (Daring)'
+                              : '${item.dayName}, ${item.timeRange}',
                           style: TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w700,
@@ -374,24 +378,6 @@ class _LectureScheduleScreenState extends State<LectureScheduleScreen> {
                     Text(
                       'Kelas ${item.idKelas}',
                       style: TextStyle(fontSize: 11.5, color: colors.textMuted),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: colors.accentMuted,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        'Periode ${item.idPeriode}',
-                        style: TextStyle(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w700,
-                          color: colors.accent,
-                        ),
-                      ),
                     ),
                   ],
                 ),
@@ -482,7 +468,7 @@ class _LectureScheduleScreenState extends State<LectureScheduleScreen> {
           ),
           const SizedBox(height: 4),
           Text(
-            'Pilih hari atau periode lain untuk melihat jadwal',
+            'Pilih hari atau mode lain untuk melihat jadwal',
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 12, color: colors.textMuted),
           ),

@@ -352,29 +352,13 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
               valueColor: AlwaysStoppedAnimation<Color>(summaryTone.accent),
             ),
           ),
-          const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-            decoration: BoxDecoration(
-              color: colors.surface.withValues(alpha: 0.72),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
-              children: [
-                _SummaryDotStat(
-                  color: const Color(0xFF4ADE80),
-                  label: 'Hadir $totalHadir',
-                ),
-                _SummaryDotStat(
-                  color: const Color(0xFFF87171),
-                  label: 'Absen $totalAbsen',
-                ),
-                _SummaryDotStat(
-                  color: const Color(0xFFFBBF24),
-                  label: 'Belum $totalBelum',
-                ),
-              ],
+          const SizedBox(height: 10),
+          Text(
+            'Hadir $totalHadir • Absen $totalAbsen • Belum $totalBelum',
+            style: TextStyle(
+              color: colors.textMuted,
+              fontSize: 12.5,
+              fontWeight: FontWeight.w500,
             ),
           ),
         ],
@@ -387,7 +371,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     final content = Column(
       children: [
         CampusCurvedHeader(
-          title: 'Presensi dan Jadwal',
+          title: 'Presensi Kuliah',
           subtitle: activeSemesterName.isNotEmpty
               ? 'Semester $activeSemesterName'
               : 'Presensi kehadiran kamu di semester saat ini',
@@ -529,37 +513,6 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
   }
 }
 
-class _SummaryDotStat extends StatelessWidget {
-  final Color color;
-  final String label;
-
-  const _SummaryDotStat({required this.color, required this.label});
-
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 8,
-          height: 8,
-          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-        ),
-        const SizedBox(width: 6),
-        Text(
-          label,
-          style: TextStyle(
-            color: context.appColors.textPrimary,
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
 class _AttendanceCourseAccordion extends StatelessWidget {
   final AttendanceCourseItem course;
   final int toneIndex;
@@ -592,16 +545,6 @@ class _AttendanceCourseAccordion extends StatelessWidget {
     final attended = list.where((m) => m.isAttended).length;
     final total = list.length;
     final ratio = total == 0 ? 0.0 : (attended / total).clamp(0.0, 1.0);
-    final Color barColor;
-    if (total == 0) {
-      barColor = colors.accent;
-    } else if (ratio >= 0.75) {
-      barColor = AppTheme.successGreen;
-    } else if (ratio >= 0.50) {
-      barColor = const Color(0xFFF59E0B);
-    } else {
-      barColor = AppTheme.dangerRed;
-    }
 
     return Container(
       decoration: BoxDecoration(
@@ -658,28 +601,24 @@ class _AttendanceCourseAccordion extends StatelessWidget {
                   const SizedBox(height: 12),
                   Row(
                     children: [
-                      Expanded(
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(6),
-                          child: LinearProgressIndicator(
-                            value: total == 0 ? 0.0 : ratio,
-                            minHeight: 6,
-                            backgroundColor: colors.surfaceAlt,
-                            valueColor: AlwaysStoppedAnimation<Color>(
-                              barColor,
-                            ),
-                          ),
-                        ),
+                      Icon(
+                        Icons.check_circle_outline_rounded,
+                        size: 16,
+                        color: tone.accent,
                       ),
-                      const SizedBox(width: 10),
-                      Text(
-                        total == 0
-                            ? (isLoadingMeetings ? '...' : '0/0')
-                            : '$attended/$total',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                          color: colors.textPrimary,
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          total == 0
+                              ? (isLoadingMeetings
+                                  ? 'Memuat presensi...'
+                                  : 'Belum ada data pertemuan')
+                              : '$attended/$total pertemuan hadir (${(ratio * 100).round()}%)',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: tone.accent,
+                          ),
                         ),
                       ),
                     ],
