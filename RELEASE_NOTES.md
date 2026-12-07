@@ -1,6 +1,13 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.116 (Terbaru)
+## Versi 1.0.117 (Terbaru)
+
+- **Format Paragraf Balasan AI di Forum Diskusi**:
+  - Balasan AI di Forum Diskusi kini dipisahkan menjadi 2–3 paragraf pendek yang rapi dengan jeda baris kosong agar tidak menumpuk menjadi satu blok teks panjang.
+- **Test Regresi UI**:
+  - Menambahkan test regresi untuk label prodi KTM dan palet warna pastel (`196/196` test lulus).
+
+## Versi 1.0.116
 
 - **Popup Otomatis Verifikasi Cloudflare Mentari**:
   - Ketika Mentari membutuhkan verifikasi Cloudflare, aplikasi kini langsung menampilkan popup modal di layar (`Verifikasi Cloudflare`) sebelum melanjutkan penggunaan.

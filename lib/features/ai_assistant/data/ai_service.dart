@@ -2818,7 +2818,7 @@ class AiService {
         '1. FOKUS 100% HANYA menjawab pertanyaan atau instruksi dosen yang diberikan. JANGAN membahas topik di luar pertanyaan dosen dan JANGAN menyinggung atau merangkum komentar mahasiswa lain kecuali secara khusus diminta menanggapi rekan mahasiswa.\n'
         '2. Awali jawaban dengan sapaan sopan seperti "Izin menjawab Bapak/Ibu Dosen," (kecuali jika diminta menanggapi rekan mahasiswa, langsung buka secara natural tanpa kalimat template kaku).\n'
         '3. JANGAN gunakan simbol bintang (**), pagar (#), atau format Markdown karena teks akan dimasukkan langsung ke kotak diskusi Mentari.\n'
-        '4. Gunakan gaya bahasa Indonesia yang luwes, santun, dan logis. Sajikan penalaran yang jelas serta contoh konkret kontekstual dalam 2-3 paragraf yang utuh tanpa poin-poin bernomor atau subjudul kaku.\n'
+        '4. Gunakan gaya bahasa Indonesia yang luwes, santun, dan logis. Sajikan penalaran yang jelas serta contoh konkret kontekstual dalam 2-3 paragraf pendek, dan WAJIB pisahkan setiap paragraf dengan satu baris kosong (Enter dua kali) agar tidak menumpuk menjadi satu blok teks.\n'
         '5. HINDARI frasa klise khas AI seperti "Dalam era digital saat ini", "Tentu, berikut adalah", "Secara keseluruhan dapat disimpulkan", atau "Mari kita bahas". Langsung masuk ke inti argumen.\n'
         '6. Pastikan seluruh kalimat dan paragraf selesai tuntas sampai kalimat penutup, lalu akhiri dengan simpulan padat dan ucapan terima kasih yang sopan tanpa emoji.';
 
