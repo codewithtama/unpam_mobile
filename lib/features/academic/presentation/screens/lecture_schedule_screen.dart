@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../../core/widgets/pastel_card_tone.dart';
+import '../../../../core/widgets/the_pams_toast.dart';
 import '../../../../theme/app_theme.dart';
+import '../../../mentari/domain/models/mentari_course_model.dart';
+import '../../../mentari/presentation/providers/mentari_provider.dart';
+import '../../../mentari/presentation/screens/mentari_course_detail_screen.dart';
 import '../../data/portal_ai_text.dart';
 import '../../domain/models/lecture_schedule_model.dart';
 import '../providers/academic_portal_provider.dart';
@@ -284,7 +288,12 @@ class _LectureScheduleScreenState extends State<LectureScheduleScreen> {
         color: tone.background,
         borderRadius: BorderRadius.circular(18),
       ),
-      child: Column(
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: () => _openCourseMeetings(item),
+          child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
@@ -404,6 +413,12 @@ class _LectureScheduleScreenState extends State<LectureScheduleScreen> {
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
+                    const SizedBox(width: 8),
+                    Icon(
+                      Icons.chevron_right_rounded,
+                      size: 18,
+                      color: tone.accent,
+                    ),
                   ],
                 ),
                 const SizedBox(height: 6),
@@ -431,6 +446,8 @@ class _LectureScheduleScreenState extends State<LectureScheduleScreen> {
             ),
           ),
         ],
+      ),
+        ),
       ),
     );
   }
@@ -475,5 +492,59 @@ class _LectureScheduleScreenState extends State<LectureScheduleScreen> {
         ],
       ),
     );
+  }
+
+  Future<void> _openCourseMeetings(LectureScheduleItem item) async {
+    final mentari = context.read<MentariProvider>();
+    if (mentari.courses.isEmpty && !mentari.isLoading) {
+      await mentari.fetchCourses();
+      if (!mounted) return;
+    }
+
+    final matched = _findMatchingCourse(mentari.courses, item);
+    if (matched == null) {
+      ThePamsToast.info(
+        context,
+        'Mata kuliah "${item.namaMataKuliah}" belum tersedia di Mentari LMS.',
+      );
+      return;
+    }
+
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => MentariCourseDetailScreen(course: matched),
+      ),
+    );
+  }
+
+  MentariCourseModel? _findMatchingCourse(
+    List<MentariCourseModel> courses,
+    LectureScheduleItem item,
+  ) {
+    if (courses.isEmpty) return null;
+    final targetCode = item.idMataKuliah.trim().toLowerCase();
+    final targetName = _normalizeTitle(item.namaMataKuliah);
+
+    for (final course in courses) {
+      final code = (course.courseCode ?? '').trim().toLowerCase();
+      if (targetCode.isNotEmpty && code == targetCode) {
+        return course;
+      }
+    }
+
+    for (final course in courses) {
+      final courseName = _normalizeTitle(course.fullName);
+      if (courseName == targetName ||
+          (targetName.isNotEmpty &&
+              (courseName.contains(targetName) ||
+                  targetName.contains(courseName)))) {
+        return course;
+      }
+    }
+    return null;
+  }
+
+  String _normalizeTitle(String raw) {
+    return raw.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
   }
 }

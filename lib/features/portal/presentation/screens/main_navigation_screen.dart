@@ -611,88 +611,15 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
     if (!mounted) return;
     await showDialog<void>(
       context: context,
-      barrierDismissible: false,
-      builder: (_) => const _StartupDevelopmentDialog(),
-    );
-  }
-}
-
-class _StartupDevelopmentDialog extends StatefulWidget {
-  const _StartupDevelopmentDialog();
-
-  @override
-  State<_StartupDevelopmentDialog> createState() =>
-      _StartupDevelopmentDialogState();
-}
-
-class _StartupDevelopmentDialogState extends State<_StartupDevelopmentDialog> {
-  static const String _requiredPhrase = 'DIMAS GANTENG 123';
-  final TextEditingController _controller = TextEditingController();
-  bool _isMatched = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller.addListener(_onTextChanged);
-  }
-
-  void _onTextChanged() {
-    final matched = _controller.text.trim() == _requiredPhrase;
-    if (matched != _isMatched) {
-      setState(() => _isMatched = matched);
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.removeListener(_onTextChanged);
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return PopScope(
-      canPop: false,
-      child: AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         title: const Text('Informasi Pengembangan'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Aplikasi ini sedang dalam pengembangan oleh Dimas Alfa Pratama, '
-              'Anda mungkin akan sering update aplikasi.',
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'Ketik "$_requiredPhrase" untuk melanjutkan:',
-              style: theme.textTheme.bodySmall?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: _controller,
-              autofocus: true,
-              textCapitalization: TextCapitalization.characters,
-              decoration: const InputDecoration(
-                hintText: _requiredPhrase,
-                border: OutlineInputBorder(),
-                isDense: true,
-              ),
-              onSubmitted: (_) {
-                if (_isMatched) {
-                  Navigator.of(context).pop();
-                }
-              },
-            ),
-          ],
+        content: const Text(
+          'Aplikasi ini sedang dalam pengembangan oleh Dimas Alfa Pratama, '
+          'Anda mungkin akan sering update aplikasi.',
         ),
         actions: [
           FilledButton(
-            onPressed: _isMatched ? () => Navigator.of(context).pop() : null,
+            onPressed: () => Navigator.of(dialogContext).pop(),
             child: const Text('Lanjutkan'),
           ),
         ],

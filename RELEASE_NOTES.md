@@ -1,6 +1,11 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.119 (Terbaru)
+## Versi 1.0.120 (Terbaru)
+
+- **Akses Pertemuan dari Tab Jadwal**: Kartu mata kuliah di tab `Jadwal` kini dapat diketuk untuk langsung membuka halaman daftar pertemuan Mentari LMS.
+- **Pop-up Informasi Pengembangan**: Menghapus kewajiban mengetik frasa verifikasi pada dialog informasi pengembangan saat aplikasi dibuka, cukup tekan tombol `Lanjutkan`.
+
+## Versi 1.0.119
 
 - **Gaya Bahasa Forum Diskusi AI**: Mengubah pembuka balasan Forum Diskusi menjadi `"Berdasarkan pengetahuan saya,"` agar lebih alami dan tidak kaku.
 
