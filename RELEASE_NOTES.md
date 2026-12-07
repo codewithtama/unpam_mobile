@@ -1,6 +1,9 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.134 (Terbaru)
+## Versi 1.0.135 (Terbaru)
+- Memperbaiki error HTTP 404 saat mengunduh lampiran Penugasan Terstruktur: memprioritaskan `https://mentari.unpam.ac.id/api/file/<uuid>` (menggunakan sesi Mentari yang sudah aktif) dengan fallback otomatis ke `https://sakura.unpam.ac.id/api/file/<uuid>` bila 404.
+
+## Versi 1.0.134
 - Memperbaiki modal unduhan WebView untuk lampiran Penugasan Terstruktur: memuat `/robots.txt` pada origin `sakura.unpam.ac.id` dan menahan redirect ke halaman login/SSO agar langsung menjalankan same-origin `fetch`.
 - Mengaktifkan `setAcceptThirdPartyCookies`, `displayWithHybridComposition`, dan `EagerGestureRecognizer` di Android agar verifikasi Cloudflare Turnstile berjalan penuh, serta menyimpan `User-Agent` sesi setelah unduhan berhasil.
 

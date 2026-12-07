@@ -42,4 +42,26 @@ void main() {
       expect(r.bytes, isNull);
     });
   });
+
+  group('buildAttachmentCandidateUrls', () {
+    test('memprioritaskan mentari.unpam.ac.id/api/file lalu fallback sakura', () {
+      final urls = MentariService.buildAttachmentCandidateUrls(
+        'https://sakura.unpam.ac.id/api/file/4e8f807a-0eb0-4587-8ba8-44714cec2041',
+      );
+      expect(urls, [
+        'https://mentari.unpam.ac.id/api/file/4e8f807a-0eb0-4587-8ba8-44714cec2041',
+        'https://sakura.unpam.ac.id/api/file/4e8f807a-0eb0-4587-8ba8-44714cec2041',
+      ]);
+    });
+
+    test('UUID polos diarahkan ke mentari lebih dulu lalu sakura', () {
+      final urls = MentariService.buildAttachmentCandidateUrls(
+        '4e8f807a-0eb0-4587-8ba8-44714cec2041',
+      );
+      expect(urls, [
+        'https://mentari.unpam.ac.id/api/file/4e8f807a-0eb0-4587-8ba8-44714cec2041',
+        'https://sakura.unpam.ac.id/api/file/4e8f807a-0eb0-4587-8ba8-44714cec2041',
+      ]);
+    });
+  });
 }

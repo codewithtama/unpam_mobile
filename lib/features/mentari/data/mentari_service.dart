@@ -1322,14 +1322,54 @@ class MentariService {
     return (url: foundUrl, bytes: foundBytes);
   }
 
+  /// Menyusun urutan URL kandidat untuk lampiran `/api/file/<uuid>`.
+  /// Lampiran unggahan Mentari berada di `mentari.unpam.ac.id/api/file/<uuid>`,
+  /// dengan fallback ke `sakura.unpam.ac.id/api/file/<uuid>` bila 404.
+  static List<String> buildAttachmentCandidateUrls(String rawUrl) {
+    final resolved =
+        MentariModuleModel.resolveSakuraUrl(rawUrl) ?? rawUrl.trim();
+    if (resolved.isEmpty) return const [];
+    const sakuraPrefix = '${ApiConstants.sakuraFileBaseUrl}/';
+    const mentariPrefix = '${ApiConstants.mentariBaseUrl}/api/file/';
+    if (resolved.startsWith(sakuraPrefix)) {
+      final tail = resolved.substring(sakuraPrefix.length);
+      return ['$mentariPrefix$tail', resolved];
+    }
+    if (resolved.startsWith(mentariPrefix)) {
+      final tail = resolved.substring(mentariPrefix.length);
+      return [resolved, '$sakuraPrefix$tail'];
+    }
+    return [resolved];
+  }
+
   /// Mengunduh lampiran Mentari, memvalidasi isinya, dan mengikuti respons
   /// JSON dari endpoint API hingga mendapat berkas sebenarnya.
   Future<({Uint8List bytes, String? fileName, String extension})>
       downloadAttachment(String url) async {
-    var raw = await _fetchAttachmentRaw(url);
+    final candidates = buildAttachmentCandidateUrls(url);
+    if (candidates.isEmpty) {
+      throw StateError('Tautan lampiran tidak tersedia.');
+    }
+    ({Uint8List bytes, String? fileName})? raw;
+    Object? lastError;
+    for (var i = 0; i < candidates.length; i++) {
+      try {
+        raw = await _fetchAttachmentRaw(candidates[i]);
+        break;
+      } on StateError catch (e) {
+        lastError = e;
+        if (i + 1 < candidates.length && e.message.contains('HTTP 404')) {
+          continue;
+        }
+        rethrow;
+      }
+    }
+    if (raw == null) {
+      throw lastError ?? StateError('Gagal mengunduh lampiran.');
+    }
     String lastSnippet = '';
     for (var hop = 0; hop < 3; hop++) {
-      final ext = sniffFileExtension(raw.bytes);
+      final ext = sniffFileExtension(raw!.bytes);
       if (ext != null) {
         return (bytes: raw.bytes, fileName: raw.fileName, extension: ext);
       }
