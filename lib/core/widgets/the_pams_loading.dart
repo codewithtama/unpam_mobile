@@ -499,7 +499,7 @@ class _ThePamsRefreshIndicatorState extends State<ThePamsRefreshIndicator> {
     try {
       await Future.wait<void>([
         widget.onRefresh(),
-        Future<void>.delayed(const Duration(milliseconds: 650)),
+        Future<void>.delayed(const Duration(milliseconds: 900)),
       ]);
     } finally {
       if (mounted) {
@@ -569,10 +569,10 @@ class _ThePamsRefreshIndicatorState extends State<ThePamsRefreshIndicator> {
                   opacity: visible ? (_isRefreshing ? 1.0 : progress.clamp(0.35, 1.0)) : 0.0,
                   child: Center(
                     child: Container(
-                      padding: const EdgeInsets.fromLTRB(10, 6, 14, 6),
+                      padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
                         color: colors.surface,
-                        borderRadius: BorderRadius.circular(999),
+                        shape: BoxShape.circle,
                         border: Border.all(
                           color: (widget.color ?? colors.accent)
                               .withValues(alpha: 0.35),
@@ -585,31 +585,13 @@ class _ThePamsRefreshIndicatorState extends State<ThePamsRefreshIndicator> {
                           ),
                         ],
                       ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          ThePamsLottie(
-                            assetPath: ThePamsLottieAssets.refresh,
-                            size: 36,
-                            repeat: _isRefreshing || isReady,
-                            visualScale: 1.4,
-                            fallbackIcon: Icons.refresh_rounded,
-                            fallbackColor: widget.color ?? colors.accent,
-                          ),
-                          const SizedBox(width: 6),
-                          Text(
-                            _isRefreshing
-                                ? 'Menyegarkan...'
-                                : (isReady
-                                    ? 'Lepaskan untuk segarkan'
-                                    : 'Tarik untuk segarkan'),
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: colors.textPrimary,
-                            ),
-                          ),
-                        ],
+                      child: ThePamsLottie(
+                        assetPath: ThePamsLottieAssets.refresh,
+                        size: 88,
+                        repeat: _isRefreshing || isReady,
+                        visualScale: 1.5,
+                        fallbackIcon: Icons.refresh_rounded,
+                        fallbackColor: widget.color ?? colors.accent,
                       ),
                     ),
                   ),

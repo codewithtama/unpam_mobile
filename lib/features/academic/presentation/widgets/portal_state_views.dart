@@ -59,6 +59,7 @@ class PortalPageScaffold extends StatefulWidget {
   final Widget body;
   final PortalAiContext? aiContext;
   final List<Widget> extraActions;
+  final bool showReconnectAction;
 
   const PortalPageScaffold({
     super.key,
@@ -69,6 +70,7 @@ class PortalPageScaffold extends StatefulWidget {
     required this.body,
     this.aiContext,
     this.extraActions = const [],
+    this.showReconnectAction = true,
   });
 
   @override
@@ -91,15 +93,16 @@ class _PortalPageScaffoldState extends State<PortalPageScaffold> {
             showBackButton: true,
             actions: [
               ...widget.extraActions,
-              IconButton(
-                tooltip: 'Hubungkan ulang akun',
-                onPressed: () => reconnectPortal(context, widget.onRefresh),
-                icon: const Icon(
-                  Icons.link_rounded,
-                  color: Colors.white,
-                  size: 21,
+              if (widget.showReconnectAction)
+                IconButton(
+                  tooltip: 'Hubungkan ulang akun',
+                  onPressed: () => reconnectPortal(context, widget.onRefresh),
+                  icon: Icon(
+                    Icons.link_rounded,
+                    color: colors.textPrimary,
+                    size: 21,
+                  ),
                 ),
-              ),
             ],
           ),
           if (session.isRefreshing)

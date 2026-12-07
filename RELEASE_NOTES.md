@@ -1,6 +1,11 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.120 (Terbaru)
+## Versi 1.0.121 (Terbaru)
+
+- **Pull-to-Refresh Animasi Lottie**: Seluruh pull-to-refresh di semua halaman kini menampilkan animasi Lottie berukuran besar (`88dp`) tanpa teks, dan tetap tampil sampai proses refresh selesai.
+- **Penyerasian UI Jadwal Kuliah**: Menyerasikan filter hari dengan gaya pill tanpa border, merapikan subjudul, serta menghapus tombol `Hubungkan ulang akun` dari AppBar Jadwal Kuliah.
+
+## Versi 1.0.120
 
 - **Akses Pertemuan dari Tab Jadwal**: Kartu mata kuliah di tab `Jadwal` kini dapat diketuk untuk langsung membuka halaman daftar pertemuan Mentari LMS.
 - **Pop-up Informasi Pengembangan**: Menghapus kewajiban mengetik frasa verifikasi pada dialog informasi pengembangan saat aplikasi dibuka, cukup tekan tombol `Lanjutkan`.

@@ -41,9 +41,10 @@ class _LectureScheduleScreenState extends State<LectureScheduleScreen> {
 
     return PortalPageScaffold(
       title: 'Jadwal Kuliah',
-      subtitle: 'Jadwal perkuliahan resmi semester berjalan',
+      subtitle: 'Jadwal kuliah semester berjalan',
       isLoading: resource.isLoading,
       onRefresh: () => provider.fetchSchedule(forceRefresh: true),
+      showReconnectAction: false,
       extraActions: [
         IconButton(
           tooltip: 'Unduh PDF Jadwal Kuliah',
@@ -251,21 +252,26 @@ class _LectureScheduleScreenState extends State<LectureScheduleScreen> {
           final isSelected = _selectedDay == day;
           return Padding(
             padding: const EdgeInsets.only(right: 8),
-            child: ChoiceChip(
-              label: Text(day),
-              selected: isSelected,
-              onSelected: (selected) {
-                if (selected) setState(() => _selectedDay = day);
-              },
-              selectedColor: colors.accent,
-              backgroundColor: colors.surface,
-              side: BorderSide(
-                color: isSelected ? colors.accent : colors.border,
-              ),
-              labelStyle: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: isSelected ? Colors.white : colors.textPrimary,
+            child: GestureDetector(
+              onTap: () => setState(() => _selectedDay = day),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 160),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: isSelected ? colors.accent : colors.surfaceAlt,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  day,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
+                    color: isSelected ? Colors.white : colors.textPrimary,
+                  ),
+                ),
               ),
             ),
           );
