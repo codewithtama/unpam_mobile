@@ -1,6 +1,9 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.121 (Terbaru)
+## Versi 1.0.122 (Terbaru)
+- Menyeragamkan desain kartu mata kuliah di Home dengan kartu Jadwal (header strip pastel, judul tebal, kode monospace, pembatas, dan footer chip aktivitas).
+
+## Versi 1.0.121
 
 - **Pull-to-Refresh Animasi Lottie**: Seluruh pull-to-refresh di semua halaman kini menampilkan animasi Lottie berukuran besar (`88dp`) tanpa teks, dan tetap tampil sampai proses refresh selesai.
 - **Penyerasian UI Jadwal Kuliah**: Menyerasikan filter hari dengan gaya pill tanpa border, merapikan subjudul, serta menghapus tombol `Hubungkan ulang akun` dari AppBar Jadwal Kuliah.

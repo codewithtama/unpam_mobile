@@ -1953,115 +1953,144 @@ class _VerticalCourseCard extends StatelessWidget {
         ? 'Pertemuan $activeMeetingNumber/$totalMeetingsCount'
         : null;
 
-    return Material(
-      color: tone.background,
-      borderRadius: BorderRadius.circular(18),
-      child: InkWell(
-        onTap: onTap,
+    return Container(
+      decoration: BoxDecoration(
+        color: tone.background,
         borderRadius: BorderRadius.circular(18),
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-          ),
-          child: Row(
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(18),
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(
-                width: 4,
-                height: 54,
-                margin: const EdgeInsets.only(top: 2),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                 decoration: BoxDecoration(
-                  color: accentColor,
-                  borderRadius: BorderRadius.circular(4),
+                  color: tone.accent.withValues(alpha: 0.08),
+                  borderRadius:
+                      const BorderRadius.vertical(top: Radius.circular(18)),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.event_note_rounded,
+                            size: 16,
+                            color: tone.accent,
+                          ),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              timeOrDay,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: colors.textPrimary,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (meetingLabel != null) ...[
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: accentColor.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          meetingLabel,
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                            color: accentColor,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
-              const SizedBox(width: 12),
-              Expanded(
+              Padding(
+                padding: const EdgeInsets.all(14),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    Text(
+                      course.cleanTitle,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w800,
+                        color: colors.textPrimary,
+                      ),
+                    ),
+                    if (course.cleanCode.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        course.cleanCode,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontFamily: 'monospace',
+                          color: colors.textMuted,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 12),
+                    Divider(height: 1, color: colors.border),
+                    const SizedBox(height: 10),
                     Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Expanded(
-                          child: Text(
-                            course.cleanTitle,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w800,
-                              color: colors.textPrimary,
-                              height: 1.25,
-                            ),
+                          child: Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: [
+                              _MiniStepChip(
+                                label: 'Pretest',
+                                done: pretestDone,
+                              ),
+                              _MiniStepChip(
+                                label: isAmber ? 'Forum (Belum)' : 'Forum',
+                                done: forumDone,
+                                isWarning: isAmber,
+                              ),
+                              _MiniStepChip(
+                                label: 'Posttest',
+                                done: posttestDone,
+                              ),
+                              _MiniStepChip(
+                                label: 'Kuesioner',
+                                done: questionnaireDone,
+                              ),
+                            ],
                           ),
                         ),
                         const SizedBox(width: 8),
-                        if (meetingLabel != null)
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: accentColor.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Text(
-                              meetingLabel,
-                              style: TextStyle(
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w800,
-                                color: accentColor,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      timeOrDay,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                        color: colors.textMuted,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        _MiniStepChip(
-                          label: 'Pretest',
-                          done: pretestDone,
-                        ),
-                        _MiniStepChip(
-                          label: isAmber ? 'Forum (Belum)' : 'Forum',
-                          done: forumDone,
-                          isWarning: isAmber,
-                        ),
-                        _MiniStepChip(
-                          label: 'Posttest',
-                          done: posttestDone,
-                        ),
-                        _MiniStepChip(
-                          label: 'Kuesioner',
-                          done: questionnaireDone,
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          size: 18,
+                          color: tone.accent,
                         ),
                       ],
                     ),
                   ],
                 ),
-              ),
-              const SizedBox(width: 4),
-              Icon(
-                Icons.chevron_right_rounded,
-                size: 20,
-                color: colors.textMuted,
               ),
             ],
           ),
