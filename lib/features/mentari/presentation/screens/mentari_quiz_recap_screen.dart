@@ -167,92 +167,163 @@ class _MentariQuizRecapScreenState extends State<MentariQuizRecapScreen> {
                                 padding: EdgeInsets.fromLTRB(hPad, 14, hPad, 12),
                                 sliver: SliverList(
                                   delegate: SliverChildListDelegate.fixed([
-                                    LiquidGlassSurface(
-                                      borderRadius: 18,
-                                      padding: const EdgeInsets.all(16),
+                                    Container(
+                                      decoration: BoxDecoration(
+                                        color: Theme.of(context).brightness ==
+                                                Brightness.dark
+                                            ? colors.surfaceAlt
+                                            : const Color(0xFFEEF5FF),
+                                        borderRadius: BorderRadius.circular(20),
+                                      ),
+                                      clipBehavior: Clip.antiAlias,
                                       child: Column(
                                         crossAxisAlignment:
                                             CrossAxisAlignment.start,
                                         children: [
-                                          Row(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.center,
-                                            children: [
-                                              Expanded(
-                                                child: Text(
-                                                  recap?.judul ??
-                                                      widget.module.name,
-                                                  style: TextStyle(
-                                                    fontSize: 16,
-                                                    fontWeight: FontWeight.w800,
-                                                    color: colors.textPrimary,
-                                                  ),
-                                                ),
-                                              ),
-                                              const SizedBox(width: 8),
-                                              Text(
-                                                '$pct% selesai',
-                                                style: TextStyle(
-                                                  fontSize: 13,
-                                                  fontWeight: FontWeight.w800,
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 16,
+                                              vertical: 11,
+                                            ),
+                                            color: Theme.of(context)
+                                                        .brightness ==
+                                                    Brightness.dark
+                                                ? colors.accent
+                                                    .withValues(alpha: 0.14)
+                                                : const Color(0xFFE2EEFF),
+                                            child: Row(
+                                              children: [
+                                                Icon(
+                                                  Icons.quiz_outlined,
+                                                  size: 16,
                                                   color: colors.accent,
                                                 ),
-                                              ),
-                                            ],
-                                          ),
-                                          const SizedBox(height: 4),
-                                          Row(
-                                            children: [
-                                              Expanded(
-                                                child: Text(
-                                                  '${completed.length} dari $total mahasiswa telah menyelesaikan',
-                                                  style: TextStyle(
-                                                    fontSize: 12,
-                                                    color: colors.textMuted,
-                                                  ),
-                                                ),
-                                              ),
-                                              if (recap?.myCompleted == true &&
-                                                  recap?.myGrade != null)
-                                                Container(
-                                                  padding:
-                                                      const EdgeInsets.symmetric(
-                                                    horizontal: 8,
-                                                    vertical: 3,
-                                                  ),
-                                                  decoration: BoxDecoration(
-                                                    color: AppTheme.successGreen
-                                                        .withValues(alpha: 0.14),
-                                                    borderRadius:
-                                                        BorderRadius.circular(8),
-                                                  ),
+                                                const SizedBox(width: 8),
+                                                Expanded(
                                                   child: Text(
-                                                    'Nilai Anda: ${recap!.myGrade == recap.myGrade!.roundToDouble() ? recap.myGrade!.round() : recap.myGrade!.toStringAsFixed(1)}',
-                                                    style: const TextStyle(
-                                                      fontSize: 11,
-                                                      fontWeight: FontWeight.w700,
-                                                      color:
-                                                          AppTheme.successGreen,
+                                                    recap?.judul ??
+                                                        widget.module.name,
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: TextStyle(
+                                                      fontSize: 13.5,
+                                                      fontWeight:
+                                                          FontWeight.w700,
+                                                      color: colors.textPrimary,
                                                     ),
                                                   ),
                                                 ),
-                                            ],
+                                                const SizedBox(width: 8),
+                                                Container(
+                                                  padding: const EdgeInsets
+                                                      .symmetric(
+                                                    horizontal: 9,
+                                                    vertical: 3,
+                                                  ),
+                                                  decoration: BoxDecoration(
+                                                    color: colors.accent
+                                                        .withValues(alpha: 0.12),
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                      99,
+                                                    ),
+                                                  ),
+                                                  child: Text(
+                                                    '$pct% selesai',
+                                                    style: TextStyle(
+                                                      fontSize: 11.5,
+                                                      fontWeight:
+                                                          FontWeight.w700,
+                                                      color: colors.accent,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
                                           ),
-                                          const SizedBox(height: 12),
-                                          ClipRRect(
-                                            borderRadius:
-                                                BorderRadius.circular(99),
-                                            child: LinearProgressIndicator(
-                                              value: total == 0
-                                                  ? 0.0
-                                                  : (completed.length / total)
-                                                      .clamp(0.0, 1.0),
-                                              minHeight: 7,
-                                              backgroundColor: colors.surfaceAlt,
-                                              valueColor:
-                                                  AlwaysStoppedAnimation<Color>(
-                                                colors.accent,
-                                              ),
+                                          Padding(
+                                            padding: const EdgeInsets.all(16),
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Row(
+                                                  children: [
+                                                    Expanded(
+                                                      child: Text(
+                                                        '${completed.length} dari $total mahasiswa telah menyelesaikan',
+                                                        style: TextStyle(
+                                                          fontSize: 12.5,
+                                                          color:
+                                                              colors.textMuted,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                    if (recap?.myCompleted ==
+                                                            true &&
+                                                        recap?.myGrade != null)
+                                                      Container(
+                                                        padding:
+                                                            const EdgeInsets
+                                                                .symmetric(
+                                                          horizontal: 9,
+                                                          vertical: 4,
+                                                        ),
+                                                        decoration:
+                                                            BoxDecoration(
+                                                          color: AppTheme
+                                                              .successGreen
+                                                              .withValues(
+                                                            alpha: 0.14,
+                                                          ),
+                                                          borderRadius:
+                                                              BorderRadius
+                                                                  .circular(99),
+                                                        ),
+                                                        child: Text(
+                                                          'Nilai Anda: ${recap!.myGrade == recap.myGrade!.roundToDouble() ? recap.myGrade!.round() : recap.myGrade!.toStringAsFixed(1)}',
+                                                          style:
+                                                              const TextStyle(
+                                                            fontSize: 11,
+                                                            fontWeight:
+                                                                FontWeight.w700,
+                                                            color: AppTheme
+                                                                .successGreen,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                  ],
+                                                ),
+                                                const SizedBox(height: 12),
+                                                ClipRRect(
+                                                  borderRadius:
+                                                      BorderRadius.circular(99),
+                                                  child:
+                                                      LinearProgressIndicator(
+                                                    value: total == 0
+                                                        ? 0.0
+                                                        : (completed.length /
+                                                                total)
+                                                            .clamp(0.0, 1.0),
+                                                    minHeight: 7,
+                                                    backgroundColor:
+                                                        Theme.of(context)
+                                                                    .brightness ==
+                                                                Brightness.dark
+                                                            ? colors.surface
+                                                            : Colors.white
+                                                                .withValues(
+                                                                alpha: 0.85,
+                                                              ),
+                                                    valueColor:
+                                                        AlwaysStoppedAnimation<
+                                                            Color>(
+                                                      colors.accent,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
                                             ),
                                           ),
                                         ],
@@ -264,7 +335,6 @@ class _MentariQuizRecapScreenState extends State<MentariQuizRecapScreen> {
                                       decoration: BoxDecoration(
                                         color: colors.surfaceAlt,
                                         borderRadius: BorderRadius.circular(14),
-                                        border: Border.all(color: colors.border),
                                       ),
                                       child: Row(
                                         children: [
@@ -369,12 +439,6 @@ class _RecapSegmentTab extends StatelessWidget {
         child: Container(
           height: 40,
           alignment: Alignment.center,
-          decoration: selected
-              ? BoxDecoration(
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: colors.border),
-                )
-              : null,
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -412,8 +476,11 @@ class _QuizRecapStudentCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    return LiquidGlassSurface(
-      borderRadius: 16,
+    return Container(
+      decoration: BoxDecoration(
+        color: colors.surfaceAlt,
+        borderRadius: BorderRadius.circular(16),
+      ),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       child: Row(
         children: [

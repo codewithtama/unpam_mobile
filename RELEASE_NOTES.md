@@ -1,6 +1,10 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.122 (Terbaru)
+## Versi 1.0.123 (Terbaru)
+- Menyelaraskan UI Rekapitulasi Kuis dengan gaya kartu pastel borderless di halaman Jadwal.
+- Memperbaiki unduhan materi ISBN dan PPTX di Mentari dengan autentikasi token, deteksi ekstensi otomatis, dan notifikasi error yang jelas.
+
+## Versi 1.0.122
 - Menyeragamkan desain kartu mata kuliah di Home dengan kartu Jadwal (header strip pastel, judul tebal, kode monospace, pembatas, dan footer chip aktivitas).
 
 ## Versi 1.0.121

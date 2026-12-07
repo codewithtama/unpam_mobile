@@ -51,6 +51,8 @@ class MentariService {
               ),
             );
 
+  String? get activeBearerToken => _validMentariToken;
+
   String? get _validMentariToken {
     final token = _storage.getMentariToken();
     if (token == null ||

@@ -211,11 +211,43 @@ class _MentariCourseDetailScreenState extends State<MentariCourseDetailScreen> {
               );
         }
       case MentariModuleType.resource:
-        final target = module.fileUrl ?? module.url;
-        if (target.isNotEmpty) {
-          await FileDownloadService().downloadAndOpenFile(
-            url: target,
-            customFileName: module.fileName ?? '${module.name}.pdf',
+        final rawTarget = (module.fileUrl ?? module.url).trim();
+        if (rawTarget.isEmpty) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Tautan berkas materi tidak tersedia.'),
+              ),
+            );
+          }
+          return;
+        }
+        final parsedTarget = Uri.tryParse(rawTarget);
+        final resolvedUrl = (parsedTarget != null && parsedTarget.hasScheme)
+            ? rawTarget
+            : Uri.parse('https://mentari.unpam.ac.id/').resolve(rawTarget).toString();
+        final resolvedPath = (Uri.tryParse(resolvedUrl)?.path ?? '').toLowerCase();
+        String fallbackExt = '.pdf';
+        for (final ext in const ['.pptx', '.ppt', '.docx', '.doc', '.xlsx', '.xls', '.zip', '.rar', '.pdf']) {
+          if (resolvedPath.endsWith(ext)) {
+            fallbackExt = ext;
+            break;
+          }
+        }
+        final bearerToken = context.read<MentariProvider>().service.activeBearerToken;
+        final result = await FileDownloadService().downloadAndOpenFile(
+          url: resolvedUrl,
+          customFileName: module.fileName ?? '${module.name}$fallbackExt',
+          bearerToken: bearerToken,
+          referer: 'https://mentari.unpam.ac.id/',
+        );
+        if (!result.isSuccess && mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                result.errorMessage ?? 'Gagal mengunduh berkas materi.',
+              ),
+            ),
           );
         }
       case MentariModuleType.url:
