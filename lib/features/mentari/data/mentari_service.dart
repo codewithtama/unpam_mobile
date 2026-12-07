@@ -1135,6 +1135,24 @@ class MentariService {
       headers['Authorization'] = tk.toLowerCase().startsWith('bearer ') ? tk : 'Bearer $tk';
     }
     headers['Referer'] = '${ApiConstants.mentariBaseUrl}/';
+    // Gabungkan cookie dari domain tujuan (mis. sakura.unpam.ac.id) jika berbeda dari mentari.
+    final resolvedUri = Uri.tryParse(resolved);
+    if (resolvedUri != null &&
+        resolvedUri.hasScheme &&
+        resolvedUri.host != Uri.parse(ApiConstants.mentariBaseUrl).host) {
+      try {
+        final targetCookies =
+            await WebViewCookieManager().getCookies(domain: resolvedUri);
+        if (targetCookies.isNotEmpty) {
+          final extra =
+              targetCookies.map((c) => '${c.name}=${c.value}').join('; ');
+          final existing = headers['Cookie'] ?? '';
+          headers['Cookie'] = existing.isEmpty ? extra : '$existing; $extra';
+        }
+      } catch (err) {
+        AppLogger.warn('MentariService', err);
+      }
+    }
     final res = await _dio.get<List<int>>(
       resolved,
       options: Options(
@@ -1147,6 +1165,31 @@ class MentariService {
     );
     final status = res.statusCode ?? 0;
     final data = res.data;
+    if (status == 403 || status == 503) {
+      final bodyText = data == null
+          ? ''
+          : utf8
+              .decode(data.take(1024).toList(), allowMalformed: true)
+              .toLowerCase();
+      final cfHeader =
+          (res.headers.value('cf-mitigated') ?? '').toLowerCase() == 'challenge';
+      if (cfHeader ||
+          bodyText.contains('just a moment') ||
+          bodyText.contains('cf-browser-verification') ||
+          bodyText.contains('cloudflare')) {
+        throw CloudflareChallengeException(
+          message: 'Cloudflare meminta verifikasi untuk mengunduh lampiran.',
+          targetUrl: resolved,
+        );
+      }
+      final snippet = bodyText.replaceAll(RegExp(r'\s+'), ' ').trim();
+      final cut = snippet.length > 100 ? snippet.substring(0, 100) : snippet;
+      throw StateError(
+        cut.isEmpty
+            ? 'Gagal mengunduh lampiran (HTTP $status).'
+            : 'Gagal mengunduh lampiran (HTTP $status): $cut',
+      );
+    }
     if (status != 200 || data == null || data.isEmpty) {
       throw StateError('Gagal mengunduh lampiran (HTTP $status).');
     }

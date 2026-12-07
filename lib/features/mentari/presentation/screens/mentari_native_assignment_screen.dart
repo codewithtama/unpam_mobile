@@ -4,6 +4,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:provider/provider.dart';
+import '../../../../core/network/cloudflare_clearance_modal.dart';
 import '../../../../core/services/file_download_service.dart';
 import '../../../../core/services/storage_service.dart';
 import '../../../../core/widgets/campus_curved_header.dart';
@@ -474,7 +475,7 @@ class _MentariNativeAssignmentScreenState
     }
   }
 
-  Future<void> _downloadAttachment() async {
+  Future<void> _downloadAttachment({bool retriedAfterCf = false}) async {
     final rawUrl = (widget.module.fileUrl ?? '').trim();
     if (rawUrl.isEmpty) return;
     final messenger = ScaffoldMessenger.of(context);
@@ -502,6 +503,20 @@ class _MentariNativeAssignmentScreenState
           ),
         ),
       );
+    } on CloudflareChallengeException catch (e) {
+      if (!mounted) return;
+      if (!retriedAfterCf) {
+        setState(() => _isDownloading = false);
+        final verified = await CloudflareClearanceModal.show(
+          context,
+          targetUrl: e.targetUrl,
+        );
+        if (verified == true && mounted) {
+          await _downloadAttachment(retriedAfterCf: true);
+        }
+        return;
+      }
+      messenger.showSnackBar(SnackBar(content: Text(e.message)));
     } catch (e) {
       if (!mounted) return;
       final msg = e is StateError ? e.message : 'Gagal mengunduh lampiran: $e';

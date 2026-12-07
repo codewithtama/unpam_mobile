@@ -1,6 +1,9 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.127 (Terbaru)
+## Versi 1.0.128 (Terbaru)
+- Memperbaiki error HTTP 403 saat mengunduh lampiran Penugasan Terstruktur dengan menggabungkan cookie WebView domain tujuan (seperti sakura.unpam.ac.id) dan memicu modal verifikasi Cloudflare in-app bila diminta.
+
+## Versi 1.0.127
 - Memperbaiki lampiran Penugasan Terstruktur yang terunduh tetapi tidak terbaca sebagai PDF: aplikasi kini memeriksa isi berkas, mengikuti respons JSON dari server, dan memberi ekstensi sesuai jenis berkas sebenarnya.
 - Menampilkan cuplikan respons server pada pesan error bila isi lampiran tidak dikenal.
 
