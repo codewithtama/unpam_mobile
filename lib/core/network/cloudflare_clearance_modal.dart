@@ -120,6 +120,24 @@ class CloudflareClearanceModal extends StatefulWidget {
     );
   }
 
+  /// Mengunduh berkas langsung melalui WebView (same-origin fetch + blob)
+  /// agar melewati pemeriksaan TLS/Cloudflare yang menolak klien HTTP Dart.
+  static Future<({Uint8List bytes, String? fileName})?> downloadViaWebView(
+    BuildContext context, {
+    required String targetUrl,
+    String portalTitle = 'Mengunduh Lampiran...',
+  }) {
+    return Navigator.of(context).push<({Uint8List bytes, String? fileName})>(
+      MaterialPageRoute<({Uint8List bytes, String? fileName})>(
+        fullscreenDialog: true,
+        builder: (ctx) => _WebViewDownloadModal(
+          targetUrl: targetUrl,
+          portalTitle: portalTitle,
+        ),
+      ),
+    );
+  }
+
   @override
   State<CloudflareClearanceModal> createState() =>
       _CloudflareClearanceModalState();
@@ -614,6 +632,175 @@ class _CloudflareClearanceModalState extends State<CloudflareClearanceModal> {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+
+class _WebViewDownloadModal extends StatefulWidget {
+  final String targetUrl;
+  final String portalTitle;
+
+  const _WebViewDownloadModal({
+    required this.targetUrl,
+    required this.portalTitle,
+  });
+
+  @override
+  State<_WebViewDownloadModal> createState() => _WebViewDownloadModalState();
+}
+
+class _WebViewDownloadModalState extends State<_WebViewDownloadModal> {
+  late final WebViewController _controller;
+  Timer? _pollTimer;
+  bool _fetchStarted = false;
+  bool _done = false;
+  String _status = 'Menghubungkan ke server lampiran...';
+
+  @override
+  void initState() {
+    super.initState();
+    final uri = CloudflareClearanceModal.resolveInitialUrl(widget.targetUrl);
+    _controller = WebViewController()
+      ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..addJavaScriptChannel(
+        'ThePamsDownload',
+        onMessageReceived: (msg) => _onDownloadPayload(msg.message),
+      )
+      ..setNavigationDelegate(
+        NavigationDelegate(
+          onPageFinished: (_) => _checkAndFetch(),
+        ),
+      )
+      ..loadRequest(uri);
+
+    _pollTimer = Timer.periodic(
+      const Duration(milliseconds: 900),
+      (_) => _checkAndFetch(),
+    );
+  }
+
+  @override
+  void dispose() {
+    _pollTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _checkAndFetch() async {
+    if (_done || _fetchStarted || !mounted) return;
+    try {
+      final raw = await _controller.runJavaScriptReturningResult(
+        _CloudflareClearanceModalState._probeJs,
+      );
+      final parsed = CloudflareClearanceModal.parseClearancePayload(raw);
+      if (parsed == null) return;
+      final isChallenge = parsed['isChallenge'] == true;
+      if (isChallenge) {
+        if (mounted) {
+          setState(() => _status = 'Selesaikan verifikasi keamanan di layar ini.');
+        }
+        return;
+      }
+      final bodyReady = parsed['bodyReady'] == true;
+      final uri = CloudflareClearanceModal.resolveInitialUrl(widget.targetUrl);
+      final cookies = await WebViewCookieManager().getCookies(domain: uri);
+      final hasCf = cookies.any((c) => c.name == 'cf_clearance');
+      if (!bodyReady && !hasCf) return;
+
+      _fetchStarted = true;
+      _pollTimer?.cancel();
+      if (mounted) {
+        setState(() => _status = 'Mengunduh berkas lampiran...');
+      }
+      final escapedUrl = jsonEncode(widget.targetUrl);
+      await _controller.runJavaScript('''
+        (async () => {
+          try {
+            const res = await fetch($escapedUrl, { credentials: 'include' });
+            if (!res.ok) {
+              ThePamsDownload.postMessage(JSON.stringify({ error: 'HTTP ' + res.status }));
+              return;
+            }
+            const disp = res.headers.get('content-disposition') || '';
+            const blob = await res.blob();
+            const r = new FileReader();
+            r.onload = () => ThePamsDownload.postMessage(JSON.stringify({
+              ok: true,
+              disp: disp,
+              dataUrl: String(r.result || '')
+            }));
+            r.onerror = () => ThePamsDownload.postMessage(JSON.stringify({ error: 'Gagal membaca berkas.' }));
+            r.readAsDataURL(blob);
+          } catch (e) {
+            ThePamsDownload.postMessage(JSON.stringify({ error: String(e) }));
+          }
+        })();
+      ''');
+    } catch (err) {
+      AppLogger.warn('WebViewDownloadModal', err);
+    }
+  }
+
+  void _onDownloadPayload(String raw) {
+    if (_done || !mounted) return;
+    try {
+      final map = jsonDecode(raw) as Map<String, dynamic>;
+      if (map['ok'] != true) {
+        _fetchStarted = false;
+        setState(() => _status = 'Gagal: ${map['error'] ?? 'Unknown error'}');
+        return;
+      }
+      final dataUrl = (map['dataUrl'] ?? '').toString();
+      final comma = dataUrl.indexOf(',');
+      if (comma == -1) {
+        setState(() => _status = 'Format data unduhan tidak valid.');
+        return;
+      }
+      final bytes = base64Decode(dataUrl.substring(comma + 1));
+      String? fileName;
+      final disp = (map['disp'] ?? '').toString();
+      final star = RegExp(r"filename\*=UTF-8''([^;]+)", caseSensitive: false)
+          .firstMatch(disp);
+      final plain = RegExp(r'filename="?([^";]+)"?', caseSensitive: false)
+          .firstMatch(disp);
+      if (star != null) {
+        fileName = Uri.decodeComponent(star.group(1)!.trim());
+      } else if (plain != null) {
+        fileName = plain.group(1)!.trim();
+      }
+      _done = true;
+      Navigator.of(context).pop((bytes: Uint8List.fromList(bytes), fileName: fileName));
+    } catch (err) {
+      AppLogger.warn('WebViewDownloadModal', err);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Scaffold(
+      backgroundColor: colors.surface,
+      appBar: AppBar(
+        title: Text(widget.portalTitle),
+        leading: IconButton(
+          icon: const Icon(Icons.close_rounded),
+          onPressed: () => Navigator.of(context).pop(null),
+        ),
+      ),
+      body: Column(
+        children: [
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            color: colors.surfaceAlt,
+            child: Text(
+              _status,
+              style: TextStyle(fontSize: 12.5, color: colors.textMuted),
+            ),
+          ),
+          Expanded(child: WebViewWidget(controller: _controller)),
+        ],
       ),
     );
   }

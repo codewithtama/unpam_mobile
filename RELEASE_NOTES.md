@@ -1,6 +1,9 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.130 (Terbaru)
+## Versi 1.0.131 (Terbaru)
+- Memperbaiki unduhan lampiran Penugasan Terstruktur dengan fallback unduh langsung di dalam WebView (downloadViaWebView) saat Dio ditolak Cloudflare.
+
+## Versi 1.0.130
 - Memperbaiki unduhan lampiran Penugasan Terstruktur dari sakura.unpam.ac.id/api/file/... dengan mencoba ulang otomatis tanpa header Authorization bila mendapat HTTP 403.
 
 ## Versi 1.0.129
