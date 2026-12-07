@@ -43,11 +43,6 @@ class PortalBottomNav extends StatelessWidget {
       label: 'Presensi',
     ),
     PortalNavTab(
-      icon: Icons.school_outlined,
-      activeIcon: Icons.school_rounded,
-      label: 'E-Learning',
-    ),
-    PortalNavTab(
       icon: Icons.person_outline_rounded,
       activeIcon: Icons.person_rounded,
       label: 'Profile',

@@ -90,30 +90,6 @@ class _MentariCourseDetailScreenState extends State<MentariCourseDetailScreen> {
     });
   }
 
-  Future<void> _autoCompleteSectionWithAi(MentariSectionModel section) async {
-    final provider = context.read<MentariProvider>();
-    final pendingModules = section.modules.where((m) {
-      final isInteractive = m.type == MentariModuleType.quiz ||
-          m.type == MentariModuleType.forum ||
-          m.type == MentariModuleType.questionnaire ||
-          m.type == MentariModuleType.assign;
-      return isInteractive && !provider.isModuleCompleted(m);
-    }).toList();
-
-    if (pendingModules.isEmpty) {
-      ThePamsToast.success(context, 'Seluruh aktivitas pada ${section.name} sudah selesai!');
-      return;
-    }
-
-    for (final mod in pendingModules) {
-      if (!mounted) return;
-      await _handleActivityTap(
-        mod,
-        section: section,
-        autoStartAiSolve: true,
-      );
-    }
-  }
 
   Future<void> _handleActivityTap(
     MentariModuleModel module, {
@@ -933,37 +909,6 @@ class _MentariCourseDetailScreenState extends State<MentariCourseDetailScreen> {
                       ),
                     )
                   else ...[
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: SizedBox(
-                        width: double.infinity,
-                        child: ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: tone.accent,
-                            foregroundColor: Colors.white,
-                            elevation: 0,
-                            padding: const EdgeInsets.symmetric(vertical: 11),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          onPressed: () =>
-                              _autoCompleteSectionWithAi(section),
-                          icon: const Icon(
-                            Icons.bolt_rounded,
-                            size: 18,
-                            color: AppTheme.accentGold,
-                          ),
-                          label: const Text(
-                            'Auto-Selesaikan Pertemuan Ini dengan AI',
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
                     ...section.modules.map(
                       (m) {
                         final isDone =

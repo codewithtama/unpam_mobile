@@ -27,7 +27,7 @@ void main() {
       expect(AppBreakpoints.cardListColumnsFor(1120), 3);
     });
 
-    testWidgets('PortalBottomNav renders all 5 tabs cleanly with active callback',
+    testWidgets('PortalBottomNav renders all 4 tabs cleanly with active callback',
         (tester) async {
       var selected = 0;
       await tester.binding.setSurfaceSize(const Size(390, 844));
@@ -52,10 +52,9 @@ void main() {
       expect(find.text('Home'), findsOneWidget);
       expect(find.text('Jadwal'), findsOneWidget);
       expect(find.text('Presensi'), findsOneWidget);
-      expect(find.text('E-Learning'), findsOneWidget);
       expect(find.text('Profile'), findsOneWidget);
 
-      await tester.tap(find.text('E-Learning'));
+      await tester.tap(find.text('Profile'));
       await tester.pumpAndSettle();
       expect(selected, 3);
     });

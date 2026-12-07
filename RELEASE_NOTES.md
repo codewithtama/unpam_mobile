@@ -1,6 +1,12 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.117 (Terbaru)
+## Versi 1.0.118 (Terbaru)
+
+- **Navigasi 4 Tab Utama**: Tab Jadwal dan E-Learning kini digabung menjadi satu tab `Jadwal` dengan tampilan UI Jadwal yang lebih ringkas.
+- **Kuesioner & Pertemuan Mentari**: Menghapus tombol `Isi Otomatis (AI)` pada kuesioner serta tombol `Auto-Selesaikan Pertemuan Ini dengan AI` pada detail pertemuan, dan menyempurnakan tampilan kuesioner dengan gaya pastel tanpa border.
+- **Pop-up Informasi Pengembangan**: Menambahkan dialog informasi pengembangan pada saat aplikasi dibuka dengan verifikasi ketik `"DIMAS GANTENG 123"` sebelum melanjutkan.
+
+## Versi 1.0.117
 
 - **Format Paragraf Balasan AI di Forum Diskusi**:
   - Balasan AI di Forum Diskusi kini dipisahkan menjadi 2–3 paragraf pendek yang rapi dengan jeda baris kosong agar tidak menumpuk menjadi satu blok teks panjang.

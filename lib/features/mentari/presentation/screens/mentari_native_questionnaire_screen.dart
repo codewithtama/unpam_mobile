@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../../core/widgets/liquid_glass.dart';
 import '../../../../theme/app_theme.dart';
-import '../../../ai_assistant/presentation/providers/ai_provider.dart';
 import '../../domain/models/mentari_interactive_models.dart';
 import '../../domain/models/mentari_module_model.dart';
 import '../providers/mentari_provider.dart';
@@ -37,7 +36,7 @@ class _MentariNativeQuestionnaireScreenState
   final TextEditingController _feedbackController = TextEditingController();
   List<MentariQuestionnaireItemModel> _items = [];
   bool _isLoading = true;
-  bool _isAiFilling = false;
+  final bool _isAiFilling = false;
   bool _isSubmitting = false;
   bool _isCompleted = false;
 
@@ -90,43 +89,6 @@ class _MentariNativeQuestionnaireScreenState
     setState(() {
       _items = _items.map((e) => e.copyWith(selectedValue: value)).toList();
     });
-  }
-
-  Future<void> _autoFillWithAiOnly() async {
-    if (_isAiFilling || _items.isEmpty) return;
-    setState(() => _isAiFilling = true);
-    try {
-      final aiProv = context.read<AiProvider>();
-      final payload = _items
-          .map((item) => {
-                'index': item.number,
-                'question': item.statement,
-                'options': const ['Ya / Sangat Paham', 'Tidak / Kurang Paham'],
-              })
-          .toList();
-
-      final result = await aiProv.analyzeQuestionnaire(
-        questions: payload,
-        courseName: widget.courseTitle,
-        includeFeedbackDraft: true,
-      );
-      if (!mounted) return;
-
-      final feedback = (result['feedbackDraft'] ?? '').toString().trim();
-      setState(() {
-        _items = _items.map((e) => e.copyWith(selectedValue: '1')).toList();
-        if (feedback.isNotEmpty) {
-          _feedbackController.text = feedback;
-        }
-      });
-
-      ThePamsToast.success(context, 'The PAMs AI telah mengisi seluruh butir kuesioner & kesimpulan evaluasi.');
-    } catch (_) {
-      if (!mounted) return;
-      _selectAllValue('1');
-    } finally {
-      if (mounted) setState(() => _isAiFilling = false);
-    }
   }
 
   Future<void> _autoFillAndSubmitWithAi() async {
@@ -252,42 +214,6 @@ class _MentariNativeQuestionnaireScreenState
                           ),
                         ],
                       ),
-                      const SizedBox(height: 12),
-                      SizedBox(
-                        width: double.infinity,
-                        child: ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppTheme.successGreen,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(vertical: 11),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          onPressed: (_isSubmitting || _isAiFilling)
-                              ? null
-                              : _autoFillWithAiOnly,
-                          icon: _isAiFilling
-                              ? const SizedBox(
-                                  width: 15,
-                                  height: 15,
-                                  child: ThePamsMiniLoader(size: 36, assetPath: ThePamsLottieAssets.aiThinking),
-                                )
-                              : const Icon(
-                                  Icons.auto_awesome_rounded,
-                                  size: 17,
-                                ),
-                          label: Text(
-                            _isAiFilling
-                                ? 'Mengisi Otomatis...'
-                                : 'Isi Otomatis (AI)',
-                            style: const TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ),
-                      ),
                     ],
                   ),
                 ),
@@ -306,7 +232,6 @@ class _MentariNativeQuestionnaireScreenState
                           decoration: BoxDecoration(
                             color: colors.surface,
                             borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: colors.border),
                           ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -450,7 +375,6 @@ class _MentariNativeQuestionnaireScreenState
                         decoration: BoxDecoration(
                           color: colors.surface,
                           borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: colors.border),
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,

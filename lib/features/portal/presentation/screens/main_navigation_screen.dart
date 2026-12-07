@@ -2,7 +2,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/constants/api_constants.dart';
 import '../../../../core/network/cloudflare_clearance_modal.dart';
@@ -20,7 +19,6 @@ import '../../../auth/presentation/widgets/biometric_vault_sheet.dart';
 import '../../../home/presentation/screens/home_dashboard_screen.dart';
 import '../../../mentari/domain/models/mentari_module_model.dart';
 import '../../../mentari/presentation/providers/mentari_provider.dart';
-import '../../../mentari/presentation/screens/mentari_home_screen.dart';
 import '../../../mentari/presentation/screens/mentari_native_forum_screen.dart';
 import '../../../schedule/data/deadline_reminder_service.dart';
 import '../../../schedule/data/schedule_service.dart';
@@ -165,6 +163,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      unawaited(_showStartupDevelopmentDialog());
       final mentari = context.read<MentariProvider>();
       final schedule = context.read<ScheduleProvider>();
       mentari.onCoursesOrSectionsSynced = () {
@@ -500,7 +499,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
 
           final tabStack = LiquidGlassBackground(
             child: IndexedStack(
-              index: _currentNavIndex.clamp(0, 4),
+              index: _currentNavIndex.clamp(0, 3),
               children: [
                 // Tab 0: Beranda
                 TickerMode(
@@ -531,33 +530,14 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
                         ),
                       )
                     : const SizedBox.shrink(),
-                // Tab 3: Mentari (lazy-mounted + TickerMode)
+                // Tab 3: Profil & Layanan Akademik (lazy-mounted + TickerMode)
                 _mountedTabs.contains(3)
                     ? TickerMode(
                         enabled: _currentNavIndex == 3,
                         child: RepaintBoundary(
-                          child: MentariHomeScreen(
-                            onOpenExternalUrl: (url) async {
-                              final uri = Uri.tryParse(url);
-                              if (uri != null && await canLaunchUrl(uri)) {
-                                await launchUrl(
-                                  uri,
-                                  mode: LaunchMode.externalApplication,
-                                );
-                              }
-                            },
-                          ),
-                        ),
-                      )
-                    : const SizedBox.shrink(),
-                // Tab 4: Profil & Layanan Akademik (lazy-mounted + TickerMode)
-                _mountedTabs.contains(4)
-                    ? TickerMode(
-                        enabled: _currentNavIndex == 4,
-                        child: RepaintBoundary(
                           child: AcademicHubScreen(
                             isEmbedded: true,
-                            onOpenDeadlineUrl: (url) => _selectTab(3),
+                            onOpenDeadlineUrl: (url) => _selectTab(1),
                           ),
                         ),
                       )
@@ -574,7 +554,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
                     children: [
                       NavigationRail(
                         extended: extendRail,
-                        selectedIndex: _currentNavIndex.clamp(0, 4),
+                        selectedIndex: _currentNavIndex.clamp(0, 3),
                         onDestinationSelected: _selectTab,
                         labelType: extendRail
                             ? NavigationRailLabelType.none
@@ -623,6 +603,99 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
                   ),
           );
         },
+      ),
+    );
+  }
+
+  Future<void> _showStartupDevelopmentDialog() async {
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const _StartupDevelopmentDialog(),
+    );
+  }
+}
+
+class _StartupDevelopmentDialog extends StatefulWidget {
+  const _StartupDevelopmentDialog();
+
+  @override
+  State<_StartupDevelopmentDialog> createState() =>
+      _StartupDevelopmentDialogState();
+}
+
+class _StartupDevelopmentDialogState extends State<_StartupDevelopmentDialog> {
+  static const String _requiredPhrase = 'DIMAS GANTENG 123';
+  final TextEditingController _controller = TextEditingController();
+  bool _isMatched = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.addListener(_onTextChanged);
+  }
+
+  void _onTextChanged() {
+    final matched = _controller.text.trim() == _requiredPhrase;
+    if (matched != _isMatched) {
+      setState(() => _isMatched = matched);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.removeListener(_onTextChanged);
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return PopScope(
+      canPop: false,
+      child: AlertDialog(
+        title: const Text('Informasi Pengembangan'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Aplikasi ini sedang dalam pengembangan oleh Dimas Alfa Pratama, '
+              'Anda mungkin akan sering update aplikasi.',
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'Ketik "$_requiredPhrase" untuk melanjutkan:',
+              style: theme.textTheme.bodySmall?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _controller,
+              autofocus: true,
+              textCapitalization: TextCapitalization.characters,
+              decoration: const InputDecoration(
+                hintText: _requiredPhrase,
+                border: OutlineInputBorder(),
+                isDense: true,
+              ),
+              onSubmitted: (_) {
+                if (_isMatched) {
+                  Navigator.of(context).pop();
+                }
+              },
+            ),
+          ],
+        ),
+        actions: [
+          FilledButton(
+            onPressed: _isMatched ? () => Navigator.of(context).pop() : null,
+            child: const Text('Lanjutkan'),
+          ),
+        ],
       ),
     );
   }
