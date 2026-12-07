@@ -1,6 +1,11 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.123 (Terbaru)
+## Versi 1.0.124 (Terbaru)
+- Menyelaraskan UI Detail Mata Kuliah dan Penugasan Terstruktur dengan gaya kartu pastel borderless ala Jadwal serta struktur Web Mentari (Assignment, Submission Status, Add Submission).
+- Memperbaiki unduhan lampiran soal PDF di Penugasan Terstruktur dengan token autentikasi Mentari.
+- Memastikan pop-up verifikasi Cloudflare selalu muncul saat Mentari meminta verifikasi di proses sinkronisasi mana pun.
+
+## Versi 1.0.123
 - Menyelaraskan UI Rekapitulasi Kuis dengan gaya kartu pastel borderless di halaman Jadwal.
 - Memperbaiki unduhan materi ISBN dan PPTX di Mentari dengan autentikasi token, deteksi ekstensi otomatis, dan notifikasi error yang jelas.
 

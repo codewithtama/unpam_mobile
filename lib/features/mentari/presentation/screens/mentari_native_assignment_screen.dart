@@ -1,4 +1,4 @@
-import 'dart:convert';
+﻿import 'dart:convert';
 import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -6,6 +6,7 @@ import 'package:open_filex/open_filex.dart';
 import 'package:provider/provider.dart';
 import '../../../../core/services/file_download_service.dart';
 import '../../../../core/services/storage_service.dart';
+import '../../../../core/widgets/campus_curved_header.dart';
 import '../../../../core/widgets/liquid_glass.dart';
 import '../../../../theme/app_theme.dart';
 import '../../../academic/presentation/providers/academic_portal_provider.dart';
@@ -480,33 +481,26 @@ class _MentariNativeAssignmentScreenState
             widget.module.url.isNotEmpty;
 
     return LiquidGlassScaffold(
-      appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              widget.module.name,
-              style:
-                  const TextStyle(fontSize: 15.5, fontWeight: FontWeight.bold),
-            ),
-            Text(
-              '${widget.sectionTitle} • ${widget.courseTitle}',
-              style: const TextStyle(fontSize: 11, color: Colors.white70),
-            ),
-          ],
-        ),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
+      body: Column(
         children: [
-          // Kartu Instruksi & 1-Click AI Solver
-          Container(
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              color: colors.surface,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: colors.border),
-            ),
+          CampusCurvedHeader(
+            title: widget.module.name,
+            subtitle: '${widget.sectionTitle} â€¢ ${widget.courseTitle}',
+            showBackButton: true,
+          ),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                // Kartu Instruksi & 1-Click AI Solver
+                Container(
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).brightness == Brightness.dark
+                        ? colors.surfaceAlt
+                        : const Color(0xFFEEF5FF),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -576,269 +570,174 @@ class _MentariNativeAssignmentScreenState
                 ),
                 if (hasAttachment) ...[
                   const SizedBox(height: 10),
-                  OutlinedButton.icon(
-                    onPressed: () {
-                      final target = widget.module.fileUrl ?? widget.module.url;
-                      FileDownloadService().downloadAndOpenFile(
-                        url: target,
+                  ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: colors.accentMuted,
+                      foregroundColor: colors.accent,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                    onPressed: () async {
+                      final rawTarget = (widget.module.fileUrl ??
+                              widget.modulePdfUrl ??
+                              widget.module.url)
+                          .trim();
+                      if (rawTarget.isEmpty) {
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Tautan lampiran soal tidak tersedia.'),
+                            ),
+                          );
+                        }
+                        return;
+                      }
+                      final parsedTarget = Uri.tryParse(rawTarget);
+                      final resolvedUrl = (parsedTarget != null && parsedTarget.hasScheme)
+                          ? rawTarget
+                          : Uri.parse('https://mentari.unpam.ac.id/')
+                              .resolve(rawTarget)
+                              .toString();
+                      final messenger = ScaffoldMessenger.of(context);
+                      final bearerToken =
+                          context.read<MentariProvider>().service.activeBearerToken;
+                      final result = await FileDownloadService().downloadAndOpenFile(
+                        url: resolvedUrl,
                         customFileName:
                             widget.module.fileName ?? '${widget.module.name}.pdf',
+                        bearerToken: bearerToken,
+                        referer: 'https://mentari.unpam.ac.id/',
                       );
+                      if (!result.isSuccess && mounted) {
+                        messenger.showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              result.errorMessage ?? 'Gagal mengunduh lampiran soal PDF.',
+                            ),
+                          ),
+                        );
+                      }
                     },
                     icon: const Icon(Icons.download_rounded, size: 18),
                     label: const Text('Unduh Lampiran Soal PDF'),
                   ),
                 ],
-                if ((widget.module.fileUrl ?? '').isNotEmpty ||
-                    (widget.modulePdfUrl ?? '').isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  OutlinedButton.icon(
-                    onPressed: _isReadingPdf ? null : () => _readPdfContext(),
-                    icon: _isReadingPdf
-                        ? const SizedBox(
-                            width: 15,
-                            height: 15,
-                            child: ThePamsMiniLoader(
-                              size: 28,
-                              assetPath: ThePamsLottieAssets.aiThinking,
-                            ),
-                          )
-                        : const Icon(Icons.picture_as_pdf_rounded, size: 18),
-                    label: Text(
-                      _isReadingPdf
-                          ? 'Membaca Soal & Modul PDF...'
-                          : (_extractedTaskText != null ||
-                                  _extractedModuleDigest != null)
-                              ? 'PDF Soal & Modul Siap (Baca Ulang)'
-                              : 'Baca Soal & Modul PDF Otomatis',
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 12),
-                Text(
-                  'Format Penyusunan AI:',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                    color: colors.textMuted,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    ('makalah', 'Makalah Akademis'),
-                    ('soal', 'Jawaban Soal Bernomor'),
-                    ('studikasus', 'Analisis Studi Kasus'),
-                  ].map((item) {
-                    final selected = _formatStyle == item.$1;
-                    return ChoiceChip(
-                      label: Text(
-                        item.$2,
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                          color: selected ? Colors.white : colors.textPrimary,
-                        ),
-                      ),
-                      selected: selected,
-                      selectedColor: AppTheme.primaryLight,
-                      onSelected: (_) =>
-                          setState(() => _formatStyle = item.$1),
-                    );
-                  }).toList(),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: context.appColors.accent,
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 11),
-                        ),
-                        onPressed:
-                            _isGeneratingAi ? null : _generateAnswerWithAi,
-                        icon: _isGeneratingAi
-                            ? const SizedBox(
-                                width: 15,
-                                height: 15,
-                                child: ThePamsMiniLoader(size: 36, assetPath: ThePamsLottieAssets.aiThinking),
-                              )
-                            : const Icon(
-                                Icons.auto_awesome_rounded,
-                                size: 16,
-                                color: AppTheme.accentGold,
-                              ),
-                        label: Text(
-                          _isGeneratingAi ? 'Menyusun...' : 'Susun Jawaban AI',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppTheme.successGreen,
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 11),
-                        ),
-                        onPressed: (_isGeneratingAi || _isSubmitting)
-                            ? null
-                            : _autoSolveAndSubmitWithAi,
-                        icon: const Icon(Icons.bolt_rounded, size: 17),
-                        label: const Text(
-                          '1-Klik AI & Submit',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
               ],
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
 
-          // Identitas Cover .docx UNPAM
+          // 2. Submission Status (Grade & Comments)
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
               color: colors.surface,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: colors.border),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Icon(
-                      Icons.description_outlined,
-                      size: 18,
-                      color: colors.accent,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Identitas Halaman Cover Word (.docx) UNPAM',
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w800,
-                          color: colors.textPrimary,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _nameController,
-                        style:
-                            TextStyle(fontSize: 12.5, color: colors.textPrimary),
-                        decoration: const InputDecoration(
-                          labelText: 'Nama Mahasiswa',
-                          isDense: true,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: TextField(
-                        controller: _nimController,
-                        style:
-                            TextStyle(fontSize: 12.5, color: colors.textPrimary),
-                        decoration: const InputDecoration(
-                          labelText: 'NIM',
-                          isDense: true,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _classController,
-                        style:
-                            TextStyle(fontSize: 12.5, color: colors.textPrimary),
-                        decoration: const InputDecoration(
-                          labelText: 'Kode Kelas',
-                          isDense: true,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: TextField(
-                        controller: _prodiController,
-                        style:
-                            TextStyle(fontSize: 12.5, color: colors.textPrimary),
-                        decoration: const InputDecoration(
-                          labelText: 'Program Studi',
-                          isDense: true,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: _isGeneratingDocx ? null : _exportAndOpenDocx,
-                    icon: _isGeneratingDocx
-                        ? const SizedBox(
-                            width: 15,
-                            height: 15,
-                            child: ThePamsMiniLoader(size: 36, assetPath: ThePamsLottieAssets.unduhPdf),
-                          )
-                        : const Icon(Icons.download_rounded, size: 18),
-                    label: Text(
-                      _generatedDocxPath != null
-                          ? 'Buka Ulang File Word (.docx) + Cover UNPAM'
-                          : 'Buat & Unduh File Word (.docx) + Cover UNPAM',
-                      style: const TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-
-          // Form Pengumpulan Jawaban Native
-          Container(
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              color: colors.surface,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: colors.border),
+              borderRadius: BorderRadius.circular(20),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Lembar Pengumpulan & Pembahasan Tugas',
+                  'Submission Status',
                   style: TextStyle(
                     fontSize: 14.5,
-                    fontWeight: FontWeight.bold,
+                    fontWeight: FontWeight.w800,
+                    color: colors.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Status',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: colors.textMuted,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            _isSubmitted
+                                ? 'Telah Dikumpulkan'
+                                : 'Belum Dikumpulkan',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: _isSubmitted
+                                  ? AppTheme.successGreen
+                                  : AppTheme.accentGold,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Grade',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: colors.textMuted,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Not Graded',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: colors.textPrimary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  'Submission Comments',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: colors.textMuted,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '-',
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: colors.textPrimary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+
+          // 3. Add Submission (Judul *, Konten *, Upload File Attachment, Submit)
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: colors.surface,
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _isSubmitted ? 'Edit Submission' : 'Add Submission',
+                  style: TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w800,
                     color: colors.textPrimary,
                   ),
                 ),
@@ -847,34 +746,48 @@ class _MentariNativeAssignmentScreenState
                   controller: _titleController,
                   style: TextStyle(fontSize: 13, color: colors.textPrimary),
                   decoration: const InputDecoration(
-                    labelText: 'Judul Jawaban Tugas',
-                    hintText: 'Berikut adalah hasil jawaban',
-                    prefixIcon: Icon(Icons.title_rounded),
+                    labelText: 'Judul *',
+                    hintText: 'Masukkan judul jawaban tugas',
                   ),
                 ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: _isUploadingFile
-                            ? null
-                            : _pickAndUploadAttachment,
-                        icon: _isUploadingFile
-                            ? const ThePamsMiniLoader(
-                                size: 16,
-                                assetPath: ThePamsLottieAssets.upload,
-                              )
-                            : const Icon(Icons.attach_file_rounded, size: 18),
-                        label: Text(
-                          _isUploadingFile
-                              ? 'Mengunggah lampiran...'
-                              : 'Lampirkan File (PDF/DOCX/Gambar)',
-                          style: const TextStyle(fontSize: 12.5),
-                        ),
-                      ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _answerController,
+                  minLines: 5,
+                  maxLines: 12,
+                  style: TextStyle(fontSize: 13, color: colors.textPrimary),
+                  decoration: const InputDecoration(
+                    labelText: 'Konten *',
+                    hintText: 'Tuliskan jawaban atau catatan tugas...',
+                    alignLabelWithHint: true,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: colors.accentMuted,
+                    foregroundColor: colors.accent,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
                     ),
-                  ],
+                  ),
+                  onPressed: _isUploadingFile ? null : _pickAndUploadAttachment,
+                  icon: _isUploadingFile
+                      ? const ThePamsMiniLoader(
+                          size: 16,
+                          assetPath: ThePamsLottieAssets.upload,
+                        )
+                      : const Icon(Icons.cloud_upload_outlined, size: 18),
+                  label: Text(
+                    _isUploadingFile
+                        ? 'Mengunggah lampiran...'
+                        : 'Upload File Attachment',
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                 ),
                 if (_uploadedFiles.isNotEmpty) ...[
                   const SizedBox(height: 8),
@@ -895,57 +808,37 @@ class _MentariNativeAssignmentScreenState
                     }).toList(),
                   ),
                 ],
-                const SizedBox(height: 10),
-                TextField(
-                  controller: _linkController,
-                  style: TextStyle(fontSize: 13, color: colors.textPrimary),
-                  decoration: const InputDecoration(
-                    labelText:
-                        'Tautan Berkas / Google Drive / GitHub (Opsional)',
-                    hintText: 'https://drive.google.com/...',
-                    prefixIcon: Icon(Icons.link_rounded),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _answerController,
-                  minLines: 6,
-                  maxLines: 14,
-                  style: TextStyle(fontSize: 13, color: colors.textPrimary),
-                  decoration: const InputDecoration(
-                    labelText: 'Hasil Pembahasan / Jawaban Tugas',
-                    hintText:
-                        'Klik "Susun Jawaban AI" di atas atau tuliskan jawaban tugas Anda...',
-                    alignLabelWithHint: true,
-                  ),
-                ),
                 const SizedBox(height: 16),
                 SizedBox(
                   width: double.infinity,
                   child: ElevatedButton.icon(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTheme.successGreen,
+                      backgroundColor: colors.accent,
                       foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      elevation: 0,
+                      padding: const EdgeInsets.symmetric(vertical: 13),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                     ),
                     onPressed: _isSubmitting ? null : _submitAssignment,
                     icon: _isSubmitting
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: ThePamsMiniLoader(size: 36, assetPath: ThePamsLottieAssets.submit),
+                        ? const ThePamsMiniLoader(
+                            size: 16,
+                            assetPath: ThePamsLottieAssets.upload,
                           )
-                        : const Icon(Icons.cloud_upload_rounded, size: 18),
+                        : const Icon(Icons.send_rounded, size: 17),
                     label: Text(
-                      _isSubmitted
-                          ? 'Perbarui Pengumpulan Tugas'
-                          : 'Kirim Penugasan ke Mentari Sekarang',
+                      _isSubmitted ? 'Update Submission' : 'Submit',
                       style: const TextStyle(fontWeight: FontWeight.w800),
                     ),
                   ),
                 ),
               ],
             ),
+          ),
+        ],
+      ),
           ),
         ],
       ),

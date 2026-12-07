@@ -41,6 +41,12 @@ class MentariProvider extends ChangeNotifier {
   String? _lastForumScanNote;
   DateTime? _lastForumScanCompletedAt;
   bool _needsCloudflareVerify = false;
+
+  void _markCloudflareNeeded() {
+    if (_needsCloudflareVerify) return;
+    _needsCloudflareVerify = true;
+    notifyListeners();
+  }
   String? _error;
   DateTime? _lastSyncedAt;
   VoidCallback? onCoursesOrSectionsSynced;
@@ -745,6 +751,7 @@ class MentariProvider extends ChangeNotifier {
               }
             } on CloudflareChallengeException {
               hitCloudflare = true;
+              _markCloudflareNeeded();
             } catch (err) {
               AppLogger.warn('MentariProvider', err);
             }
@@ -963,6 +970,7 @@ class MentariProvider extends ChangeNotifier {
               }
             } on CloudflareChallengeException {
               hitSectionCloudflare = true;
+              _markCloudflareNeeded();
             } catch (err) {
               AppLogger.warn('MentariProvider', err);
             }
@@ -1155,6 +1163,7 @@ class MentariProvider extends ChangeNotifier {
               }
             } on CloudflareChallengeException {
               hitCloudflare = true;
+              _markCloudflareNeeded();
             } catch (err) {
               AppLogger.warn('MentariProvider', err);
             }

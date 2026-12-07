@@ -54,11 +54,11 @@ class MentariActivityTile extends StatelessWidget {
           alignment: WrapAlignment.end,
           children: [
             if (onOpenQuizRecap != null)
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
+              ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: colors.accentMuted,
                   foregroundColor: colors.accent,
-                  side:
-                      BorderSide(color: colors.accent.withValues(alpha: 0.45)),
+                  elevation: 0,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 11,
                     vertical: 6,
@@ -199,10 +199,11 @@ class MentariActivityTile extends StatelessWidget {
         if (target.isEmpty) {
           return _UnavailableText(color: colors.textMuted);
         }
-        return OutlinedButton.icon(
-          style: OutlinedButton.styleFrom(
+        return ElevatedButton.icon(
+          style: ElevatedButton.styleFrom(
+            backgroundColor: colors.accentMuted,
             foregroundColor: colors.accent,
-            side: BorderSide(color: colors.accent.withValues(alpha: 0.45)),
+            elevation: 0,
             padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
             minimumSize: const Size(0, 34),
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -224,10 +225,11 @@ class MentariActivityTile extends StatelessWidget {
         if (module.url.isEmpty) {
           return _UnavailableText(color: colors.textMuted);
         }
-        return OutlinedButton.icon(
-          style: OutlinedButton.styleFrom(
+        return ElevatedButton.icon(
+          style: ElevatedButton.styleFrom(
+            backgroundColor: colors.accentMuted,
             foregroundColor: colors.accent,
-            side: BorderSide(color: colors.accent.withValues(alpha: 0.45)),
+            elevation: 0,
             padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
             minimumSize: const Size(0, 34),
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -280,16 +282,15 @@ class MentariActivityTile extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
-        color: colors.surfaceAlt
-            .withValues(alpha: context.isDarkMode ? 0.55 : 0.65),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: colors.border),
+        color: colors.surface
+            .withValues(alpha: context.isDarkMode ? 0.55 : 0.88),
+        borderRadius: BorderRadius.circular(16),
       ),
       child: Material(
         color: Colors.transparent,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
         child: InkWell(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(16),
           onTap: _triggerPrimaryAction,
           child: Padding(
             padding: const EdgeInsets.all(12),
