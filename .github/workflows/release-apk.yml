@@ -76,10 +76,10 @@ jobs:
             curl --proto '=https' --tlsv1.2 https://raw.githubusercontent.com/shorebirdtech/install/main/install.sh -sSf | bash
             export PATH="$HOME/.shorebird/bin:$PATH"
             if [ "$DISPATCH_MODE" = "patch" ] || echo "$TAG_NAME" | grep -q '\-patch$'; then
-              shorebird patch android --no-confirm
+              shorebird patch android --track=stable --release-version=latest
               echo "PATCH_ONLY=true" >> "$GITHUB_ENV"
             else
-              shorebird release android --artifact apk --no-confirm
+              shorebird release android --artifact apk
               cp build/app/outputs/flutter-apk/*.apk build/dist-apks/
               echo "PATCH_ONLY=false" >> "$GITHUB_ENV"
             fi
