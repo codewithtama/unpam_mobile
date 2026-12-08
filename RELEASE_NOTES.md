@@ -1,6 +1,9 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.149 (Terbaru)
+## Versi 1.0.150 (Terbaru)
+- Rilis APK dasar Shorebird khusus arsitektur `arm64-v8a` berukuran ramping (**~26 MB**, bukan 69 MB) sehingga unduhan APK jauh lebih ringan dan update minor berikutnya otomatis memakai **Shorebird Patch** (~100 KB–2 MB).
+
+## Versi 1.0.149
 - Memperkecil ukuran APK rilis Shorebird secara drastis (khusus arsitektur `arm64-v8a` ~24 MB, bukan APK universal 69 MB) sehingga unduhan APK dasar OTA jauh lebih ringan, sementara pembaruan minor berikutnya tetap otomatis memakai **Shorebird Patch** (~100 KB–2 MB) di background.
 
 ## Versi 1.0.148
