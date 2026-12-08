@@ -62,6 +62,9 @@ jobs:
           echo "keyAlias=unpam_release_key" >> android/key.properties
           echo "storeFile=upload-keystore.jks" >> android/key.properties
 
+      - name: Setup Shorebird CLI
+        uses: shorebirdtech/setup-shorebird@v1
+
       - name: Kompilasi Release APK atau Shorebird Patch
         env:
           SHOREBIRD_TOKEN: ${{ secrets['SHOREBIRD_TOKEN'] }}
@@ -72,8 +75,6 @@ jobs:
           TAG_NAME="${{ github.ref_name }}"
           if [ -n "$SHOREBIRD_TOKEN" ] && [ -n "$APP_ID" ]; then
             echo "Menggunakan Shorebird Engine (app_id=$APP_ID)"
-            curl --proto '=https' --tlsv1.2 https://raw.githubusercontent.com/shorebirdtech/install/main/install.sh -sSf | bash
-            export PATH="$HOME/.shorebird/bin:$PATH"
             if [ "$DISPATCH_MODE" = "patch" ] || echo "$TAG_NAME" | grep -q '\-patch$'; then
               shorebird patch android --track=stable --release-version=latest
               echo "PATCH_ONLY=true" >> "$GITHUB_ENV"
