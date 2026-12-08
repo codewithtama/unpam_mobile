@@ -38,10 +38,10 @@ jobs:
           java-version: '17'
           cache: 'gradle'
 
-      - name: Setup Flutter SDK
-        uses: subosito/flutter-action@v2
+      - name: Setup Shorebird & Flutter SDK
+        uses: shorebirdtech/setup-shorebird@v1
         with:
-          channel: 'stable'
+          flutter-version: latest
           cache: true
 
       - name: Unduh Dependensi Flutter
@@ -61,9 +61,6 @@ jobs:
           echo "keyPassword=unpam123456" >> android/key.properties
           echo "keyAlias=unpam_release_key" >> android/key.properties
           echo "storeFile=upload-keystore.jks" >> android/key.properties
-
-      - name: Setup Shorebird CLI
-        uses: shorebirdtech/setup-shorebird@v1
 
       - name: Kompilasi Release APK atau Shorebird Patch
         env:
