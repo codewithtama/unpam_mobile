@@ -1,6 +1,10 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.151 (Terbaru)
+## Versi 1.0.152 (Terbaru)
+- Memperbaiki permanen error **"Paket tidak valid"** saat update dari versi pra-Shorebird (`v1.0.147` ke bawah) dengan menaikkan `versionCode` menjadi `3152` (melampaui offset `+2000` dari build `--split-per-abi` lama) sehingga pembaruan langsung berjalan normal tanpa perlu uninstall aplikasi lama.
+- Tetap berukuran ramping (**~26 MB** khusus `arm64-v8a`) dengan engine Shorebird aktif untuk update minor otomatis (~100 KB–2 MB) di background.
+
+## Versi 1.0.151
 - Memperbaiki error **"Paket tidak valid"** saat update OTA dengan menyediakan aset `app-release.apk` & `app-arm64-v8a-release.apk` (~26 MB) untuk kompatibilitas aplikasi versi lama, validasi header biner APK (`PK\x03\x04` & ukuran minimum `1 MB`), serta APK Signing V3 & V4.
 - Rilis dasar engine Shorebird khusus `arm64-v8a` (~26 MB), sehingga update minor berikutnya otomatis memakai **Shorebird Patch** (~100 KB–2 MB).
 
