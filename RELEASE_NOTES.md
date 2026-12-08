@@ -1,6 +1,10 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.147 (Terbaru)
+## Versi 1.0.148 (Terbaru)
+- Mengaktifkan **Hybrid Shorebird Code Push + GitHub APK OTA**: rilis dasar ini menggunakan engine Shorebird sehingga setelah terpasang 1x di perangkat, update minor/perbaikan bug berikutnya dikirim sebagai patch ringan (~100 KB–2 MB) di background tanpa harus mengunduh ulang APK 23 MB atau membuka installer Android.
+- Otomatisasi GitHub Actions untuk mode `apk` (`shorebird release android`) maupun `patch` (`shorebird patch android`).
+
+## Versi 1.0.147
 - Menambahkan dukungan **Vision AI** untuk membaca dan menyelesaikan soal/pertanyaan bergambar secara otomatis di **Pretest**, **Posttest**, dan **Forum Diskusi** (termasuk mengunduh aman gambar dari sesi Mentari/data-URI serta memilih otomatis provider Vision seperti Gemini, OpenRouter, NVIDIA NIM, Mistral, Cohere, Z.ai, atau Claude).
 - Menambahkan pengamanan anti-nilai-0 pada **Pretest & Posttest**: memverifikasi ulang ke server Mentari sebelum finalisasi `/api/quiz/end`, memblokir pengiriman bila 0 soal terjawab atau ada jawaban yang gagal tersimpan ke server, memberi peringatan saat sisa waktu 15 detik, dan menampilkan gambar soal asli di layar kuis.
 

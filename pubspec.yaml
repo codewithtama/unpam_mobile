@@ -1,7 +1,7 @@
 name: unpam_mobile
 description: "The PAMs - Portal Perkuliahan & Akademik Terpadu"
 publish_to: 'none'
-version: 1.0.147+147
+version: 1.0.148+148
 
 environment:
   sdk: '>=3.0.0 <4.0.0'
@@ -32,6 +32,7 @@ dependencies:
   html: ^0.15.7
   lottie: ^3.1.2
   workmanager: ^0.10.10
+  shorebird_code_push: ^2.0.7
 
 dev_dependencies:
   flutter_test:
@@ -46,6 +47,7 @@ flutter:
     - assets/icon/
     - assets/logos/
     - logoaplikasi.jpeg
+    - shorebird.yaml
   fonts:
     - family: PlusJakartaSans
       fonts:

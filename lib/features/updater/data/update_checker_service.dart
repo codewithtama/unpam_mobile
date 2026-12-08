@@ -6,19 +6,62 @@ import 'package:open_filex/open_filex.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shorebird_code_push/shorebird_code_push.dart';
 import 'package:unpam_mobile/core/services/notification_service.dart';
 import 'package:unpam_mobile/features/updater/domain/models/app_update_info.dart';
 import 'package:unpam_mobile/features/updater/domain/models/github_release.dart';
 
 import 'package:unpam_mobile/core/utils/app_logger.dart';
+
+enum CodePushResult {
+  unavailable,
+  upToDate,
+  patchDownloadedRestartRequired,
+  restartRequired,
+  failed,
+}
+
 class UpdateCheckerService {
   final Dio _dio = Dio();
+  final ShorebirdUpdater _shorebirdUpdater;
   static const String _repoOwner = 'codewithtama';
   static const String _repoName = 'unpam_mobile';
   static const String _prefSnoozeUntil = 'ota_snooze_until_ms';
   static const String _prefSkippedVersion = 'ota_skipped_version';
 
   static final RegExp _semverTagPattern = RegExp(r'^v?\d+\.\d+\.\d+');
+
+  /// Memeriksa & mengunduh patch minor Shorebird secara senyap (tanpa unduh APK penuh).
+  Future<CodePushResult> checkAndApplyCodePushPatch() async {
+    if (!_shorebirdUpdater.isAvailable) {
+      return CodePushResult.unavailable;
+    }
+    try {
+      final status = await _shorebirdUpdater.checkForUpdate();
+      if (status == UpdateStatus.restartRequired) {
+        return CodePushResult.restartRequired;
+      }
+      if (status == UpdateStatus.outdated) {
+        await _shorebirdUpdater.update();
+        return CodePushResult.patchDownloadedRestartRequired;
+      }
+      return CodePushResult.upToDate;
+    } catch (err) {
+      AppLogger.warn('UpdateCheckerService', err);
+      return CodePushResult.failed;
+    }
+  }
+
+  /// Mengembalikan nomor patch Code Push yang sedang aktif (atau `null` bila belum ada).
+  Future<int?> readCurrentPatchNumber() async {
+    if (!_shorebirdUpdater.isAvailable) return null;
+    try {
+      final patch = await _shorebirdUpdater.readCurrentPatch();
+      return patch?.number;
+    } catch (_) {
+      return null;
+    }
+  }
 
   /// Hanya mengambil bagian catatan rilis versi terbaru (`## Versi X.Y.Z ...`)
   /// agar pop-up OTA tidak menampilkan seluruh riwayat versi lama.
@@ -45,7 +88,8 @@ class UpdateCheckerService {
     return trimmed;
   }
 
-  UpdateCheckerService() {
+  UpdateCheckerService({ShorebirdUpdater? shorebirdUpdater})
+      : _shorebirdUpdater = shorebirdUpdater ?? ShorebirdUpdater() {
     _dio.options = BaseOptions(
       connectTimeout: const Duration(seconds: 8),
       receiveTimeout: const Duration(seconds: 15),

@@ -7,9 +7,17 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Tag versi rilis (contoh: v1.0.1)'
+        description: 'Tag versi rilis (contoh: v1.0.148)'
         required: true
-        default: 'v1.0.1'
+        default: 'v1.0.148'
+      mode:
+        description: 'Mode rilis: apk (penuh) atau patch (Shorebird Code Push ringan)'
+        required: false
+        default: 'apk'
+        type: choice
+        options:
+          - apk
+          - patch
 
 permissions:
   contents: write
@@ -55,19 +63,41 @@ jobs:
           echo "keyAlias=unpam_release_key" >> android/key.properties
           echo "storeFile=upload-keystore.jks" >> android/key.properties
 
-      - name: Kompilasi Release APK (Split Per ABI)
+      - name: Kompilasi Release APK atau Shorebird Patch
+        env:
+          SHOREBIRD_TOKEN: ${{ secrets['SHOREBIRD_TOKEN'] }}
+          DISPATCH_MODE: ${{ github.event.inputs.mode }}
         run: |
           mkdir -p build/dist-apks
-          # Kompilasi APK Split-per-ABI (~16MB - 20MB per arsitektur CPU)
-          flutter build apk --release --split-per-abi --obfuscate --split-debug-info=build/app/outputs/symbols
-          cp build/app/outputs/flutter-apk/*.apk build/dist-apks/
+          APP_ID=$(grep -E '^app_id:' shorebird.yaml 2>/dev/null | sed 's/app_id:[[:space:]]*//' | tr -d '\r' || true)
+          TAG_NAME="${{ github.ref_name }}"
+          if [ -n "$SHOREBIRD_TOKEN" ] && [ -n "$APP_ID" ]; then
+            echo "Menggunakan Shorebird Engine (app_id=$APP_ID)"
+            curl --proto '=https' --tlsv1.2 https://raw.githubusercontent.com/shorebirdtech/install/main/install.sh -sSf | bash
+            export PATH="$HOME/.shorebird/bin:$PATH"
+            if [ "$DISPATCH_MODE" = "patch" ] || echo "$TAG_NAME" | grep -q '\-patch$'; then
+              shorebird patch android --no-confirm
+              echo "PATCH_ONLY=true" >> "$GITHUB_ENV"
+            else
+              shorebird release android --artifact apk --no-confirm
+              cp build/app/outputs/flutter-apk/*.apk build/dist-apks/
+              echo "PATCH_ONLY=false" >> "$GITHUB_ENV"
+            fi
+          else
+            echo "SHOREBIRD_TOKEN atau app_id belum diisi, memakai build APK split-per-abi standar."
+            flutter build apk --release --split-per-abi --obfuscate --split-debug-info=build/app/outputs/symbols
+            cp build/app/outputs/flutter-apk/*.apk build/dist-apks/
+            echo "PATCH_ONLY=false" >> "$GITHUB_ENV"
+          fi
 
       - name: Ekstrak Catatan Rilis Versi Terbaru
+        if: env.PATCH_ONLY != 'true'
         run: |
           awk '/^## Versi /{count++} count==1{print} count==2{exit}' RELEASE_NOTES.md > LATEST_RELEASE_NOTES.md
           if [ ! -s LATEST_RELEASE_NOTES.md ]; then cp RELEASE_NOTES.md LATEST_RELEASE_NOTES.md; fi
 
       - name: Buat GitHub Release & Unggah APK
+        if: env.PATCH_ONLY != 'true'
         uses: softprops/action-gh-release@v2
         with:
           name: Pembaruan The PAMs ${{ github.ref_name || github.event.inputs.version }}

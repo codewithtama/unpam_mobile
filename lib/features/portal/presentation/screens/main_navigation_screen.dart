@@ -283,6 +283,16 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
 
   Future<void> _checkAppUpdateSilently() async {
     try {
+      final patchRes = await _updateChecker.checkAndApplyCodePushPatch();
+      if (!mounted) return;
+      if (patchRes == CodePushResult.patchDownloadedRestartRequired ||
+          patchRes == CodePushResult.restartRequired) {
+        ThePamsToast.info(
+          context,
+          'Pembaruan minor selesai diunduh! Tutup & buka ulang aplikasi untuk menerapkan.',
+        );
+      }
+
       final info = await _updateChecker.checkForUpdate();
       if (!mounted || info == null) return;
       final shouldPrompt = await _updateChecker.shouldPromptSilently(info);
