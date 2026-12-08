@@ -1,6 +1,9 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.144 (Terbaru)
+## Versi 1.0.145 (Terbaru)
+- Memperbesar skala animasi infinity pada pull-to-refresh (`visualScale: 3.1` pada lingkaran ramping `50dp`) agar simbol animasi tampil tegas dan proporsional (~67% lebar lingkaran) menggantikan tampilan kecil akibat kanvas kosong 80% pada aset `refresh.lottie`, serta menyelaraskan skala default `refresh.lottie` di seluruh komponen loader.
+
+## Versi 1.0.144
 - Memperbaiki proporsi bulatan animasi pull-to-refresh agar ringkas (56dp) dan animasi Lottie mengisi lingkaran dengan pas tanpa ruang kosong melingkar.
 
 ## Versi 1.0.143

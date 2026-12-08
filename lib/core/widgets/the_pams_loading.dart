@@ -102,6 +102,7 @@ class ThePamsLottie extends StatelessWidget {
   double get _effectiveScale {
     if (visualScale != null) return visualScale!;
     if (assetPath == ThePamsLottieAssets.aiThinking) return 1.0;
+    if (assetPath == ThePamsLottieAssets.refresh) return 2.8;
     return 1.28;
   }
 
@@ -374,7 +375,9 @@ class ThePamsMiniLoader extends StatelessWidget {
     final resolvedSize = size >= 30 ? (size < 56 ? 56.0 : size) : size;
     final miniScale = assetPath == ThePamsLottieAssets.aiThinking
         ? 1.15
-        : (size < 30 ? 1.55 : 1.32);
+        : assetPath == ThePamsLottieAssets.refresh
+            ? 3.0
+            : (size < 30 ? 1.55 : 1.32);
     return SizedBox(
       width: resolvedSize,
       height: resolvedSize,
@@ -569,8 +572,8 @@ class _ThePamsRefreshIndicatorState extends State<ThePamsRefreshIndicator> {
                   opacity: visible ? (_isRefreshing ? 1.0 : progress.clamp(0.35, 1.0)) : 0.0,
                   child: Center(
                     child: Container(
-                      width: 56,
-                      height: 56,
+                      width: 50,
+                      height: 50,
                       clipBehavior: Clip.antiAlias,
                       decoration: BoxDecoration(
                         color: colors.surface,
@@ -582,17 +585,17 @@ class _ThePamsRefreshIndicatorState extends State<ThePamsRefreshIndicator> {
                         boxShadow: [
                           BoxShadow(
                             color: Colors.black.withValues(alpha: 0.14),
-                            blurRadius: 14,
-                            offset: const Offset(0, 5),
+                            blurRadius: 12,
+                            offset: const Offset(0, 4),
                           ),
                         ],
                       ),
                       child: Center(
                         child: ThePamsLottie(
                           assetPath: ThePamsLottieAssets.refresh,
-                          size: 56,
+                          size: 50,
                           repeat: _isRefreshing || isReady,
-                          visualScale: 1.9,
+                          visualScale: 3.1,
                           fallbackIcon: Icons.refresh_rounded,
                           fallbackColor: widget.color ?? colors.accent,
                         ),
