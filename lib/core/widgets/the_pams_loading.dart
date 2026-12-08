@@ -569,7 +569,9 @@ class _ThePamsRefreshIndicatorState extends State<ThePamsRefreshIndicator> {
                   opacity: visible ? (_isRefreshing ? 1.0 : progress.clamp(0.35, 1.0)) : 0.0,
                   child: Center(
                     child: Container(
-                      padding: const EdgeInsets.all(10),
+                      width: 56,
+                      height: 56,
+                      clipBehavior: Clip.antiAlias,
                       decoration: BoxDecoration(
                         color: colors.surface,
                         shape: BoxShape.circle,
@@ -580,18 +582,20 @@ class _ThePamsRefreshIndicatorState extends State<ThePamsRefreshIndicator> {
                         boxShadow: [
                           BoxShadow(
                             color: Colors.black.withValues(alpha: 0.14),
-                            blurRadius: 16,
-                            offset: const Offset(0, 6),
+                            blurRadius: 14,
+                            offset: const Offset(0, 5),
                           ),
                         ],
                       ),
-                      child: ThePamsLottie(
-                        assetPath: ThePamsLottieAssets.refresh,
-                        size: 88,
-                        repeat: _isRefreshing || isReady,
-                        visualScale: 1.5,
-                        fallbackIcon: Icons.refresh_rounded,
-                        fallbackColor: widget.color ?? colors.accent,
+                      child: Center(
+                        child: ThePamsLottie(
+                          assetPath: ThePamsLottieAssets.refresh,
+                          size: 56,
+                          repeat: _isRefreshing || isReady,
+                          visualScale: 1.9,
+                          fallbackIcon: Icons.refresh_rounded,
+                          fallbackColor: widget.color ?? colors.accent,
+                        ),
                       ),
                     ),
                   ),

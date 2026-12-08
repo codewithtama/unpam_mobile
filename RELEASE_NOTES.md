@@ -1,6 +1,9 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.143 (Terbaru)
+## Versi 1.0.144 (Terbaru)
+- Memperbaiki proporsi bulatan animasi pull-to-refresh agar ringkas (56dp) dan animasi Lottie mengisi lingkaran dengan pas tanpa ruang kosong melingkar.
+
+## Versi 1.0.143
 - Menghapus ikon rantai ("Hubungkan ulang akun") di samping ikon bulan dari header seluruh halaman portal (Jadwal, Absensi, Nilai, Keuangan, Profil Mahasiswa) agar pengaturan akun terpusat rapi di menu Profil.
 
 ## Versi 1.0.142
