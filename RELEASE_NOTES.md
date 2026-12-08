@@ -1,6 +1,10 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.140 (Terbaru)
+## Versi 1.0.141 (Terbaru)
+- Memperbaiki modal verifikasi Cloudflare yang sebelumnya menutup terlalu cepat karena membaca cookie `cf_clearance` lama: kini menunggu halaman portal stabil terlebih dahulu dan tidak auto-close saat pengguna berada di halaman login/OTP.
+- Menambahkan tombol **Incognito** di modal verifikasi Cloudflare untuk membersihkan cookie, cache, dan localStorage WebView secara bersih total bila Cloudflare macet atau gagal.
+
+## Versi 1.0.140
 - Menambahkan tombol/kartu akses cepat **Biodata & Profil Mahasiswa** yang jelas di tab Profil (tepat di atas **Keuangan & Tagihan**) serta item menu **PROFIL & BIODATA** di Menu My UNPAM.
 
 ## Versi 1.0.139

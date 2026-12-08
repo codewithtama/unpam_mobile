@@ -152,6 +152,8 @@ class _CloudflareClearanceModalState extends State<CloudflareClearanceModal> {
   int _progress = 0;
   bool _isLoading = true;
   bool _pageFinishedOnce = false;
+  int _stableClearCount = 0;
+  bool _isResettingIncognito = false;
   bool _isCleared = false;
   bool _showBlankRecovery = false;
   String? _loadError;
@@ -178,6 +180,7 @@ class _CloudflareClearanceModalState extends State<CloudflareClearanceModal> {
           onPageStarted: (_) {
             if (!mounted) return;
             _blankWatchdog?.cancel();
+            _stableClearCount = 0;
             setState(() {
               _loadError = null;
               _showBlankRecovery = false;
@@ -316,8 +319,49 @@ class _CloudflareClearanceModalState extends State<CloudflareClearanceModal> {
 })()
 ''';
 
+  bool _isLoginOrOtpUrl(String href) {
+    final uri = Uri.tryParse(href);
+    if (uri == null) return false;
+    final host = uri.host.toLowerCase();
+    final path = uri.path.toLowerCase();
+    return host.startsWith('sso.') ||
+        host.startsWith('login.') ||
+        path.contains('/login') ||
+        path.contains('/otp') ||
+        path.contains('/auth');
+  }
+
+  Future<void> _resetIncognitoSession() async {
+    if (_isCleared || _isResettingIncognito || !mounted) return;
+    setState(() {
+      _isResettingIncognito = true;
+      _pageFinishedOnce = false;
+      _stableClearCount = 0;
+      _loadError = null;
+      _showBlankRecovery = false;
+      _isLoading = true;
+      _statusMessage = 'Membersihkan cookie & cache (Mode Incognito)...';
+    });
+    try {
+      await WebViewCookieManager().clearCookies();
+      await _controller.clearCache();
+      await _controller.clearLocalStorage();
+      await _controller.loadRequest(_currentTargetUri);
+    } catch (err) {
+      AppLogger.warn('CloudflareClearanceModal', err);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isResettingIncognito = false;
+          _statusMessage =
+              'Sesi dibersihkan. Selesaikan Cloudflare & login/OTP bila diminta.';
+        });
+      }
+    }
+  }
+
   Future<void> _checkClearance() async {
-    if (_isCleared || !mounted) return;
+    if (_isCleared || _isResettingIncognito || !mounted) return;
 
     try {
       final result = await _controller.runJavaScriptReturningResult(_probeJs);
@@ -326,24 +370,43 @@ class _CloudflareClearanceModalState extends State<CloudflareClearanceModal> {
 
       final isChallenge = parsed['isChallenge'] == true;
       final bodyReady = parsed['bodyReady'] == true;
-      var hasCfClearance = false;
-      if (!isChallenge && !bodyReady) {
-        final cookies =
-            await WebViewCookieManager().getCookies(domain: _currentTargetUri);
-        hasCfClearance = cookies.any((c) => c.name == 'cf_clearance');
-      }
+      final href = (parsed['href'] ?? '').toString();
 
       if (isChallenge && _showBlankRecovery && mounted) {
         setState(() => _showBlankRecovery = false);
       }
 
-      if (!isChallenge && (bodyReady || hasCfClearance)) {
+      if (isChallenge || !_pageFinishedOnce || _isLoading || !bodyReady) {
+        _stableClearCount = 0;
+        if (mounted) {
+          setState(() {
+            _statusMessage = isChallenge
+                ? 'Silakan selesaikan pemeriksaan keamanan Cloudflare di layar ini.'
+                : 'Menunggu halaman portal selesai dimuat...';
+          });
+        }
+        return;
+      }
+
+      // Jangan auto-close saat pengguna berada di halaman login / OTP (mis. setelah Mode Incognito).
+      if (_isLoginOrOtpUrl(href)) {
+        _stableClearCount = 0;
+        if (mounted) {
+          setState(() {
+            _statusMessage =
+                'Silakan selesaikan login / OTP di layar ini sampai masuk ke portal.';
+          });
+        }
+        return;
+      }
+
+      // Pastikan halaman stabil 2x pengecekan berturut-turut agar tidak menutup terlalu cepat saat redirect.
+      _stableClearCount++;
+      if (_stableClearCount >= 2) {
         await _persistClearanceAndClose();
       } else if (mounted) {
         setState(() {
-          _statusMessage = isChallenge
-              ? 'Silakan selesaikan pemeriksaan keamanan di layar ini.'
-              : 'Menunggu halaman portal selesai dimuat...';
+          _statusMessage = 'Memastikan sesi portal stabil...';
         });
       }
     } catch (err) {
@@ -615,18 +678,39 @@ class _CloudflareClearanceModalState extends State<CloudflareClearanceModal> {
                 children: [
                   Expanded(
                     child: Text(
-                      'Jika portal sudah terbuka, tekan Lanjutkan.',
+                      'Jika Cloudflare gagal/macet, tekan Incognito untuk reset sesi bersih.',
                       style: TextStyle(
-                        fontSize: 11.5,
+                        fontSize: 11,
                         color: colors.textMuted,
                       ),
                     ),
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 8),
+                  OutlinedButton.icon(
+                    onPressed:
+                        _isResettingIncognito ? null : _resetIncognitoSession,
+                    icon: const Icon(Icons.privacy_tip_outlined, size: 15),
+                    label: const Text('Incognito'),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 8,
+                      ),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
                   FilledButton.icon(
                     onPressed: _persistClearanceAndClose,
                     icon: const Icon(Icons.check_rounded, size: 16),
                     label: const Text('Lanjutkan'),
+                    style: FilledButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      visualDensity: VisualDensity.compact,
+                    ),
                   ),
                 ],
               ),
