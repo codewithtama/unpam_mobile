@@ -149,6 +149,8 @@ class _CloudflareClearanceModalState extends State<CloudflareClearanceModal> {
   late Uri _currentTargetUri;
   Timer? _pollTimer;
   Timer? _blankWatchdog;
+  Timer? _challengeWatchdog;
+  bool _hasPromptedReset = false;
   int _progress = 0;
   bool _isLoading = true;
   bool _pageFinishedOnce = false;
@@ -237,7 +239,72 @@ class _CloudflareClearanceModalState extends State<CloudflareClearanceModal> {
   void dispose() {
     _pollTimer?.cancel();
     _blankWatchdog?.cancel();
+    _challengeWatchdog?.cancel();
     super.dispose();
+  }
+
+  void _armChallengeWatchdog() {
+    if (_hasPromptedReset || _challengeWatchdog?.isActive == true) return;
+    _challengeWatchdog = Timer(const Duration(seconds: 18), () {
+      if (!mounted || _isCleared || _isResettingIncognito || _hasPromptedReset) {
+        return;
+      }
+      _promptResetSessionDialog();
+    });
+  }
+
+  Future<void> _promptResetSessionDialog() async {
+    if (_hasPromptedReset || _isCleared || !mounted) return;
+    _hasPromptedReset = true;
+    final shouldReset = await showDialog<bool>(
+      context: context,
+      builder: (ctx) {
+        final colors = ctx.appColors;
+        return AlertDialog(
+          backgroundColor: colors.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+          ),
+          title: Row(
+            children: [
+              const Icon(Icons.restart_alt_rounded, color: AppTheme.accentGold),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Cloudflare Perlu Reset Sesi?',
+                  style: TextStyle(
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w800,
+                    color: colors.textPrimary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          content: Text(
+            'Verifikasi Cloudflare tampak macet pada sesi lama. Reset sesi portal & cookie sekarang untuk memuat ulang dalam mode bersih (login OTP ulang)?\n\nSemua API Key AI Anda tetap aman dan tidak terhapus.',
+            style: TextStyle(
+              fontSize: 13,
+              color: colors.textMuted,
+              height: 1.45,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Nanti Dulu'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('Reset Sesi (API Key Aman)'),
+            ),
+          ],
+        );
+      },
+    );
+    if (shouldReset == true && mounted) {
+      await _resetIncognitoSession();
+    }
   }
 
   void _armBlankWatchdog() {
@@ -333,6 +400,7 @@ class _CloudflareClearanceModalState extends State<CloudflareClearanceModal> {
 
   Future<void> _resetIncognitoSession() async {
     if (_isCleared || _isResettingIncognito || !mounted) return;
+    _challengeWatchdog?.cancel();
     setState(() {
       _isResettingIncognito = true;
       _pageFinishedOnce = false;
@@ -343,9 +411,14 @@ class _CloudflareClearanceModalState extends State<CloudflareClearanceModal> {
       _statusMessage = 'Membersihkan cookie & cache (Mode Incognito)...';
     });
     try {
+      final storage = context.read<StorageService>();
+      await storage.clearPortalDataKeepAiKeys();
       await WebViewCookieManager().clearCookies();
       await _controller.clearCache();
       await _controller.clearLocalStorage();
+      if (mounted) {
+        Provider.of<MentariWebFetcher?>(context, listen: false)?.resetSession();
+      }
       await _controller.loadRequest(_currentTargetUri);
     } catch (err) {
       AppLogger.warn('CloudflareClearanceModal', err);
@@ -372,6 +445,11 @@ class _CloudflareClearanceModalState extends State<CloudflareClearanceModal> {
       final bodyReady = parsed['bodyReady'] == true;
       final href = (parsed['href'] ?? '').toString();
 
+      if (isChallenge) {
+        _armChallengeWatchdog();
+      } else {
+        _challengeWatchdog?.cancel();
+      }
       if (isChallenge && _showBlankRecovery && mounted) {
         setState(() => _showBlankRecovery = false);
       }
@@ -419,6 +497,7 @@ class _CloudflareClearanceModalState extends State<CloudflareClearanceModal> {
     _isCleared = true;
     _pollTimer?.cancel();
     _blankWatchdog?.cancel();
+    _challengeWatchdog?.cancel();
 
     try {
       final storage = context.read<StorageService>();

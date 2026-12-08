@@ -2,6 +2,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:webview_flutter/webview_flutter.dart';
+import '../../../mentari/data/mentari_web_fetcher.dart';
 
 import '../../../../core/constants/api_constants.dart';
 import '../../../../core/network/cloudflare_clearance_modal.dart';
@@ -421,35 +423,71 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
                 ),
               ),
               actions: [
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: colors.accent,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 13),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    FilledButton(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: colors.accent,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 13),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      onPressed: () async {
+                        Navigator.of(ctx).pop();
+                        final cleared = await CloudflareClearanceModal.show(
+                          context,
+                          targetUrl: ApiConstants.mentariBaseUrl,
+                          portalTitle: 'Mentari LMS',
+                        );
+                        if (cleared == true && mounted) {
+                          final mentari = context.read<MentariProvider>();
+                          mentari.clearCloudflareFlag();
+                          mentari.fetchCourses(forceRefresh: true);
+                        }
+                      },
+                      child: const Text(
+                        'Verifikasi Cloudflare',
+                        style: TextStyle(fontWeight: FontWeight.w700),
                       ),
                     ),
-                    onPressed: () async {
-                      Navigator.of(ctx).pop();
-                      final cleared = await CloudflareClearanceModal.show(
-                        context,
-                        targetUrl: ApiConstants.mentariBaseUrl,
-                        portalTitle: 'Mentari LMS',
-                      );
-                      if (cleared == true && mounted) {
-                        final mentari = context.read<MentariProvider>();
-                        mentari.clearCloudflareFlag();
-                        mentari.fetchCourses(forceRefresh: true);
-                      }
-                    },
-                    child: const Text(
-                      'Verifikasi Cloudflare',
-                      style: TextStyle(fontWeight: FontWeight.w700),
+                    const SizedBox(height: 8),
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 11),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      icon: const Icon(Icons.restart_alt_rounded, size: 17),
+                      label: const Text(
+                        'Reset Sesi Portal (API Key Aman)',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      onPressed: () async {
+                        Navigator.of(ctx).pop();
+                        final storage = context.read<StorageService>();
+                        await storage.clearPortalDataKeepAiKeys();
+                        await WebViewCookieManager().clearCookies();
+                        if (!mounted) return;
+                        Provider.of<MentariWebFetcher?>(context, listen: false)
+                            ?.resetSession();
+                        final cleared = await CloudflareClearanceModal.show(
+                          context,
+                          targetUrl: ApiConstants.mentariBaseUrl,
+                          portalTitle: 'Mentari LMS (Sesi Baru)',
+                        );
+                        if (cleared == true && mounted) {
+                          final mentari = context.read<MentariProvider>();
+                          mentari.clearCloudflareFlag();
+                          mentari.fetchCourses(forceRefresh: true);
+                        }
+                      },
                     ),
-                  ),
+                  ],
                 ),
               ],
             ),

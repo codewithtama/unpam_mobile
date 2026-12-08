@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:webview_flutter/webview_flutter.dart';
+import '../../../mentari/data/mentari_web_fetcher.dart';
 import '../../../updater/data/update_checker_service.dart';
 import '../../../updater/presentation/dialogs/update_dialog.dart';
 import '../../../../core/network/cloudflare_clearance_modal.dart';
@@ -142,6 +144,59 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
     } catch (_) {
       return 'Sesi aktif';
     }
+  }
+
+  Future<void> _confirmResetPortalSessionKeepAiKeys() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) {
+        final colors = ctx.appColors;
+        return AlertDialog(
+          backgroundColor: colors.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+          ),
+          title: Text(
+            'Reset Sesi Portal?',
+            style: TextStyle(
+              fontWeight: FontWeight.w800,
+              color: colors.textPrimary,
+            ),
+          ),
+          content: Text(
+            'Tindakan ini menghapus seluruh sesi login, cookie Cloudflare, dan cache portal (setara Hapus Data khusus portal) agar login OTP & verifikasi kembali lancar.\n\nSemua API Key AI dan pengaturan AI Anda tetap aman dan tidak terhapus.',
+            style: TextStyle(
+              fontSize: 13.5,
+              color: colors.textMuted,
+              height: 1.45,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Batal'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('Reset & Login Ulang'),
+            ),
+          ],
+        );
+      },
+    );
+    if (confirmed != true || !mounted) return;
+    final storage = context.read<StorageService>();
+    final portal = context.read<AcademicPortalProvider>();
+    await storage.clearPortalDataKeepAiKeys();
+    await WebViewCookieManager().clearCookies();
+    portal.clear();
+    if (!mounted) return;
+    Provider.of<MentariWebFetcher?>(context, listen: false)?.resetSession();
+    ThePamsToast.success(
+      context,
+      'Sesi portal dibersihkan (API Key AI tetap aman). Silakan login ulang.',
+    );
+    await reconnectPortal(context, _refresh);
   }
 
   Future<void> _checkForUpdatesManually() async {
@@ -878,6 +933,71 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
                                           ? 'Semua tagihan semester lunas'
                                           : 'Sisa ${portal.finance.data!.unpaidCount} tagihan belum lunas')
                                       : 'Cek tagihan SPP, angsuran, & nomor VA',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    color: colors.textMuted,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            color: colors.textMuted,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+
+              // Kartu Reset Sesi Portal (API Key Aman)
+              ThePamsStaggeredEntry(
+                index: 5,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: _confirmResetPortalSessionKeepAiKeys,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: colors.surfaceAlt,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      padding: const EdgeInsets.all(14),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 42,
+                            height: 42,
+                            decoration: BoxDecoration(
+                              color: AppTheme.accentGold.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: const Icon(
+                              Icons.restart_alt_rounded,
+                              color: AppTheme.accentGold,
+                              size: 21,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Reset Sesi Portal (API Key Aman)',
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w800,
+                                    color: colors.textPrimary,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  'Bersihkan cookie Cloudflare & login ulang OTP tanpa hapus API Key AI',
                                   style: TextStyle(
                                     fontSize: 11.5,
                                     color: colors.textMuted,

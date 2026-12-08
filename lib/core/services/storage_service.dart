@@ -480,6 +480,26 @@ class StorageService {
     await clearPortalCache();
   }
 
+  /// Menghapus seluruh sesi login, cookie, User-Agent, dan cache portal/Mentari
+  /// (setara hapus data untuk portal agar Cloudflare & login OTP kembali bersih),
+  /// TANPA menghapus API Key AI, model AI aktif, atau pengaturan pengguna lainnya.
+  Future<void> clearPortalDataKeepAiKeys() async {
+    await clearSession();
+    await clearMentariSession();
+    await _preferences?.remove(_runtimeUaKey);
+    await _preferences?.remove(ApiConstants.mentariCachedCoursesKey);
+    final prefs = _preferences;
+    if (prefs != null) {
+      final detailKeys = prefs
+          .getKeys()
+          .where((k) => k.startsWith(ApiConstants.mentariCachedCourseDetailPrefix))
+          .toList();
+      for (final k in detailKeys) {
+        await prefs.remove(k);
+      }
+    }
+  }
+
   Future<void> setUserAgreementAccepted(bool accepted) async {
     await _preferences?.setBool(ApiConstants.userAgreementKey, accepted);
   }

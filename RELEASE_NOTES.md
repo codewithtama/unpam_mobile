@@ -1,6 +1,11 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.141 (Terbaru)
+## Versi 1.0.142 (Terbaru)
+- Memperbaiki kontras teks kartu hero **Profil Mahasiswa** (tidak lagi putih di atas latar terang) serta menambahkan fallback otomatis angka **IPK Berjalan**, **Total SKS**, dan **Semester** dari Riwayat Akademik & Progres Masa Studi.
+- Menambahkan fitur **Reset Sesi Portal (API Key Aman)** di tab Profil, di tombol **Incognito**, dan di dialog pop-up global Cloudflare — membersihkan seluruh sesi login, cookie Cloudflare, & cache portal (setara Hapus Data khusus portal) tanpa menghapus satu pun API Key AI.
+- Menambahkan pop-up otomatis **"Cloudflare Perlu Reset Sesi?"** jika verifikasi Cloudflare terdeteksi macet > 18 detik.
+
+## Versi 1.0.141
 - Memperbaiki modal verifikasi Cloudflare yang sebelumnya menutup terlalu cepat karena membaca cookie `cf_clearance` lama: kini menunggu halaman portal stabil terlebih dahulu dan tidak auto-close saat pengguna berada di halaman login/OTP.
 - Menambahkan tombol **Incognito** di modal verifikasi Cloudflare untuk membersihkan cookie, cache, dan localStorage WebView secara bersih total bila Cloudflare macet atau gagal.
 

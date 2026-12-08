@@ -138,7 +138,7 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
           PortalSyncBanner(message: resource.error!, onRetry: retry),
         _buildHeroProfileCard(context, biodata),
         const SizedBox(height: 14),
-        _buildQuickMetricsRow(biodata, colors),
+        _buildQuickMetricsRow(biodata, provider, colors),
         if (provider.profileAccountStatus.data?.hasAny == true) ...[
           const SizedBox(height: 14),
           _buildAccountStatusCard(
@@ -201,11 +201,10 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
                         : () => _reloadStudentPhoto(portal),
                     child: CircleAvatar(
                       radius: 34,
-                      backgroundColor: Colors.white,
+                      backgroundColor: colors.accent.withValues(alpha: 0.16),
                       child: CircleAvatar(
                         radius: 31,
-                        backgroundColor:
-                            AppTheme.primaryLight.withValues(alpha: 0.2),
+                        backgroundColor: colors.accentMuted,
                         backgroundImage: photoBytes != null
                             ? MemoryImage(photoBytes)
                             : null,
@@ -233,8 +232,8 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
                   children: [
                     Text(
                       biodata.namaMahasiswa,
-                      style: const TextStyle(
-                        color: Colors.white,
+                      style: TextStyle(
+                        color: colors.textPrimary,
                         fontSize: 16.5,
                         fontWeight: FontWeight.w800,
                         letterSpacing: 0.2,
@@ -252,17 +251,17 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
                           Text(
                             'NIM: ${biodata.nim}',
                             style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.92),
+                              color: colors.accent,
                               fontSize: 13,
                               fontFamily: 'monospace',
-                              fontWeight: FontWeight.w600,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                           const SizedBox(width: 4),
                           Icon(
                             Icons.copy_rounded,
                             size: 13,
-                            color: Colors.white.withValues(alpha: 0.8),
+                            color: colors.accent,
                           ),
                         ],
                       ),
@@ -271,8 +270,9 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
                     Text(
                       biodata.programStudi?.namaProdi ?? 'Program Studi',
                       style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.85),
+                        color: colors.textMuted,
                         fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -286,7 +286,7 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: 0.16),
+              color: colors.surface,
               borderRadius: BorderRadius.circular(12),
             ),
             child: Row(
@@ -296,26 +296,29 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
                   'Kelas',
                   biodata.idKelas ?? '-',
                   Icons.meeting_room_rounded,
+                  colors,
                 ),
                 Container(
                   height: 24,
                   width: 1,
-                  color: Colors.white.withValues(alpha: 0.2),
+                  color: colors.border,
                 ),
                 _buildHeroTag(
                   'Shift',
                   biodata.shift?.namaShift ?? 'Reguler',
                   Icons.schedule_rounded,
+                  colors,
                 ),
                 Container(
                   height: 24,
                   width: 1,
-                  color: Colors.white.withValues(alpha: 0.2),
+                  color: colors.border,
                 ),
                 _buildHeroTag(
                   'Status',
                   biodata.statusMahasiswa?.namaStatusMahasiswa ?? 'Aktif',
                   Icons.verified_user_rounded,
+                  colors,
                   isStatus: true,
                 ),
               ],
@@ -329,7 +332,8 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
   Widget _buildHeroTag(
     String label,
     String value,
-    IconData icon, {
+    IconData icon,
+    AppColorTokens colors, {
     bool isStatus = false,
   }) {
     return Row(
@@ -337,8 +341,8 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
       children: [
         Icon(
           icon,
-          size: 14,
-          color: isStatus ? Colors.greenAccent : Colors.white70,
+          size: 15,
+          color: isStatus ? AppTheme.successGreen : colors.accent,
         ),
         const SizedBox(width: 6),
         Column(
@@ -349,15 +353,16 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
               label,
               style: TextStyle(
                 fontSize: 10,
-                color: Colors.white.withValues(alpha: 0.72),
+                fontWeight: FontWeight.w600,
+                color: colors.textMuted,
               ),
             ),
             Text(
               value,
               style: TextStyle(
                 fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: isStatus ? Colors.greenAccent : Colors.white,
+                fontWeight: FontWeight.w800,
+                color: isStatus ? AppTheme.successGreen : colors.textPrimary,
               ),
             ),
           ],
@@ -366,13 +371,52 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
     );
   }
 
-  Widget _buildQuickMetricsRow(StudentBiodata biodata, AppColorTokens colors) {
+  Widget _buildQuickMetricsRow(
+    StudentBiodata biodata,
+    AcademicPortalProvider provider,
+    AppColorTokens colors,
+  ) {
+    final history = provider.academicHistory.data?.semesters ?? const [];
+    String resolvedIpk = (biodata.ipkSemesterBerjalan ?? '').trim();
+    if (resolvedIpk.isEmpty || (double.tryParse(resolvedIpk) ?? 0) <= 0) {
+      for (final rec in history.reversed) {
+        final v = (rec.ipk ?? '').trim();
+        if (v.isNotEmpty && (double.tryParse(v) ?? 0) > 0) {
+          resolvedIpk = v;
+          break;
+        }
+      }
+    }
+    if (resolvedIpk.isEmpty) resolvedIpk = '0.00';
+
+    int resolvedSks = int.tryParse((biodata.sksSemesterBerjalan ?? '').trim()) ?? 0;
+    if (resolvedSks <= 0) {
+      for (final rec in history) {
+        final s = int.tryParse((rec.sksPassed ?? '').trim()) ?? 0;
+        if (s > resolvedSks) resolvedSks = s;
+      }
+    }
+
+    String resolvedSemester = (biodata.semester ?? '').trim();
+    if (resolvedSemester.isEmpty) {
+      final pos = provider.profileAccountStatus.data?.studyProgress?.currentSemester;
+      if (pos != null && pos > 0) {
+        resolvedSemester = '$pos';
+      } else if (history.isNotEmpty) {
+        resolvedSemester = history.last.semesterNumber;
+      } else {
+        resolvedSemester = '1';
+      }
+    }
+    resolvedSemester = resolvedSemester.replaceFirst(RegExp(r'^0+'), '');
+    if (resolvedSemester.isEmpty) resolvedSemester = '1';
+
     return Row(
       children: [
         Expanded(
           child: _buildMetricTile(
             'IPK Berjalan',
-            biodata.ipkSemesterBerjalan ?? '0.00',
+            resolvedIpk,
             Icons.stars_rounded,
             AppTheme.accentGold,
             colors,
@@ -382,7 +426,7 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
         Expanded(
           child: _buildMetricTile(
             'Total SKS',
-            '${biodata.sksSemesterBerjalan ?? '0'} SKS',
+            '$resolvedSks SKS',
             Icons.school_rounded,
             colors.accent,
             colors,
@@ -392,7 +436,7 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
         Expanded(
           child: _buildMetricTile(
             'Semester',
-            'Ke-${biodata.semester ?? '1'}',
+            'Ke-$resolvedSemester',
             Icons.calendar_month_rounded,
             AppTheme.successGreen,
             colors,
