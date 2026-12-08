@@ -76,7 +76,7 @@ jobs:
               shorebird patch android --track=stable --release-version=latest
               echo "PATCH_ONLY=true" >> "$GITHUB_ENV"
             else
-              shorebird release android --artifact apk
+              shorebird release android --artifact apk --target-platform=android-arm64
               cp build/app/outputs/flutter-apk/*.apk build/dist-apks/
               echo "PATCH_ONLY=false" >> "$GITHUB_ENV"
             fi

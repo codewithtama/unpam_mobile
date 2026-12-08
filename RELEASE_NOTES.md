@@ -1,6 +1,9 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.148 (Terbaru)
+## Versi 1.0.149 (Terbaru)
+- Memperkecil ukuran APK rilis Shorebird secara drastis (khusus arsitektur `arm64-v8a` ~24 MB, bukan APK universal 69 MB) sehingga unduhan APK dasar OTA jauh lebih ringan, sementara pembaruan minor berikutnya tetap otomatis memakai **Shorebird Patch** (~100 KB–2 MB) di background.
+
+## Versi 1.0.148
 - Mengaktifkan **Hybrid Shorebird Code Push + GitHub APK OTA**: rilis dasar ini menggunakan engine Shorebird sehingga setelah terpasang 1x di perangkat, update minor/perbaikan bug berikutnya dikirim sebagai patch ringan (~100 KB–2 MB) di background tanpa harus mengunduh ulang APK 23 MB atau membuka installer Android.
 - Otomatisasi GitHub Actions untuk mode `apk` (`shorebird release android`) maupun `patch` (`shorebird patch android`).
 
