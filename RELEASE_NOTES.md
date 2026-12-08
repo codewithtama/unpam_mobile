@@ -1,6 +1,9 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.138 (Terbaru)
+## Versi 1.0.139 (Terbaru)
+- Menyelaraskan desain UI halaman **Keuangan & Tagihan** dan **Profil Mahasiswa** agar seragam dengan halaman **Jadwal Kuliah** (kartu pastel borderless `PastelCardTone` dengan header strip atas, `Divider` halus, dan segmen filter beranimasi).
+
+## Versi 1.0.138
 - Menambahkan fitur baru **Ringkasan Keuangan & Tagihan Pembayaran** yang terhubung langsung ke API resmi My UNPAM (`/api/keuangan`), lengkap dengan ringkasan total/sudah dibayar/sisa tagihan, progress pelunasan, filter `Semua / Belum / Lunas`, tombol salin 1-tap untuk Nomor Tagihan/VA, dan riwayat bank/channel pembayaran.
 - Menambahkan akses cepat **Keuangan & Tagihan** di halaman Profil/Akademik dan menu My UNPAM.
 

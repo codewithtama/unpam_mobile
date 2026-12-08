@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import '../../../../core/widgets/pastel_card_tone.dart';
 import '../../../../theme/app_theme.dart';
 import '../../domain/models/student_finance_model.dart';
 import '../providers/academic_portal_provider.dart';
@@ -111,7 +112,7 @@ class _StudentFinanceScreenState extends State<StudentFinanceScreen> {
             padding: const EdgeInsets.all(24),
             decoration: BoxDecoration(
               color: colors.surfaceAlt,
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: BorderRadius.circular(18),
             ),
             child: Column(
               children: [
@@ -142,49 +143,46 @@ class _StudentFinanceScreenState extends State<StudentFinanceScreen> {
               colors: colors,
             ),
             const SizedBox(height: 8),
-            ...mainBills.map(
-              (b) => Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: _BillCard(
-                  bill: b,
-                  onCopy: () => _copyBillNumber(b.noTagihan),
+            ...mainBills.asMap().entries.map(
+                  (entry) => _BillCard(
+                    bill: entry.value,
+                    toneIndex: entry.key,
+                    categoryLabel: 'Tagihan #${entry.value.nomorUrut > 0 ? entry.value.nomorUrut : entry.key + 1}',
+                    onCopy: () => _copyBillNumber(entry.value.noTagihan),
+                  ),
                 ),
-              ),
-            ),
           ],
           if (otherBills.isNotEmpty) ...[
-            const SizedBox(height: 8),
+            const SizedBox(height: 6),
             _SectionLabel(
               title: 'Tagihan Lainnya (${otherBills.length})',
               colors: colors,
             ),
             const SizedBox(height: 8),
-            ...otherBills.map(
-              (b) => Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: _BillCard(
-                  bill: b,
-                  onCopy: () => _copyBillNumber(b.noTagihan),
+            ...otherBills.asMap().entries.map(
+                  (entry) => _BillCard(
+                    bill: entry.value,
+                    toneIndex: entry.key + 2,
+                    categoryLabel: 'Tagihan Lainnya',
+                    onCopy: () => _copyBillNumber(entry.value.noTagihan),
+                  ),
                 ),
-              ),
-            ),
           ],
           if (spBills.isNotEmpty) ...[
-            const SizedBox(height: 8),
+            const SizedBox(height: 6),
             _SectionLabel(
               title: 'Tagihan Semester Pendek (${spBills.length})',
               colors: colors,
             ),
             const SizedBox(height: 8),
-            ...spBills.map(
-              (b) => Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: _BillCard(
-                  bill: b,
-                  onCopy: () => _copyBillNumber(b.noTagihan),
+            ...spBills.asMap().entries.map(
+                  (entry) => _BillCard(
+                    bill: entry.value,
+                    toneIndex: entry.key + 4,
+                    categoryLabel: 'Semester Pendek',
+                    onCopy: () => _copyBillNumber(entry.value.noTagihan),
+                  ),
                 ),
-              ),
-            ),
           ],
         ],
       ],
@@ -200,14 +198,12 @@ class _FinanceSummaryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final pastelBg = isDark ? colors.surfaceAlt : const Color(0xFFEEF5FF);
 
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: pastelBg,
-        borderRadius: BorderRadius.circular(20),
+        color: colors.surfaceAlt,
+        borderRadius: BorderRadius.circular(16),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -215,18 +211,18 @@ class _FinanceSummaryCard extends StatelessWidget {
           Row(
             children: [
               Container(
-                padding: const EdgeInsets.all(9),
+                padding: const EdgeInsets.all(11),
                 decoration: BoxDecoration(
                   color: colors.accentMuted,
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Icon(
                   Icons.account_balance_wallet_rounded,
-                  size: 20,
+                  size: 24,
                   color: colors.accent,
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 14),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -234,11 +230,12 @@ class _FinanceSummaryCard extends StatelessWidget {
                     Text(
                       data.semesterName,
                       style: TextStyle(
-                        fontSize: 14,
+                        fontSize: 15.5,
                         fontWeight: FontWeight.w800,
                         color: colors.textPrimary,
                       ),
                     ),
+                    const SizedBox(height: 3),
                     Text(
                       '${data.paidCount} dari ${data.allBills.length} tagihan lunas',
                       style: TextStyle(
@@ -251,19 +248,21 @@ class _FinanceSummaryCard extends StatelessWidget {
               ),
               Container(
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
                   color: (data.isAllPaid
                           ? AppTheme.successGreen
                           : AppTheme.accentGold)
-                      .withValues(alpha: 0.16),
-                  borderRadius: BorderRadius.circular(10),
+                      .withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
-                  data.isAllPaid ? 'Lunas Semua' : '${data.unpaidCount} Belum Lunas',
+                  data.isAllPaid
+                      ? 'Lunas Semua'
+                      : '${data.unpaidCount} Belum Lunas',
                   style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
                     color: data.isAllPaid
                         ? AppTheme.successGreen
                         : AppTheme.accentGold,
@@ -287,7 +286,8 @@ class _FinanceSummaryCard extends StatelessWidget {
             style: TextStyle(
               fontSize: 24,
               fontWeight: FontWeight.w800,
-              color: data.isAllPaid ? AppTheme.successGreen : colors.textPrimary,
+              color:
+                  data.isAllPaid ? AppTheme.successGreen : colors.textPrimary,
             ),
           ),
           const SizedBox(height: 12),
@@ -346,7 +346,7 @@ class _MiniStat extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: colors.surface,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -393,19 +393,21 @@ class _FilterSegmentBar extends StatelessWidget {
       return Expanded(
         child: GestureDetector(
           onTap: () => onChanged(value),
-          child: Container(
-            padding: const EdgeInsets.symmetric(vertical: 10),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            padding: const EdgeInsets.symmetric(vertical: 9),
             decoration: BoxDecoration(
               color: active ? colors.accent : Colors.transparent,
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(10),
             ),
-            child: Text(
-              label,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: active ? Colors.white : colors.textMuted,
+            child: Center(
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: active ? FontWeight.w700 : FontWeight.w600,
+                  color: active ? Colors.white : colors.textMuted,
+                ),
               ),
             ),
           ),
@@ -451,145 +453,210 @@ class _SectionLabel extends StatelessWidget {
 
 class _BillCard extends StatelessWidget {
   final StudentBillItem bill;
+  final int toneIndex;
+  final String categoryLabel;
   final VoidCallback onCopy;
 
-  const _BillCard({required this.bill, required this.onCopy});
+  const _BillCard({
+    required this.bill,
+    required this.toneIndex,
+    required this.categoryLabel,
+    required this.onCopy,
+  });
 
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
+    final tone = PastelCardTone.of(context, toneIndex);
     final statusColor =
         bill.isPaid ? AppTheme.successGreen : AppTheme.accentGold;
+    final statusIcon = bill.isPaid
+        ? Icons.check_circle_rounded
+        : Icons.schedule_rounded;
 
     return Container(
-      padding: const EdgeInsets.all(15),
+      margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
-        color: colors.surfaceAlt,
+        color: tone.background,
         borderRadius: BorderRadius.circular(18),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      bill.keterangan,
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w800,
-                        color: colors.textPrimary,
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: tone.accent.withValues(alpha: 0.08),
+              borderRadius:
+                  const BorderRadius.vertical(top: Radius.circular(18)),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.receipt_long_rounded,
+                        size: 16,
+                        color: tone.accent,
                       ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      bill.formattedAmount,
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w800,
-                        color: colors.accent,
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          categoryLabel,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: colors.textPrimary,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-              ),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: statusColor.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(9),
-                ),
-                child: Text(
-                  bill.isPaid ? 'LUNAS' : 'BELUM LUNAS',
-                  style: TextStyle(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w800,
-                    color: statusColor,
+                    ],
                   ),
                 ),
-              ),
-            ],
-          ),
-          if (bill.noTagihan.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              decoration: BoxDecoration(
-                color: colors.surface,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.receipt_long_rounded,
-                    size: 15,
-                    color: colors.textMuted,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'No. Tagihan: ${bill.noTagihan}',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: colors.textPrimary,
-                      ),
-                    ),
-                  ),
-                  InkWell(
-                    onTap: onCopy,
+                const SizedBox(width: 8),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: statusColor.withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(8),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(statusIcon, size: 12, color: statusColor),
+                      const SizedBox(width: 4),
+                      Text(
+                        bill.isPaid ? 'Lunas' : 'Belum Lunas',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          color: statusColor,
+                        ),
                       ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.copy_rounded,
-                            size: 14,
-                            color: colors.accent,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            'Salin',
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                              color: colors.accent,
-                            ),
-                          ),
-                        ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  bill.keterangan,
+                  style: TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w800,
+                    color: colors.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  bill.formattedAmount,
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: tone.accent,
+                  ),
+                ),
+                if (bill.noTagihan.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Divider(height: 1, color: colors.border),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.confirmation_number_outlined,
+                        size: 15,
+                        color: colors.textMuted,
                       ),
-                    ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          bill.noTagihan,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontFamily: 'monospace',
+                            fontWeight: FontWeight.w600,
+                            color: colors.textPrimary,
+                          ),
+                        ),
+                      ),
+                      InkWell(
+                        onTap: onCopy,
+                        borderRadius: BorderRadius.circular(8),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: tone.accent.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.copy_rounded,
+                                size: 13,
+                                color: tone.accent,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                'Salin VA',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: tone.accent,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
-              ),
+                if (bill.isPaid) ...[
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.account_balance_rounded,
+                        size: 14,
+                        color: colors.textMuted,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          [
+                            if (bill.namaTempatBayar?.isNotEmpty == true)
+                              bill.namaTempatBayar!,
+                            if (bill.channel?.isNotEmpty == true)
+                              bill.channel!,
+                            if (bill.tanggalBayar?.isNotEmpty == true)
+                              bill.formattedPaymentDate,
+                          ].join(' • '),
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: colors.textMuted,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
             ),
-          ],
-          if (bill.isPaid) ...[
-            const SizedBox(height: 8),
-            Text(
-              [
-                if (bill.namaTempatBayar?.isNotEmpty == true)
-                  bill.namaTempatBayar!,
-                if (bill.channel?.isNotEmpty == true) bill.channel!,
-                if (bill.tanggalBayar?.isNotEmpty == true)
-                  bill.formattedPaymentDate,
-              ].join(' • '),
-              style: TextStyle(
-                fontSize: 11.5,
-                color: colors.textMuted,
-              ),
-            ),
-          ],
+          ),
         ],
       ),
     );

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../../../core/network/cloudflare_clearance_modal.dart';
+import '../../../../core/widgets/pastel_card_tone.dart';
 import '../../../../core/widgets/the_pams_loading.dart';
 import '../../../../theme/app_theme.dart';
 import '../../data/portal_ai_text.dart';
@@ -156,29 +157,13 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
           const SizedBox(height: 8),
           _buildAcademicHistoryCard(provider.academicHistory.data!, colors),
         ],
-        const SizedBox(height: 18),
-        _buildSectionHeader('Informasi Akademik', Icons.school_rounded, colors),
-        const SizedBox(height: 8),
+        const SizedBox(height: 14),
         _buildAcademicCard(biodata, colors),
-        const SizedBox(height: 18),
-        _buildSectionHeader('Data Pribadi', Icons.person_rounded, colors),
-        const SizedBox(height: 8),
+        const SizedBox(height: 12),
         _buildPersonalCard(biodata, colors),
-        const SizedBox(height: 18),
-        _buildSectionHeader(
-          'Data Orang Tua / Wali',
-          Icons.family_restroom_rounded,
-          colors,
-        ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 12),
         _buildParentsCard(biodata, colors),
-        const SizedBox(height: 18),
-        _buildSectionHeader(
-          'Pendidikan Asal',
-          Icons.account_balance_rounded,
-          colors,
-        ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 12),
         _buildHighSchoolCard(biodata, colors),
       ],
     );
@@ -742,9 +727,8 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: accentColor.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: accentColor.withValues(alpha: 0.25)),
+        color: accentColor.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(8),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -789,7 +773,11 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
 
   Widget _buildAcademicCard(StudentBiodata biodata, AppColorTokens colors) {
     final prodi = biodata.programStudi;
-    return _buildCardContainer([
+    return _buildPastelSectionCard(
+      title: 'Informasi Akademik',
+      icon: Icons.school_rounded,
+      toneIndex: 0,
+      children: [
       _buildInfoRow('Program Studi', prodi?.namaProdi ?? '-', colors),
       _buildInfoRow('Fakultas', prodi?.fakultas?.namaFakultas ?? '-', colors),
       _buildInfoRow(
@@ -825,7 +813,11 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
   }
 
   Widget _buildPersonalCard(StudentBiodata biodata, AppColorTokens colors) {
-    return _buildCardContainer([
+    return _buildPastelSectionCard(
+      title: 'Data Pribadi',
+      icon: Icons.person_rounded,
+      toneIndex: 1,
+      children: [
       _buildInfoRow('Nama Lengkap', biodata.namaMahasiswa, colors),
       _buildInfoRow(
         'Tempat, Tanggal Lahir',
@@ -867,7 +859,11 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
   }
 
   Widget _buildParentsCard(StudentBiodata biodata, AppColorTokens colors) {
-    return _buildCardContainer([
+    return _buildPastelSectionCard(
+      title: 'Data Orang Tua / Wali',
+      icon: Icons.family_restroom_rounded,
+      toneIndex: 2,
+      children: [
       _buildInfoRow('Nama Ayah / Wali', biodata.namaOrangTua ?? '-', colors),
       _buildInfoRow('Nama Ibu Kandung', biodata.namaIbuKandung ?? '-', colors),
       _buildInfoRow(
@@ -886,7 +882,11 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
   }
 
   Widget _buildHighSchoolCard(StudentBiodata biodata, AppColorTokens colors) {
-    return _buildCardContainer([
+    return _buildPastelSectionCard(
+      title: 'Pendidikan Asal',
+      icon: Icons.account_balance_rounded,
+      toneIndex: 3,
+      children: [
       _buildInfoRow('Asal Sekolah', biodata.asalSekolah ?? '-', colors),
       _buildInfoRow(
         'Alamat Sekolah Asal',
@@ -907,14 +907,50 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
     ]);
   }
 
-  Widget _buildCardContainer(List<Widget> children) {
+  Widget _buildPastelSectionCard({
+    required String title,
+    required IconData icon,
+    required int toneIndex,
+    required List<Widget> children,
+  }) {
+    final colors = context.appColors;
+    final tone = PastelCardTone.of(context, toneIndex);
     return Container(
       decoration: BoxDecoration(
-        color: context.appColors.surfaceAlt,
-        borderRadius: BorderRadius.circular(16),
+        color: tone.background,
+        borderRadius: BorderRadius.circular(18),
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-      child: Column(children: children),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: tone.accent.withValues(alpha: 0.08),
+              borderRadius:
+                  const BorderRadius.vertical(top: Radius.circular(18)),
+            ),
+            child: Row(
+              children: [
+                Icon(icon, size: 16, color: tone.accent),
+                const SizedBox(width: 8),
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                    color: colors.textPrimary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            child: Column(children: children),
+          ),
+        ],
+      ),
     );
   }
 
