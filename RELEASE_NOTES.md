@@ -1,6 +1,9 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.142 (Terbaru)
+## Versi 1.0.143 (Terbaru)
+- Menghapus ikon rantai ("Hubungkan ulang akun") di samping ikon bulan dari header seluruh halaman portal (Jadwal, Absensi, Nilai, Keuangan, Profil Mahasiswa) agar pengaturan akun terpusat rapi di menu Profil.
+
+## Versi 1.0.142
 - Memperbaiki kontras teks kartu hero **Profil Mahasiswa** (tidak lagi putih di atas latar terang) serta menambahkan fallback otomatis angka **IPK Berjalan**, **Total SKS**, dan **Semester** dari Riwayat Akademik & Progres Masa Studi.
 - Menambahkan fitur **Reset Sesi Portal (API Key Aman)** di tab Profil, di tombol **Incognito**, dan di dialog pop-up global Cloudflare — membersihkan seluruh sesi login, cookie Cloudflare, & cache portal (setara Hapus Data khusus portal) tanpa menghapus satu pun API Key AI.
 - Menambahkan pop-up otomatis **"Cloudflare Perlu Reset Sesi?"** jika verifikasi Cloudflare terdeteksi macet > 18 detik.

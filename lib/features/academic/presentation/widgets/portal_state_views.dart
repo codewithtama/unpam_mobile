@@ -91,19 +91,7 @@ class _PortalPageScaffoldState extends State<PortalPageScaffold> {
             title: widget.title,
             subtitle: widget.subtitle,
             showBackButton: true,
-            actions: [
-              ...widget.extraActions,
-              if (widget.showReconnectAction)
-                IconButton(
-                  tooltip: 'Hubungkan ulang akun',
-                  onPressed: () => reconnectPortal(context, widget.onRefresh),
-                  icon: Icon(
-                    Icons.link_rounded,
-                    color: colors.textPrimary,
-                    size: 21,
-                  ),
-                ),
-            ],
+            actions: widget.extraActions,
           ),
           if (session.isRefreshing)
             const LinearProgressIndicator(
