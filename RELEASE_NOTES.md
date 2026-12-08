@@ -1,6 +1,10 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.136 (Terbaru)
+## Versi 1.0.137 (Terbaru)
+- Memperbaiki halaman Profil / Biodata Mahasiswa yang sebelumnya hanya menampilkan data dasar dari JWT sehingga Nama Ibu Kandung, Nama Ayah/Wali, NIK, Alamat, dan Asal Sekolah tampil `-`: kini otomatis mengambil detail lengkap dari `/api/biodata/mahasiswa` dan menampilkan banner verifikasi/coba lagi bila gagal.
+- Melengkapi tampilan biodata dengan Jenis Kelamin, Agama, dan fallback No. Telepon Orang Tua.
+
+## Versi 1.0.136
 - Menyempurnakan gaya bahasa AI saat menjawab pertanyaan dosen dan membalas komentar teman di Forum Diskusi Mentari agar jauh lebih alami seperti ketikan mahasiswa sungguhan (menghapus pembuka/penutup template kaku, melarang frasa klise AI dan em-dash, serta menaikkan variasi kalimat).
 
 ## Versi 1.0.135

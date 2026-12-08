@@ -25,8 +25,11 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final provider = context.read<AcademicPortalProvider>();
-      if (!provider.biodata.hasData) {
+      final currentBiodata = provider.biodata.data;
+      if (currentBiodata == null) {
         provider.fetchBiodata();
+      } else if (!currentBiodata.isDetailComplete) {
+        provider.fetchBiodata(forceRefresh: true);
       }
       if (provider.studentPhotoBytes == null &&
           !provider.isLoadingStudentPhoto) {
@@ -829,6 +832,8 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
         biodata.formattedBirthPlaceAndDate,
         colors,
       ),
+      _buildInfoRow('Jenis Kelamin', biodata.jenisKelaminLabel, colors),
+      _buildInfoRow('Agama', biodata.agamaLabel, colors),
       _buildInfoRow(
         'NIK (KTP)',
         biodata.noIdentitas ?? '-',
@@ -872,7 +877,7 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
       ),
       _buildInfoRow(
         'No. HP Orang Tua',
-        biodata.noHpOrangTua ?? '-',
+        biodata.primaryParentPhone ?? '-',
         colors,
         isCopyable: true,
       ),

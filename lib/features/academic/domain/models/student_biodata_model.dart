@@ -1,4 +1,4 @@
-﻿import 'package:intl/intl.dart';
+import 'package:intl/intl.dart';
 
 class StudentBiodata {
   final String nim;
@@ -17,8 +17,11 @@ class StudentBiodata {
   final String? namaIbuKandung;
   final String? namaOrangTua;
   final String? alamatOrangTua;
+  final String? noTeleponOrangTua;
   final String? noHpOrangTua;
   final String? pekerjaanOrangTua;
+  final String? idJenisKelamin;
+  final String? idAgama;
   final String? asalSekolah;
   final String? alamatSekolahAsal;
   final String? nomorSttb;
@@ -48,8 +51,11 @@ class StudentBiodata {
     this.namaIbuKandung,
     this.namaOrangTua,
     this.alamatOrangTua,
+    this.noTeleponOrangTua,
     this.noHpOrangTua,
     this.pekerjaanOrangTua,
+    this.idJenisKelamin,
+    this.idAgama,
     this.asalSekolah,
     this.alamatSekolahAsal,
     this.nomorSttb,
@@ -64,6 +70,54 @@ class StudentBiodata {
   });
 
   bool get isActive => statusMahasiswa?.idStatusMahasiswa == 'A';
+
+  /// Bernilai `true` apabila detail biodata dari `/api/biodata/mahasiswa`
+  /// sudah terisi (bukan sekadar data dasar dari JWT fallback).
+  bool get isDetailComplete {
+    bool has(String? v) => v != null && v.trim().isNotEmpty;
+    return has(namaIbuKandung) ||
+        has(namaOrangTua) ||
+        has(noIdentitas) ||
+        has(alamatMahasiswa) ||
+        has(asalSekolah);
+  }
+
+  String get jenisKelaminLabel {
+    final code = (idJenisKelamin ?? '').trim().toUpperCase();
+    if (code == 'L' || code == '1') return 'Laki-laki';
+    if (code == 'P' || code == '2') return 'Perempuan';
+    return code.isNotEmpty ? code : '-';
+  }
+
+  String get agamaLabel {
+    switch ((idAgama ?? '').trim()) {
+      case '1':
+        return 'Islam';
+      case '2':
+        return 'Kristen Protestan';
+      case '3':
+        return 'Katolik';
+      case '4':
+        return 'Hindu';
+      case '5':
+        return 'Buddha';
+      case '6':
+        return 'Konghucu';
+      default:
+        final v = (idAgama ?? '').trim();
+        return v.isNotEmpty ? v : '-';
+    }
+  }
+
+  String? get primaryParentPhone {
+    if (noHpOrangTua != null && noHpOrangTua!.trim().isNotEmpty) {
+      return noHpOrangTua!.trim();
+    }
+    if (noTeleponOrangTua != null && noTeleponOrangTua!.trim().isNotEmpty) {
+      return noTeleponOrangTua!.trim();
+    }
+    return null;
+  }
 
   double get ipkValue {
     if (ipkSemesterBerjalan == null) return 0.0;
@@ -117,8 +171,11 @@ class StudentBiodata {
       namaIbuKandung: json['nama_ibu_kandung']?.toString(),
       namaOrangTua: json['nama_orang_tua']?.toString(),
       alamatOrangTua: json['alamat_orang_tua']?.toString(),
+      noTeleponOrangTua: json['no_telepon_orang_tua']?.toString(),
       noHpOrangTua: json['no_hp_orang_tua']?.toString(),
       pekerjaanOrangTua: json['pekerjaan_orang_tua']?.toString(),
+      idJenisKelamin: json['id_jenis_kelamin']?.toString(),
+      idAgama: json['id_agama']?.toString(),
       asalSekolah: json['asal_sekolah']?.toString(),
       alamatSekolahAsal: json['alamat_sekolah_asal']?.toString(),
       nomorSttb: json['nomor_sttb']?.toString(),
@@ -154,8 +211,11 @@ class StudentBiodata {
         'nama_ibu_kandung': namaIbuKandung,
         'nama_orang_tua': namaOrangTua,
         'alamat_orang_tua': alamatOrangTua,
+        'no_telepon_orang_tua': noTeleponOrangTua,
         'no_hp_orang_tua': noHpOrangTua,
         'pekerjaan_orang_tua': pekerjaanOrangTua,
+        'id_jenis_kelamin': idJenisKelamin,
+        'id_agama': idAgama,
         'asal_sekolah': asalSekolah,
         'alamat_sekolah_asal': alamatSekolahAsal,
         'nomor_sttb': nomorSttb,

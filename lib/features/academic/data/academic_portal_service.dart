@@ -195,8 +195,12 @@ class AcademicPortalService {
         forceRefresh: forceRefresh,
       );
     } catch (e) {
-      final fallback = _session.buildFallbackBiodataFromJwt();
-      if (fallback != null) return fallback;
+      // Saat forceRefresh (atau cache detail belum ada), jangan menelan error
+      // agar UI dapat menampilkan banner sinkronisasi / verifikasi Cloudflare.
+      if (!forceRefresh) {
+        final fallback = _session.buildFallbackBiodataFromJwt();
+        if (fallback != null) return fallback;
+      }
       rethrow;
     }
   }
