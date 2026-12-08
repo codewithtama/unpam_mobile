@@ -2574,6 +2574,8 @@ class AiService {
       _askRawLlmWithMeta({
     required String systemPrompt,
     required String userPrompt,
+    Uint8List? imageBytes,
+    String? mimeType,
     double temperature = 0.35,
     int maxOutputTokens = defaultChatMaxOutputTokens,
     bool jsonMode = false,
@@ -2581,6 +2583,7 @@ class AiService {
     Set<AiProviderType> excludeProviders = const {},
     bool allowCloudFallback = true,
   }) async {
+    final hasImage = imageBytes != null && imageBytes.isNotEmpty;
     final activeModelId = _storage.getActiveAiModelId();
     final activeOption = AiModelOption.getById(activeModelId);
     final roundRobinAll = _storage.isAiRoundRobinAllEnabled();
@@ -2593,6 +2596,7 @@ class AiService {
     if (roundRobinAll && activeOption.provider != AiProviderType.freeCloud) {
       final rotatedOptions = getRotatedInstalledOptions(
         excludeProviders: excludeProviders,
+        requireVision: hasImage,
       );
       for (final option in rotatedOptions) {
         final pool = _rotatedKeyPool(_storage.getProviderKeyPool(option.provider));
@@ -2609,6 +2613,8 @@ class AiService {
               apiKey: key,
               prompt: userPrompt,
               systemPromptOverride: systemPrompt,
+              imageBytes: imageBytes,
+              mimeType: mimeType,
               temperature: temperature,
               maxOutputTokens: maxOutputTokens,
               jsonMode: jsonMode,
@@ -2638,7 +2644,8 @@ class AiService {
     } else {
       // 1. Coba provider aktif terlebih dahulu beserta seluruh key di pool-nya
       if (activeOption.provider != AiProviderType.freeCloud &&
-          !excludeProviders.contains(activeOption.provider)) {
+          !excludeProviders.contains(activeOption.provider) &&
+          (!hasImage || activeOption.supportsVision)) {
         final activePool =
             _rotatedKeyPool(_storage.getProviderKeyPool(activeOption.provider));
         if (activePool.isEmpty) {
@@ -2659,6 +2666,8 @@ class AiService {
               apiKey: key,
               prompt: userPrompt,
               systemPromptOverride: systemPrompt,
+              imageBytes: imageBytes,
+              mimeType: mimeType,
               temperature: temperature,
               maxOutputTokens: maxOutputTokens,
               jsonMode: jsonMode,
@@ -2687,14 +2696,20 @@ class AiService {
       }
 
       if (!_storage.isAiAutoFailoverEnabled() &&
-          activeOption.provider != AiProviderType.freeCloud) {
+          activeOption.provider != AiProviderType.freeCloud &&
+          (!hasImage || activeOption.supportsVision)) {
         return null;
       }
 
       // 2. Auto-failover memutar ke semua provider lain yang memiliki API key tersimpan (bukan urutan statis)
-      if (activeOption.provider != AiProviderType.freeCloud) {
+      if (activeOption.provider != AiProviderType.freeCloud || hasImage) {
         final failoverOptions = getRotatedInstalledOptions(
-          excludeProviders: {activeOption.provider, ...excludeProviders},
+          excludeProviders: {
+            if (activeOption.provider != AiProviderType.freeCloud)
+              activeOption.provider,
+            ...excludeProviders,
+          },
+          requireVision: hasImage,
         );
         for (final option in failoverOptions) {
           final pool = _rotatedKeyPool(_storage.getProviderKeyPool(option.provider));
@@ -2706,6 +2721,8 @@ class AiService {
                 apiKey: key,
                 prompt: userPrompt,
                 systemPromptOverride: systemPrompt,
+                imageBytes: imageBytes,
+                mimeType: mimeType,
                 temperature: temperature,
                 maxOutputTokens: maxOutputTokens,
                 jsonMode: jsonMode,
@@ -2731,7 +2748,7 @@ class AiService {
       }
     }
 
-    if (!allowCloudFallback) return null;
+    if (!allowCloudFallback || hasImage) return null;
 
     // 3. Fallback ke Cloud AI (Pollinations OpenAI-compatible)
     for (final endpoint in [
@@ -2796,6 +2813,8 @@ class AiService {
   Future<String> askRawLlm({
     required String systemPrompt,
     required String userPrompt,
+    Uint8List? imageBytes,
+    String? mimeType,
     double temperature = 0.35,
     int maxOutputTokens = defaultChatMaxOutputTokens,
     bool jsonMode = false,
@@ -2805,6 +2824,8 @@ class AiService {
     final res = await _askRawLlmWithMeta(
       systemPrompt: systemPrompt,
       userPrompt: userPrompt,
+      imageBytes: imageBytes,
+      mimeType: mimeType,
       temperature: temperature,
       maxOutputTokens: maxOutputTokens,
       jsonMode: jsonMode,
@@ -2935,6 +2956,8 @@ class AiService {
   Future<String> generateForumReply({
     required String topic,
     String? courseName,
+    Uint8List? imageBytes,
+    String? mimeType,
   }) async {
     const systemPrompt =
         'Anda adalah mahasiswa Universitas Pamulang yang sedang mengetik jawaban di Forum Diskusi Mentari seperti manusia sungguhan. '
@@ -2947,15 +2970,19 @@ class AiService {
         '5. JANGAN pakai format Markdown (tanpa **, #, backtick, atau daftar bullet) dan tanpa emoji.\n'
         '6. Akhiri secara natural dan tuntas begitu argumen selesai; tidak perlu memaksakan kalimat "Kesimpulannya..." atau ucapan "Terima kasih" formal di setiap jawaban.';
 
+    final hasImage = imageBytes != null && imageBytes.isNotEmpty;
     final userPrompt =
         'Mata Kuliah: ${courseName ?? "Perkuliahan UNPAM"}\n\n'
         'Topik / Konteks Diskusi:\n"""\n$topic\n"""\n\n'
+        '${hasImage ? "CATATAN GAMBAR LAMPIRAN: Dosen juga menyertakan gambar soal/materi terlampir. Baca teks, tabel, diagram, atau kode pada gambar tersebut dengan teliti dan jawab langsung pertanyaan di dalamnya.\n\n" : ""}'
         'Tulis jawaban forum diskusi yang alami, sopan, dan langsung menjawab inti pertanyaan dalam teks biasa tanpa Markdown:';
 
     final sw = Stopwatch()..start();
     final raw = await askRawLlm(
       systemPrompt: systemPrompt,
       userPrompt: userPrompt,
+      imageBytes: imageBytes,
+      mimeType: mimeType,
       temperature: 0.72,
       maxOutputTokens: defaultChatMaxOutputTokens,
       thinkingBudget: 0,
@@ -3431,15 +3458,19 @@ class AiService {
       return buf.toString();
     }
 
-    for (var start = 0; start < uncachedIndices.length; start += quizBatchSize) {
-      final end = (start + quizBatchSize).clamp(0, uncachedIndices.length);
-      final chunkPositions = uncachedIndices.sublist(start, end);
+    Future<void> processChunk(
+      List<int> chunkPositions, {
+      Uint8List? imageBytes,
+      String? mimeType,
+    }) async {
       final chunkItems = chunkPositions.map((p) => questions[p]).toList();
       final userPrompt = buildBatchUserPrompt(chunkPositions);
 
       final primaryRes = await _askRawLlmWithMeta(
         systemPrompt: batchSystemPrompt,
         userPrompt: userPrompt,
+        imageBytes: imageBytes,
+        mimeType: mimeType,
         temperature: 0.0,
         maxOutputTokens: quizBatchMaxOutputTokens,
         jsonMode: true,
@@ -3460,6 +3491,8 @@ class AiService {
           final singleRes = await _askRawLlmWithMeta(
             systemPrompt: batchSystemPrompt,
             userPrompt: buildBatchUserPrompt(singlePos),
+            imageBytes: imageBytes,
+            mimeType: mimeType,
             temperature: 0.0,
             maxOutputTokens: 2048,
             jsonMode: true,
@@ -3497,6 +3530,8 @@ class AiService {
         var secondRes = await _askRawLlmWithMeta(
           systemPrompt: batchSystemPrompt,
           userPrompt: buildBatchUserPrompt(lowConfPositions),
+          imageBytes: imageBytes,
+          mimeType: mimeType,
           temperature: 0.0,
           maxOutputTokens: defaultChatMaxOutputTokens,
           jsonMode: true,
@@ -3509,6 +3544,8 @@ class AiService {
           systemPrompt:
               '$batchSystemPrompt\nPERHATIAN KHUSUS: Periksa ulang soal-soal berikut dengan ekstra hati-hati terhadap jebakan kata dan hitungan.',
           userPrompt: buildBatchUserPrompt(lowConfPositions),
+          imageBytes: imageBytes,
+          mimeType: mimeType,
           temperature: 0.0,
           maxOutputTokens: defaultChatMaxOutputTokens,
           jsonMode: true,
@@ -3573,7 +3610,9 @@ class AiService {
           // JANGAN memilih opsi secara acak ketika AI gagal merespons!
           final errSummary = _lastProviderErrors.isNotEmpty
               ? _lastProviderErrors.first
-              : 'Layanan AI sedang tidak dapat dihubungi. Periksa koneksi internet atau pengaturan pilihan AI Anda.';
+              : (imageBytes != null
+                  ? 'Vision AI belum berhasil membaca gambar soal ini. Pasang API key provider Vision (Gemini, OpenRouter, NVIDIA NIM, Mistral, atau Claude).'
+                  : 'Layanan AI sedang tidak dapat dihubungi. Periksa koneksi internet atau pengaturan pilihan AI Anda.');
           resultsByPos[pos] = {
             if (q['id'] != null) 'id': q['id'],
             'index': reqIndex,
@@ -3588,6 +3627,31 @@ class AiService {
           };
         }
       }
+    }
+
+    final visionIndices = <int>[];
+    final textOnlyIndices = <int>[];
+    for (final pos in uncachedIndices) {
+      final rawBytes = questions[pos]['imageBytes'];
+      if (rawBytes is Uint8List && rawBytes.isNotEmpty) {
+        visionIndices.add(pos);
+      } else {
+        textOnlyIndices.add(pos);
+      }
+    }
+
+    for (final pos in visionIndices) {
+      final q = questions[pos];
+      await processChunk(
+        [pos],
+        imageBytes: q['imageBytes'] as Uint8List?,
+        mimeType: (q['mimeType'] ?? 'image/jpeg').toString(),
+      );
+    }
+
+    for (var start = 0; start < textOnlyIndices.length; start += quizBatchSize) {
+      final end = (start + quizBatchSize).clamp(0, textOnlyIndices.length);
+      await processChunk(textOnlyIndices.sublist(start, end));
     }
 
     return List.generate(questions.length, (i) => resultsByPos[i]!);

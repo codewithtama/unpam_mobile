@@ -369,6 +369,7 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
     });
     try {
       final aiProv = context.read<AiProvider>();
+      final mentariService = context.read<MentariProvider>().service;
       final toneGuide = _tonePresets[_selectedTone]?.$2 ?? '';
       final targetQuestion = (lecturerQuestionOverride != null &&
               lecturerQuestionOverride.trim().isNotEmpty)
@@ -376,6 +377,20 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
           : _resolvedTopicPrompt;
       final targetLecturer =
           lecturerNameOverride ?? _thread?.lecturerName ?? 'Dosen Pengampu';
+
+      Uint8List? topicImgBytes;
+      String? topicImgMime;
+      final attachments = _thread?.topicAttachmentUrls ?? const [];
+      for (final att in attachments) {
+        if (!MentariService.isProbableImageUrl(att)) continue;
+        final fetched = await mentariService.fetchImageBytesForAi(att);
+        if (fetched != null) {
+          topicImgBytes = fetched.bytes;
+          topicImgMime = fetched.mimeType;
+          break;
+        }
+      }
+      if (!mounted) return;
 
       final prompt = MentariNativeForumScreen.buildLecturerOnlyPrompt(
         topicTitle: _thread?.topicTitle ?? widget.sectionTitle,
@@ -390,6 +405,8 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
       final draft = await aiProv.generateForumReply(
         topic: prompt,
         courseName: widget.courseTitle,
+        imageBytes: topicImgBytes,
+        mimeType: topicImgMime,
       );
       if (!mounted) return;
       final durText =

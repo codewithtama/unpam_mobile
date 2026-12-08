@@ -79,6 +79,7 @@ class _MentariNativeQuizScreenState extends State<MentariNativeQuizScreen> {
   String? _lastSolvedAiName;
   Timer? _timer;
   int _remainingSeconds = 0;
+  bool _warnedLowTime = false;
 
   @override
   void initState() {
@@ -104,8 +105,23 @@ class _MentariNativeQuizScreenState extends State<MentariNativeQuizScreen> {
       }
       if (_remainingSeconds > 0) {
         setState(() => _remainingSeconds--);
+        if (_remainingSeconds == 15 && !_warnedLowTime) {
+          _warnedLowTime = true;
+          ThePamsToast.info(
+            context,
+            'Sisa waktu tinggal 15 detik! Segera tekan Selesai & Kirim agar jawaban tercatat.',
+          );
+        }
       } else {
         t.cancel();
+        if (!_isAlreadyFinished &&
+            !_isSubmitting &&
+            _questions.any((q) => q.selectedOptionId != null)) {
+          ThePamsToast.error(
+            context,
+            'Waktu kuis habis. Segera tekan Selesai & Kirim untuk mengamankan jawaban yang sudah terisi.',
+          );
+        }
       }
     });
   }
@@ -212,28 +228,65 @@ class _MentariNativeQuizScreenState extends State<MentariNativeQuizScreen> {
     ThePamsToast.success(context, 'Soal & opsi jawaban berhasil disalin.');
   }
 
-  Future<({int solvedCount, int failedCount, String? firstError})> _solveWithAi({
+  Future<({int solvedCount, int failedCount, int saveFailedCount, String? firstError})>
+      _solveWithAi({
     bool bypassCache = false,
   }) async {
     if (_questions.isEmpty || _isSolvingWithAi) {
-      return (solvedCount: 0, failedCount: 0, firstError: null);
+      return (
+        solvedCount: 0,
+        failedCount: 0,
+        saveFailedCount: 0,
+        firstError: null,
+      );
     }
     setState(() => _isSolvingWithAi = true);
 
     var solvedCount = 0;
     var failedCount = 0;
+    var saveFailedCount = 0;
     String? firstError;
 
     try {
       final aiProv = context.read<AiProvider>();
-      final payload = _questions.map((q) {
-        return {
+      final mentariService = context.read<MentariProvider>().service;
+      final payload = <Map<String, dynamic>>[];
+      var hasUnloadedImage = false;
+      for (final q in _questions) {
+        Uint8List? qImgBytes;
+        String? qMimeType;
+        if (q.imageUrls.isNotEmpty) {
+          final fetched = await mentariService.fetchImageBytesForAi(
+            q.imageUrls.first,
+          );
+          if (fetched != null) {
+            qImgBytes = fetched.bytes;
+            qMimeType = fetched.mimeType;
+          } else {
+            hasUnloadedImage = true;
+          }
+        }
+        payload.add({
           'id': q.id,
           'index': q.number,
           'question': q.questionText,
           'options': q.options.map((o) => o.text).toList(),
-        };
-      }).toList();
+          if (qImgBytes != null) 'imageBytes': qImgBytes,
+          if (qMimeType != null) 'mimeType': qMimeType,
+        });
+      }
+      if (!mounted) {
+        return (
+          solvedCount: 0,
+          failedCount: 0,
+          saveFailedCount: 0,
+          firstError: null,
+        );
+      }
+      if (hasUnloadedImage) {
+        firstError ??=
+            'Ada gambar soal yang gagal diunduh untuk Vision AI; periksa ulang sebelum kirim.';
+      }
 
       final results = await aiProv.solveQuizQuestions(
         questions: payload,
@@ -243,7 +296,12 @@ class _MentariNativeQuizScreenState extends State<MentariNativeQuizScreen> {
       );
 
       if (!mounted) {
-        return (solvedCount: 0, failedCount: 0, firstError: null);
+        return (
+          solvedCount: 0,
+          failedCount: 0,
+          saveFailedCount: 0,
+          firstError: null,
+        );
       }
 
       final toSave = <(String, String, String, String)>[];
@@ -303,7 +361,6 @@ class _MentariNativeQuizScreenState extends State<MentariNativeQuizScreen> {
         }
       });
 
-      final mentariService = context.read<MentariProvider>().service;
       for (var idx = 0; idx < toSave.length; idx++) {
         final item = toSave[idx];
         if (mounted) {
@@ -313,29 +370,41 @@ class _MentariNativeQuizScreenState extends State<MentariNativeQuizScreen> {
                 'Menyimpan jawaban AI (${idx + 1}/${toSave.length}) ke Mentari...';
           });
         }
-        await mentariService.saveSingleQuizAnswer(
+        final saved = await mentariService.saveSingleQuizAnswer(
           quizUserSoalId: item.$1,
           optionId: item.$2,
           questionText: item.$3,
           optionText: item.$4,
         );
+        if (!saved) saveFailedCount++;
       }
 
       if (!mounted) {
         return (
           solvedCount: solvedCount,
           failedCount: failedCount,
+          saveFailedCount: saveFailedCount,
           firstError: firstError,
         );
       }
       setState(() {
         _isSavingAnswer = false;
-        _lastSaveStatus = failedCount == 0
-            ? 'Seluruh $solvedCount jawaban AI berhasil disimpan ke Mentari.'
-            : '$solvedCount soal terjawab, $failedCount soal belum terjawab oleh AI.';
+        if (saveFailedCount > 0) {
+          _lastSaveStatus =
+              '$saveFailedCount jawaban gagal tersimpan ke Mentari — periksa koneksi sebelum kirim!';
+        } else {
+          _lastSaveStatus = failedCount == 0
+              ? 'Seluruh $solvedCount jawaban AI berhasil disimpan ke Mentari.'
+              : '$solvedCount soal terjawab, $failedCount soal belum terjawab oleh AI.';
+        }
       });
 
-      if (failedCount > 0) {
+      if (saveFailedCount > 0) {
+        ThePamsToast.error(
+          context,
+          '$saveFailedCount jawaban gagal disinkronkan ke server Mentari. Tekan Kirim untuk mencoba sinkron ulang.',
+        );
+      } else if (failedCount > 0) {
         ThePamsToast.error(context, firstError ??
                   'Sebagian soal belum bisa dijawab AI. Periksa koneksi internet atau pengaturan kunci AI Anda.');
       } else {
@@ -351,6 +420,7 @@ class _MentariNativeQuizScreenState extends State<MentariNativeQuizScreen> {
         return (
           solvedCount: solvedCount,
           failedCount: failedCount,
+          saveFailedCount: saveFailedCount,
           firstError: firstError,
         );
       }
@@ -362,6 +432,7 @@ class _MentariNativeQuizScreenState extends State<MentariNativeQuizScreen> {
     return (
       solvedCount: solvedCount,
       failedCount: failedCount,
+      saveFailedCount: saveFailedCount,
       firstError: firstError,
     );
   }
@@ -370,9 +441,22 @@ class _MentariNativeQuizScreenState extends State<MentariNativeQuizScreen> {
     if (_questions.isEmpty || _isSolvingWithAi || _isSubmitting) return;
     final outcome = await _solveWithAi();
     if (!mounted) return;
-    // Jangan kirim otomatis bila ada soal yang gagal dijawab AI agar nilai tidak hancur!
-    if (outcome.failedCount > 0) {
-      ThePamsToast.error(context, 'Pengiriman otomatis dibatalkan karena sebagian soal belum terjawab AI. Silakan periksa terlebih dahulu.');
+    // Jangan kirim otomatis bila ada soal yang gagal dijawab AI, gagal disimpan ke server,
+    // atau mengandung gambar soal yang perlu dilihat mahasiswa agar nilai tidak jatuh ke 0!
+    if (outcome.failedCount > 0 || outcome.saveFailedCount > 0) {
+      ThePamsToast.error(
+        context,
+        outcome.saveFailedCount > 0
+            ? 'Pengiriman otomatis dibatalkan karena sebagian jawaban gagal tersimpan ke Mentari. Silakan periksa & kirim manual.'
+            : 'Pengiriman otomatis dibatalkan karena sebagian soal belum terjawab AI. Silakan periksa terlebih dahulu.',
+      );
+      return;
+    }
+    if (outcome.firstError != null) {
+      ThePamsToast.info(
+        context,
+        outcome.firstError!,
+      );
       return;
     }
     final answeredCount =
@@ -412,6 +496,14 @@ class _MentariNativeQuizScreenState extends State<MentariNativeQuizScreen> {
   Future<void> _submitQuiz() async {
     final answeredCount =
         _questions.where((q) => q.selectedOptionId != null).length;
+    if (answeredCount == 0) {
+      ThePamsToast.error(
+        context,
+        'Belum ada jawaban terpilih! Pilih minimal 1 jawaban (atau tekan Jawab Otomatis AI) agar nilai tidak menjadi 0.',
+      );
+      return;
+    }
+    final unansweredCount = _questions.length - answeredCount;
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -421,7 +513,9 @@ class _MentariNativeQuizScreenState extends State<MentariNativeQuizScreen> {
           style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
         ),
         content: Text(
-          'Anda telah menjawab $answeredCount dari ${_questions.length} soal pada ${widget.module.name}.\n\nKirim permanen ke server Mentari sekarang?',
+          unansweredCount > 0
+              ? 'Anda baru menjawab $answeredCount dari ${_questions.length} soal pada ${widget.module.name}.\n\nMasih ada $unansweredCount soal kosong yang akan dihitung salah/0 jika dikirim sekarang.'
+              : 'Anda telah menjawab $answeredCount dari ${_questions.length} soal pada ${widget.module.name}.\n\nKirim permanen ke server Mentari sekarang?',
           style: const TextStyle(fontSize: 13.5, height: 1.4),
         ),
         actions: [
@@ -984,6 +1078,35 @@ class _MentariNativeQuizScreenState extends State<MentariNativeQuizScreen> {
                           height: 1.45,
                         ),
                       ),
+                      if (q.imageUrls.isNotEmpty) ...[
+                        const SizedBox(height: 10),
+                        for (final imgUrl in q.imageUrls)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(12),
+                              child: Image.network(
+                                imgUrl,
+                                fit: BoxFit.contain,
+                                errorBuilder: (_, __, ___) => Container(
+                                  padding: const EdgeInsets.all(10),
+                                  decoration: BoxDecoration(
+                                    color: colors.surfaceAlt,
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(color: colors.border),
+                                  ),
+                                  child: Text(
+                                    'Gambar soal tidak dapat dimuat ($imgUrl)',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      color: colors.textMuted,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
                       const SizedBox(height: 12),
                       ...q.options.map((opt) {
                         final isSelected = q.selectedOptionId == opt.id;

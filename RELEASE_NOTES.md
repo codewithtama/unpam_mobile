@@ -1,6 +1,10 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.146 (Terbaru)
+## Versi 1.0.147 (Terbaru)
+- Menambahkan dukungan **Vision AI** untuk membaca dan menyelesaikan soal/pertanyaan bergambar secara otomatis di **Pretest**, **Posttest**, dan **Forum Diskusi** (termasuk mengunduh aman gambar dari sesi Mentari/data-URI serta memilih otomatis provider Vision seperti Gemini, OpenRouter, NVIDIA NIM, Mistral, Cohere, Z.ai, atau Claude).
+- Menambahkan pengamanan anti-nilai-0 pada **Pretest & Posttest**: memverifikasi ulang ke server Mentari sebelum finalisasi `/api/quiz/end`, memblokir pengiriman bila 0 soal terjawab atau ada jawaban yang gagal tersimpan ke server, memberi peringatan saat sisa waktu 15 detik, dan menampilkan gambar soal asli di layar kuis.
+
+## Versi 1.0.146
 - Menambahkan rotasi bergiliran (Round-Robin) ke **seluruh provider AI ber-API-key yang terpasang** (Gemini, Groq, OpenRouter, NVIDIA NIM, Mistral, Kimi, Cohere, dll.) sehingga semua AI kebagian giliran secara merata dan tidak menumpuk di Groq/Gemini saja, lengkap dengan toggle **"Putar Semua AI Terpasang (Bergiliran)"** dan tombol **"Simpan"** terpisah di editor API key.
 - Memperbaiki bug retry Gemini saat HTTP 400 (header `x-goog-api-key` kini ikut terkirim), mengubah cooldown rate-limit agar berlaku per-provider & per-key (bukan global), dan memastikan mode **The PAMs Cloud AI** memakai jalur Cloud AI tanpa diam-diam memakai kuota key pribadi.
 - Memperbaiki kontras & warna dialog **Pembaruan Tersedia! (Update OTA)** agar mengikuti tema Dark/Light Mode sepenuhnya sehingga judul, label, badge ukuran, dan kotak changelog terbaca jelas di mode gelap.

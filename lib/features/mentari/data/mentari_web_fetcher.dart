@@ -615,13 +615,14 @@ class MentariWebFetcher {
 
     final topicId = (activeTopic['id'] ?? '').toString();
     var topicTitle = (activeTopic['judul'] ?? 'Topik Diskusi').toString();
-    var topicContent = MentariQuizQuestionModel.stripHtml(
-      (activeTopic['konten'] ?? '').toString(),
-    );
+    final rawTopicHtml = (activeTopic['konten'] ?? '').toString();
+    var topicContent = MentariQuizQuestionModel.stripHtml(rawTopicHtml);
     var lecturerName = 'Dosen Pengampu';
     DateTime? topicDate =
         DateTime.tryParse((activeTopic['createdAt'] ?? '').toString())?.toLocal();
-    final topicAttachments = <String>[];
+    final topicAttachments = <String>[
+      ...MentariQuizQuestionModel.extractImageUrls(rawTopicHtml),
+    ];
     final replies = <MentariForumPostModel>[];
 
     if (topicId.isNotEmpty) {
@@ -637,8 +638,14 @@ class MentariWebFetcher {
           topicTitle = rMap['judul'].toString();
         }
         if (rMap['konten'] != null && rMap['konten'].toString().isNotEmpty) {
-          topicContent =
-              MentariQuizQuestionModel.stripHtml(rMap['konten'].toString());
+          final replyHtml = rMap['konten'].toString();
+          topicContent = MentariQuizQuestionModel.stripHtml(replyHtml);
+          for (final imgUrl
+              in MentariQuizQuestionModel.extractImageUrls(replyHtml)) {
+            if (!topicAttachments.contains(imgUrl)) {
+              topicAttachments.add(imgUrl);
+            }
+          }
         }
         if (rMap['files'] is List) {
           for (final f in rMap['files'] as List) {

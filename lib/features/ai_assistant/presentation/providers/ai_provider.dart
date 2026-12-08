@@ -276,10 +276,14 @@ class AiProvider extends ChangeNotifier {
   Future<String> generateForumReply({
     required String topic,
     String? courseName,
+    Uint8List? imageBytes,
+    String? mimeType,
   }) async {
     return await _aiService.generateForumReply(
       topic: topic,
       courseName: courseName ?? _selectedCourseName,
+      imageBytes: imageBytes,
+      mimeType: mimeType,
     );
   }
 

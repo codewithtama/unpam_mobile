@@ -101,6 +101,7 @@ class MentariQuizQuestionModel {
   final String? aiExplanation;
   final String? aiSourceLabel;
   final int? aiConfidence;
+  final List<String> imageUrls;
 
   const MentariQuizQuestionModel({
     required this.id,
@@ -113,6 +114,7 @@ class MentariQuizQuestionModel {
     this.aiExplanation,
     this.aiSourceLabel,
     this.aiConfidence,
+    this.imageUrls = const [],
   });
 
   MentariQuizQuestionModel copyWith({
@@ -121,6 +123,7 @@ class MentariQuizQuestionModel {
     String? aiExplanation,
     String? aiSourceLabel,
     int? aiConfidence,
+    List<String>? imageUrls,
   }) {
     return MentariQuizQuestionModel(
       id: id,
@@ -134,7 +137,30 @@ class MentariQuizQuestionModel {
       aiExplanation: aiExplanation ?? this.aiExplanation,
       aiSourceLabel: aiSourceLabel ?? this.aiSourceLabel,
       aiConfidence: aiConfidence ?? this.aiConfidence,
+      imageUrls: imageUrls ?? this.imageUrls,
     );
+  }
+
+  static List<String> extractImageUrls(String rawHtml) {
+    final urls = <String>[];
+    final seen = <String>{};
+    final imgRe = RegExp(
+      r'''<img\b[^>]*\bsrc\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))''',
+      caseSensitive: false,
+    );
+    for (final m in imgRe.allMatches(rawHtml)) {
+      final raw = (m.group(1) ?? m.group(2) ?? m.group(3) ?? '').trim();
+      if (raw.isEmpty) continue;
+      final resolved = raw.startsWith('http://') || raw.startsWith('https://')
+          ? raw
+          : raw.startsWith('/')
+              ? 'https://mentari.unpam.ac.id$raw'
+              : 'https://mentari.unpam.ac.id/$raw';
+      if (seen.add(resolved)) {
+        urls.add(resolved);
+      }
+    }
+    return urls;
   }
 
   static String stripHtml(String raw) {
@@ -235,6 +261,7 @@ class MentariQuizQuestionModel {
       options: parsedOptions,
       selectedOptionId:
           (selectedId != null && selectedId.isNotEmpty) ? selectedId : null,
+      imageUrls: extractImageUrls(rawQ),
     );
   }
 

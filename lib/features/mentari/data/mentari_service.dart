@@ -498,6 +498,73 @@ class MentariService {
   // 3. Native Interactive Modules (100% Real Mentari REST API — Direct Dio + Session Bridge)
   // ──────────────────────────────────────────────────────────────────────────
 
+  /// Mendecode URI `data:image/<type>;base64,<payload>` untuk dipakai langsung oleh Vision AI.
+  static ({Uint8List bytes, String mimeType})? decodeDataImageUri(String uri) {
+    final trimmed = uri.trim();
+    if (!trimmed.toLowerCase().startsWith('data:image/')) return null;
+    final commaIdx = trimmed.indexOf(',');
+    if (commaIdx == -1) return null;
+    final meta = trimmed.substring(5, commaIdx).toLowerCase();
+    if (!meta.contains(';base64')) return null;
+    final semiIdx = meta.indexOf(';');
+    final mimeType = semiIdx > 0 ? meta.substring(0, semiIdx).trim() : 'image/png';
+    final b64 = trimmed.substring(commaIdx + 1).replaceAll(RegExp(r'\s+'), '');
+    try {
+      final bytes = base64Decode(b64);
+      if (bytes.isEmpty || bytes.length > 6 * 1024 * 1024) return null;
+      return (bytes: Uint8List.fromList(bytes), mimeType: mimeType);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Cek apakah sebuah URL / path mengarah ke berkas gambar.
+  static bool isProbableImageUrl(String url) {
+    final lower = url.trim().toLowerCase();
+    if (lower.startsWith('data:image/')) return true;
+    final noQuery = lower.split('?').first.split('#').first;
+    return noQuery.endsWith('.png') ||
+        noQuery.endsWith('.jpg') ||
+        noQuery.endsWith('.jpeg') ||
+        noQuery.endsWith('.webp') ||
+        noQuery.endsWith('.gif') ||
+        lower.contains('/api/file/');
+  }
+
+  /// Mengunduh bytes gambar dari sesi Mentari (atau decode data-URI) untuk Vision AI.
+  Future<({Uint8List bytes, String mimeType})?> fetchImageBytesForAi(
+    String rawUrl,
+  ) async {
+    final trimmed = rawUrl.trim();
+    if (trimmed.isEmpty) return null;
+    final inline = decodeDataImageUri(trimmed);
+    if (inline != null) return inline;
+    try {
+      final dl = await downloadAttachment(trimmed);
+      final bytes = dl.bytes;
+      if (bytes.isEmpty || bytes.length > 6 * 1024 * 1024) return null;
+      final ext = (sniffFileExtension(bytes) ?? dl.extension).toLowerCase();
+      final lower = trimmed.toLowerCase();
+      String? mime;
+      if (ext == 'png' || (ext.isEmpty && lower.contains('.png'))) {
+        mime = 'image/png';
+      } else if (ext == 'jpg' ||
+          ext == 'jpeg' ||
+          (ext.isEmpty && (lower.contains('.jpg') || lower.contains('.jpeg')))) {
+        mime = 'image/jpeg';
+      } else if (ext == 'webp' || (ext.isEmpty && lower.contains('.webp'))) {
+        mime = 'image/webp';
+      } else if (ext == 'gif' || (ext.isEmpty && lower.contains('.gif'))) {
+        mime = 'image/gif';
+      }
+      if (mime == null) return null;
+      return (bytes: bytes, mimeType: mime);
+    } catch (err) {
+      AppLogger.warn('MentariService', err);
+      return null;
+    }
+  }
+
   MentariQuizSessionBundle _hydrateCachedAnswers(
     MentariQuizSessionBundle bundle,
   ) {
@@ -696,6 +763,36 @@ class MentariService {
     return _hydrateCachedAnswers(bundle);
   }
 
+  /// Memastikan respons mutasi kuis (`PUT /api/quiz/jawab` / `/end`) benar-benar
+  /// diterima oleh server Mentari (tidak berisi flag error terselubung di HTTP 200).
+  static bool isQuizMutationAccepted(dynamic data) {
+    if (data == null) return true;
+    dynamic parsed = data;
+    if (parsed is String) {
+      final trimmed = parsed.trim();
+      if (trimmed.isEmpty) return true;
+      if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+        try {
+          parsed = jsonDecode(trimmed);
+        } catch (_) {
+          return true;
+        }
+      } else {
+        return true;
+      }
+    }
+    if (parsed is Map) {
+      if (parsed['success'] == false || parsed['status'] == false) {
+        return false;
+      }
+      final err = parsed['error'];
+      if (err != null && err.toString().trim().isNotEmpty && err != false) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   Future<bool> saveSingleQuizAnswer({
     required String quizUserSoalId,
     String? optionId,
@@ -725,7 +822,8 @@ class MentariService {
             contentType: 'application/json',
           ),
         );
-        if (res.statusCode == 200 || res.statusCode == 201) {
+        if ((res.statusCode == 200 || res.statusCode == 201) &&
+            isQuizMutationAccepted(res.data)) {
           return true;
         }
       }
@@ -769,6 +867,46 @@ class MentariService {
     }
   }
 
+  /// Memverifikasi ke `GET /api/quiz/soal/{id}` bahwa jawaban benar-benar sudah
+  /// tersimpan di server Mentari sebelum memanggil `PUT /api/quiz/end`.
+  Future<Set<String>> _findUnrecordedQuizQuestionIds(
+    String subSectionId,
+    Map<String, String> answers,
+    Map<String, String> headers,
+  ) async {
+    if (!headers.containsKey('Authorization') && !headers.containsKey('Cookie')) {
+      return const {};
+    }
+    try {
+      final res = await _dio.get(
+        '/api/quiz/soal/$subSectionId',
+        options: Options(headers: headers),
+      );
+      if (res.statusCode != 200 || res.data == null) return const {};
+      final raw = res.data is String ? jsonDecode(res.data) : res.data;
+      if (raw is! Map || raw['data'] is! List) return const {};
+      final recordedById = <String, String>{};
+      for (final item in raw['data'] as List) {
+        if (item is! Map) continue;
+        final qId = (item['id'] ?? '').toString().trim();
+        final ansId = (item['id_jawaban'] ?? '').toString().trim();
+        if (qId.isNotEmpty && ansId.isNotEmpty) {
+          recordedById[qId] = ansId;
+        }
+      }
+      final missing = <String>{};
+      for (final entry in answers.entries) {
+        if (recordedById[entry.key] != entry.value) {
+          missing.add(entry.key);
+        }
+      }
+      return missing;
+    } catch (err) {
+      AppLogger.warn('MentariService', err);
+      return const {};
+    }
+  }
+
   /// Kirim semua jawaban yang belum tersimpan lalu finalisasi kuis via PUT /api/quiz/end
   /// dan ambil nilai asli dari GET /api/quiz/peserta/{id}.
   Future<double?> submitQuizAndFetchGrade(
@@ -778,6 +916,11 @@ class MentariService {
   }) async {
     if (module.rawId.isEmpty) {
       throw const MentariAuthException('ID Kuis Mentari tidak valid.');
+    }
+    if (answers.isEmpty) {
+      throw const MentariAuthException(
+        'Belum ada jawaban terpilih. Submit dibatalkan agar nilai tidak menjadi 0.',
+      );
     }
 
     for (final entry in answers.entries) {
@@ -792,8 +935,32 @@ class MentariService {
       }
     }
 
-    bool ended = false;
     final headers = await _buildHeaders();
+    final missingIds = await _findUnrecordedQuizQuestionIds(
+      module.rawId,
+      answers,
+      headers,
+    );
+    if (missingIds.isNotEmpty) {
+      for (final qId in missingIds) {
+        await saveSingleQuizAnswer(
+          quizUserSoalId: qId,
+          optionId: answers[qId],
+        );
+      }
+      final stillMissing = await _findUnrecordedQuizQuestionIds(
+        module.rawId,
+        answers,
+        headers,
+      );
+      if (stillMissing.isNotEmpty) {
+        throw MentariAuthException(
+          'Server Mentari belum mencatat ${stillMissing.length} jawaban Anda. Submit dibatalkan agar nilai tidak menjadi 0. Periksa sesi/koneksi lalu coba kirim lagi.',
+        );
+      }
+    }
+
+    bool ended = false;
     try {
       if (headers.containsKey('Authorization') ||
           headers.containsKey('Cookie')) {
@@ -805,9 +972,14 @@ class MentariService {
             contentType: 'application/json',
           ),
         );
-        if (endRes.statusCode == 200 || endRes.statusCode == 201) {
+        if ((endRes.statusCode == 200 || endRes.statusCode == 201) &&
+            isQuizMutationAccepted(endRes.data)) {
           ended = true;
-          final status = await _fetchQuizStatusViaDio(module.rawId, headers);
+          var status = await _fetchQuizStatusViaDio(module.rawId, headers);
+          if (status.grade == null) {
+            await Future<void>.delayed(const Duration(milliseconds: 500));
+            status = await _fetchQuizStatusViaDio(module.rawId, headers);
+          }
           if (status.grade != null) {
             await _syncQuizCacheWithGrade(status.grade, submittedQuestions);
             return status.grade;
@@ -828,7 +1000,11 @@ class MentariService {
     }
 
     if (webFetcher != null) {
-      final status = await webFetcher!.fetchQuizStatusDirectly(module.rawId);
+      var status = await webFetcher!.fetchQuizStatusDirectly(module.rawId);
+      if (status.grade == null) {
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+        status = await webFetcher!.fetchQuizStatusDirectly(module.rawId);
+      }
       await _syncQuizCacheWithGrade(status.grade, submittedQuestions);
       return status.grade;
     }
@@ -947,14 +1123,17 @@ class MentariService {
               final topicId = (activeTopic['id'] ?? '').toString();
               var topicTitle =
                   (activeTopic['judul'] ?? 'Topik Diskusi').toString();
+              final rawTopicHtml = (activeTopic['konten'] ?? '').toString();
               var topicContent = MentariQuizQuestionModel.stripHtml(
-                (activeTopic['konten'] ?? '').toString(),
+                rawTopicHtml,
               );
               var lecturerName = 'Dosen Pengampu';
               final topicDate = DateTime.tryParse(
                 (activeTopic['createdAt'] ?? '').toString(),
               )?.toLocal();
-              final topicAttachments = <String>[];
+              final topicAttachments = <String>[
+                ...MentariQuizQuestionModel.extractImageUrls(rawTopicHtml),
+              ];
               final replies = <MentariForumPostModel>[];
 
               if (topicId.isNotEmpty) {
@@ -996,9 +1175,16 @@ class MentariService {
                     }
                     if (rMap['konten'] != null &&
                         rMap['konten'].toString().isNotEmpty) {
+                      final replyHtml = rMap['konten'].toString();
                       topicContent = MentariQuizQuestionModel.stripHtml(
-                        rMap['konten'].toString(),
+                        replyHtml,
                       );
+                      for (final imgUrl
+                          in MentariQuizQuestionModel.extractImageUrls(replyHtml)) {
+                        if (!topicAttachments.contains(imgUrl)) {
+                          topicAttachments.add(imgUrl);
+                        }
+                      }
                     }
                     if (rMap['files'] is List) {
                       for (final f in rMap['files'] as List) {
