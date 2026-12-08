@@ -8,6 +8,7 @@ import '../domain/models/academic_grades_model.dart';
 import '../domain/models/attendance_model.dart';
 import '../domain/models/lecture_schedule_model.dart';
 import '../domain/models/student_biodata_model.dart';
+import '../domain/models/student_finance_model.dart';
 import 'my_unpam_session.dart';
 import '../../../../core/services/storage_service.dart';
 
@@ -63,6 +64,9 @@ class AcademicPortalService {
   static LectureScheduleResponse _parseSchedule(dynamic json) =>
       LectureScheduleResponse.fromJson(json as Map<String, dynamic>);
 
+  static StudentFinanceResponse _parseFinance(dynamic json) =>
+      StudentFinanceResponse.fromJson(json as Map<String, dynamic>);
+
   static List<dynamic> _extractListPayload(dynamic json) {
     if (json is List) return json;
     if (json is Map) {
@@ -98,6 +102,9 @@ class AcademicPortalService {
 
   List<AttendanceCourseItem>? getCachedAttendanceCourses() =>
       _readCache(ApiConstants.myUnpamCachedAttendanceCoursesKey, _parseAttendanceCourses);
+
+  StudentFinanceResponse? getCachedFinance() =>
+      _readCache(ApiConstants.myUnpamCachedKeuanganKey, _parseFinance);
 
   /// Validasi magic bytes JPEG / PNG / WebP agar HTML error tidak tersimpan sebagai foto.
   static bool isValidImageBytes(List<int> bytes) {
@@ -216,6 +223,18 @@ class AcademicPortalService {
         path: '/api/jadwal-kuliah',
         cacheKey: ApiConstants.myUnpamCachedScheduleKey,
         parse: _parseSchedule,
+        forceRefresh: forceRefresh,
+      );
+
+  Future<StudentFinanceResponse> fetchStudentFinance({
+    bool forceRefresh = false,
+    String? semester,
+  }) =>
+      _fetch(
+        path: '/api/keuangan',
+        query: {'semester': semester ?? ''},
+        cacheKey: ApiConstants.myUnpamCachedKeuanganKey,
+        parse: _parseFinance,
         forceRefresh: forceRefresh,
       );
 

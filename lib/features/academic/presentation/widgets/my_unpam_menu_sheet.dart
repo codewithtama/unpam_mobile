@@ -3,6 +3,7 @@ import '../../../../core/widgets/responsive_layout.dart';
 import '../../../../theme/app_theme.dart';
 import '../screens/academic_grades_screen.dart';
 import '../screens/lecture_schedule_screen.dart';
+import '../screens/student_finance_screen.dart';
 
 /// Menu layanan resmi mengikuti struktur sidebar `my.unpam.ac.id`:
 /// BERANDA -> AKADEMIK (KRS, Jadwal Kuliah, Kartu Ujian, KHS, Rangkuman Nilai)
@@ -179,6 +180,11 @@ class MyUnpamMenuSheet extends StatelessWidget {
                           title: 'RANGKUMAN NILAI',
                           onTap: () =>
                               _open(context, const AcademicGradesScreen()),
+                        ),
+                        _MyUnpamSubItem(
+                          title: 'KEUANGAN & TAGIHAN',
+                          onTap: () =>
+                              _open(context, const StudentFinanceScreen()),
                         ),
                       ],
                     ),

@@ -7,6 +7,7 @@ import '../../domain/models/academic_grades_model.dart';
 import '../../domain/models/attendance_model.dart';
 import '../../domain/models/lecture_schedule_model.dart';
 import '../../domain/models/student_biodata_model.dart';
+import '../../domain/models/student_finance_model.dart';
 
 class PortalResource<T> {
   T? data;
@@ -31,6 +32,7 @@ class AcademicPortalProvider extends ChangeNotifier {
   final PortalResource<AcademicGradesResponse> grades;
   final PortalResource<LectureScheduleResponse> schedule;
   final PortalResource<List<AttendanceCourseItem>> attendance;
+  final PortalResource<StudentFinanceResponse> finance;
   final Map<String, PortalResource<List<AttendanceMeetingItem>>> _meetings = {};
 
   final PortalResource<ProfileAccountStatusBundle> profileAccountStatus;
@@ -50,6 +52,7 @@ class AcademicPortalProvider extends ChangeNotifier {
         grades = PortalResource(_service.getCachedGrades()),
         schedule = PortalResource(_service.getCachedSchedule()),
         attendance = PortalResource(_service.getCachedAttendanceCourses()),
+        finance = PortalResource(_service.getCachedFinance()),
         profileAccountStatus =
             PortalResource(_service.getCachedProfileAccountStatus()),
         attendanceActiveSemester =
@@ -133,6 +136,15 @@ class AcademicPortalProvider extends ChangeNotifier {
   Future<void> fetchSchedule({bool forceRefresh = false}) => _load(schedule,
       () => _service.fetchLectureSchedule(forceRefresh: forceRefresh));
 
+  Future<void> fetchFinance({bool forceRefresh = false, String? semester}) =>
+      _load(
+        finance,
+        () => _service.fetchStudentFinance(
+          forceRefresh: forceRefresh,
+          semester: semester,
+        ),
+      );
+
   Future<void> fetchAttendanceCourses({bool forceRefresh = false}) {
     if (forceRefresh) _meetings.clear();
     return _load(attendance,
@@ -210,6 +222,7 @@ class AcademicPortalProvider extends ChangeNotifier {
         fetchAcademicHistory(),
         fetchSchedule(forceRefresh: true),
         fetchAttendanceCourses(forceRefresh: true),
+        fetchFinance(forceRefresh: true),
       ]);
 
   void clear() {
@@ -220,6 +233,7 @@ class AcademicPortalProvider extends ChangeNotifier {
       grades,
       schedule,
       attendance,
+      finance,
       profileAccountStatus,
       attendanceActiveSemester,
       academicHistory,

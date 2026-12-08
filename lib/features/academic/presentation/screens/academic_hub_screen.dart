@@ -27,6 +27,7 @@ import '../../../ai_assistant/presentation/screens/ai_assistant_screen.dart';
 import '../widgets/portal_state_views.dart';
 import '../widgets/student_id_card_sheet.dart';
 import 'academic_grades_screen.dart';
+import 'student_finance_screen.dart';
 import 'student_profile_screen.dart';
 
 class AcademicHubScreen extends StatefulWidget {
@@ -747,6 +748,80 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
                           isLoading: isInitialBiodataLoading,
                         ),
                       ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+
+              // Kartu Ringkasan Keuangan & Tagihan
+              ThePamsStaggeredEntry(
+                index: 4,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const StudentFinanceScreen(),
+                      ),
+                    ),
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: colors.surfaceAlt,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      padding: const EdgeInsets.all(14),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 42,
+                            height: 42,
+                            decoration: BoxDecoration(
+                              color: colors.accentMuted,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Icon(
+                              Icons.account_balance_wallet_rounded,
+                              color: colors.accent,
+                              size: 20,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Keuangan & Tagihan',
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w800,
+                                    color: colors.textPrimary,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  portal.finance.hasData
+                                      ? (portal.finance.data!.isAllPaid
+                                          ? 'Semua tagihan semester lunas'
+                                          : 'Sisa ${portal.finance.data!.unpaidCount} tagihan belum lunas')
+                                      : 'Cek tagihan SPP, angsuran, & nomor VA',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    color: colors.textMuted,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            color: colors.textMuted,
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),

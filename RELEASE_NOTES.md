@@ -1,6 +1,10 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.137 (Terbaru)
+## Versi 1.0.138 (Terbaru)
+- Menambahkan fitur baru **Ringkasan Keuangan & Tagihan Pembayaran** yang terhubung langsung ke API resmi My UNPAM (`/api/keuangan`), lengkap dengan ringkasan total/sudah dibayar/sisa tagihan, progress pelunasan, filter `Semua / Belum / Lunas`, tombol salin 1-tap untuk Nomor Tagihan/VA, dan riwayat bank/channel pembayaran.
+- Menambahkan akses cepat **Keuangan & Tagihan** di halaman Profil/Akademik dan menu My UNPAM.
+
+## Versi 1.0.137
 - Memperbaiki halaman Profil / Biodata Mahasiswa yang sebelumnya hanya menampilkan data dasar dari JWT sehingga Nama Ibu Kandung, Nama Ayah/Wali, NIK, Alamat, dan Asal Sekolah tampil `-`: kini otomatis mengambil detail lengkap dari `/api/biodata/mahasiswa` dan menampilkan banner verifikasi/coba lagi bila gagal.
 - Melengkapi tampilan biodata dengan Jenis Kelamin, Agama, dan fallback No. Telepon Orang Tua.
 
