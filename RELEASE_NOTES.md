@@ -1,6 +1,9 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.139 (Terbaru)
+## Versi 1.0.140 (Terbaru)
+- Menambahkan tombol/kartu akses cepat **Biodata & Profil Mahasiswa** yang jelas di tab Profil (tepat di atas **Keuangan & Tagihan**) serta item menu **PROFIL & BIODATA** di Menu My UNPAM.
+
+## Versi 1.0.139
 - Menyelaraskan desain UI halaman **Keuangan & Tagihan** dan **Profil Mahasiswa** agar seragam dengan halaman **Jadwal Kuliah** (kartu pastel borderless `PastelCardTone` dengan header strip atas, `Divider` halus, dan segmen filter beranimasi).
 
 ## Versi 1.0.138
