@@ -1,7 +1,8 @@
 # Catatan Pembaruan Rilis The PAMs
 
 ## Versi 1.0.150 (Terbaru)
-- Rilis APK dasar Shorebird khusus arsitektur `arm64-v8a` berukuran ramping (**~26 MB**, bukan 69 MB) sehingga unduhan APK jauh lebih ringan dan update minor berikutnya otomatis memakai **Shorebird Patch** (~100 KB–2 MB).
+- Memperbaiki error **"Paket tidak valid"** saat update OTA dengan menyertakan kedua nama aset (`app-release.apk` & `app-arm64-v8a-release.apk` ~26 MB) agar versi lama (`v1.0.142`–`v1.0.147`) tetap bisa update mulus, menambahkan validasi header biner APK (`PK\x03\x04` & ukuran minimum `1 MB`), serta mengaktifkan APK Signing V3 & V4.
+- Rilis dasar ini menggunakan engine Shorebird khusus `arm64-v8a` (~26 MB), sehingga setelah terpasang, pembaruan minor berikutnya otomatis memakai **Shorebird Patch** (~100 KB–2 MB) tanpa perlu unduh APK ulang.
 
 ## Versi 1.0.149
 - Memperkecil ukuran APK rilis Shorebird secara drastis (khusus arsitektur `arm64-v8a` ~24 MB, bukan APK universal 69 MB) sehingga unduhan APK dasar OTA jauh lebih ringan, sementara pembaruan minor berikutnya tetap otomatis memakai **Shorebird Patch** (~100 KB–2 MB) di background.

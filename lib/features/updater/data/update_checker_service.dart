@@ -193,9 +193,9 @@ class UpdateCheckerService {
           apkSize = (bestAsset['size'] as num?)?.toInt() ?? 0;
         }
 
-        // Jika rilis baru dibuat namun APK belum selesai di-attach pada assets, gunakan direct download URL release
+        // Jika rilis baru dibuat namun APK belum selesai di-attach pada assets, resolve URL unduhan resmi
         if (apkUrl.isEmpty && tagName.isNotEmpty) {
-          apkUrl = 'https://github.com/$_repoOwner/$_repoName/releases/download/$tagName/app-arm64-v8a-release.apk';
+          apkUrl = await _resolveFallbackApkUrl(tagName);
         }
 
         final hasUpdate = AppUpdateInfo.isNewerVersion(tagName, currentVersion);
@@ -236,7 +236,7 @@ class UpdateCheckerService {
               final titleMatch = RegExp(r'<entry>[\s\S]*?<title>(.*?)</title>').firstMatch(content);
               final releaseTitle = titleMatch?.group(1)?.trim() ?? 'Pembaruan The PAMs $tagName';
               final hasUpdate = AppUpdateInfo.isNewerVersion(tagName, currentVersion);
-              final apkUrl = 'https://github.com/$_repoOwner/$_repoName/releases/download/$tagName/app-arm64-v8a-release.apk';
+              final apkUrl = await _resolveFallbackApkUrl(tagName);
 
               return AppUpdateInfo(
                 currentVersion: currentVersion,
@@ -259,6 +259,55 @@ class UpdateCheckerService {
       return null;
     }
     return null;
+  }
+
+  Future<String> _resolveFallbackApkUrl(String tagName) async {
+    final candidates = [
+      'https://github.com/$_repoOwner/$_repoName/releases/download/$tagName/app-release.apk',
+      'https://github.com/$_repoOwner/$_repoName/releases/download/$tagName/app-arm64-v8a-release.apk',
+    ];
+    for (final url in candidates) {
+      try {
+        final res = await _dio.head<void>(
+          url,
+          options: Options(
+            followRedirects: true,
+            maxRedirects: 5,
+            validateStatus: (s) => s != null && s >= 200 && s < 400,
+          ),
+        );
+        if (res.statusCode != null && res.statusCode! >= 200 && res.statusCode! < 400) {
+          return url;
+        }
+      } catch (_) {}
+    }
+    return candidates.first;
+  }
+
+  /// Memvalidasi bahwa file hasil unduhan adalah arsip APK/ZIP sah (`PK\x03\x04`)
+  /// dan bukan halaman error HTML / JSON / file `.part` yang korup.
+  static Future<bool> isValidApkFile(
+    File file, {
+    int minBytes = 1024 * 1024,
+  }) async {
+    try {
+      if (!await file.exists()) return false;
+      final size = await file.length();
+      if (size < minBytes) return false;
+      final raf = await file.open(mode: FileMode.read);
+      try {
+        final header = await raf.read(4);
+        if (header.length < 4) return false;
+        return header[0] == 0x50 &&
+            header[1] == 0x4B &&
+            header[2] == 0x03 &&
+            header[3] == 0x04;
+      } finally {
+        await raf.close();
+      }
+    } catch (_) {
+      return false;
+    }
   }
 
   static bool shouldResetPartialDownload({
@@ -344,6 +393,7 @@ class UpdateCheckerService {
           'Accept': '*/*',
           'User-Agent': 'UNPAM-Mobile-App',
         },
+        validateStatus: (s) => s != null && s >= 200 && s < 400,
       ),
     );
 
@@ -540,6 +590,18 @@ class UpdateCheckerService {
       return OpenResult(
         type: ResultType.fileNotFound,
         message: 'File APK tidak ditemukan atau kosong setelah diunduh',
+      );
+    }
+
+    if (!await isValidApkFile(finalDownloadedFile)) {
+      try {
+        if (await finalDownloadedFile.exists()) await finalDownloadedFile.delete();
+        if (await tempFile.exists()) await tempFile.delete();
+        if (await urlMetaFile.exists()) await urlMetaFile.delete();
+      } catch (_) {}
+      return OpenResult(
+        type: ResultType.error,
+        message: 'File APK yang terunduh rusak atau bukan arsip APK yang sah. Silakan coba unduh ulang.',
       );
     }
 

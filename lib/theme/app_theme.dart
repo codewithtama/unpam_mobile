@@ -1,3 +1,5 @@
+// Diperlukan untuk Shorebird Flutter 3.50+ (CupertinoPageTransitionsBuilder)
+// ignore: unnecessary_import
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 

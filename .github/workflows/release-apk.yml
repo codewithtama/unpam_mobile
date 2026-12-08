@@ -78,6 +78,9 @@ jobs:
             else
               shorebird release android --artifact apk --target-platform=android-arm64
               cp build/app/outputs/flutter-apk/*.apk build/dist-apks/
+              if [ -f build/dist-apks/app-release.apk ]; then
+                cp build/dist-apks/app-release.apk build/dist-apks/app-arm64-v8a-release.apk
+              fi
               echo "PATCH_ONLY=false" >> "$GITHUB_ENV"
             fi
           else
