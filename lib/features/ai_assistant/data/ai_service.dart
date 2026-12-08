@@ -29,7 +29,7 @@ class AiService {
       _discoveredModelsBySlot = {};
   final List<String> _lastProviderErrors = [];
   int _roundRobinOffset = 0;
-  DateTime? _rateLimitedUntil;
+  int _providerRoundRobinOffset = 0;
   String? _lastUsedAiLabel;
   int? _lastResponseDurationMs;
 
@@ -537,6 +537,28 @@ class AiService {
     );
   }
 
+  /// Mengembalikan daftar provider AI ber-API-key yang terpasang dengan urutan
+  /// rotasi Round-Robin agar seluruh AI terpasang mendapat giliran yang adil.
+  List<AiModelOption> getRotatedInstalledOptions({
+    Set<AiProviderType> excludeProviders = const {},
+    bool requireVision = false,
+  }) {
+    final installed = AiModelOption.availableModels.where((option) {
+      if (option.provider == AiProviderType.freeCloud) return false;
+      if (excludeProviders.contains(option.provider)) return false;
+      if (requireVision && !option.supportsVision) return false;
+      return _storage.getProviderKeyPool(option.provider).isNotEmpty;
+    }).toList();
+
+    if (installed.isEmpty) return const [];
+    final start = _providerRoundRobinOffset % installed.length;
+    _providerRoundRobinOffset = (_providerRoundRobinOffset + 1) % 100000;
+    return [
+      ...installed.sublist(start),
+      ...installed.sublist(0, start),
+    ];
+  }
+
   Future<AiMessage> _askAssistantNetwork({
     required String cleanPrompt,
     required bool hasImage,
@@ -547,122 +569,93 @@ class AiService {
     Uint8List? imageBytes,
     String? mimeType,
   }) async {
+    final strictMode = !_storage.isAiAutoFailoverEnabled();
+    final roundRobinAll = _storage.isAiRoundRobinAllEnabled();
 
-    final apiKey = _storage.getProviderApiKey(activeOption.provider);
-    final now = DateTime.now();
-    final inCooldown = _rateLimitedUntil != null && now.isBefore(_rateLimitedUntil!);
-
-    // JIKA USER MEMILIH MODEL DENGAN API KEY & MEMILIKI KEY VALID
-    if (activeOption.provider != AiProviderType.freeCloud &&
-        apiKey != null &&
-        apiKey.isNotEmpty &&
-        !inCooldown) {
-      try {
-        // Cek jika gambar dikirimkan ke model yang belum mendukung Vision
-        if (hasImage && !activeOption.supportsVision) {
-          // Jika ada kunci Gemini tersimpan, otomatis pinjam mata Vision Gemini
-          final geminiKey = _storage.getGeminiApiKey();
-          if (geminiKey != null && geminiKey.isNotEmpty) {
-            return await _askGemini(
-              apiKey: geminiKey,
-              prompt: cleanPrompt,
-              courseName: courseName,
-              imageBytes: imageBytes,
-              mimeType: mimeType,
-            );
-          }
-          return AiMessage(
-            id: DateTime.now().millisecondsSinceEpoch.toString(),
-            content:
-                'Model ${activeOption.name} berfokus pada penalaran teks murni dan belum mendukung input gambar screenshot secara langsung.\n\n'
-                '💡 Saran: Untuk menganalisis screenshot soal kuis dengan Vision OCR, pilih model **Google Gemini (3.8 Flash)** atau **Anthropic Claude (5.5)** melalui pemilih model di bagian atas.',
-            isUser: false,
-            timestamp: DateTime.now(),
-            relatedCourseName: courseName,
+    // Jika pengguna memilih Cloud AI gratis secara eksplisit, langsung ke Cloud AI
+    if (activeOption.provider == AiProviderType.freeCloud) {
+      if (hasImage) {
+        final geminiKey = _storage.getGeminiApiKey();
+        if (geminiKey != null && geminiKey.isNotEmpty) {
+          final msg = await _askGemini(
+            apiKey: geminiKey,
+            prompt: cleanPrompt,
+            courseName: courseName,
+            imageBytes: imageBytes,
+            mimeType: mimeType,
           );
+          _recordUsedAi('Gemini');
+          return msg;
         }
+        return AiMessage(
+          id: DateTime.now().millisecondsSinceEpoch.toString(),
+          content:
+              '[Screenshot Gambar Diterima]\n\n'
+              'Untuk membaca dan menganalisis soal kuis langsung dari screenshot gambar menggunakan Vision OCR, silakan masukkan API Key Gemini atau Claude Anda di menu pengaturan model (ikon kunci / model di kanan atas).\n\n'
+              'Catatan: Untuk pertanyaan berupa teks atau soal yang diekstrak langsung dari web portal LMS, Anda dapat langsung bertanya tanpa memerlukan API Key!',
+          isUser: false,
+          timestamp: DateTime.now(),
+          relatedCourseName: courseName,
+        );
+      }
 
-        final resultText = await _executeModelCall(
-          option: activeOption,
-          apiKey: apiKey,
+      final result = await _askFreeCloudAi(
+        prompt: cleanPrompt,
+        courseName: courseName,
+        allowInstalledKeyFallback: false,
+      );
+      _recordUsedAi('Cloud AI');
+      _cache[cacheKey] = result;
+      return result;
+    }
+
+    // Susun urutan kandidat provider:
+    // - Mode Round-Robin Semua AI: semua provider terpasang berputar adil di setiap request.
+    // - Mode AI Utama: activeOption di posisi #1, lalu failover memutar semua provider terpasang lain.
+    final candidates = <AiModelOption>[];
+    if (roundRobinAll) {
+      candidates.addAll(
+        getRotatedInstalledOptions(requireVision: hasImage),
+      );
+      if (candidates.isEmpty && !hasImage) {
+        candidates.addAll(getRotatedInstalledOptions());
+      }
+    }
+
+    if (candidates.isEmpty) {
+      if (_storage.getProviderKeyPool(activeOption.provider).isNotEmpty) {
+        candidates.add(activeOption);
+      }
+      if (!strictMode) {
+        candidates.addAll(
+          getRotatedInstalledOptions(
+            excludeProviders: {activeOption.provider},
+            requireVision: hasImage,
+          ),
+        );
+      }
+    }
+
+    // Jika input berupa gambar dan tidak ada provider Vision di kandidat, pinjam Gemini Vision bila ada
+    if (hasImage && candidates.every((opt) => !opt.supportsVision)) {
+      final geminiKey = _storage.getGeminiApiKey();
+      if (geminiKey != null && geminiKey.isNotEmpty && !strictMode) {
+        final msg = await _askGemini(
+          apiKey: geminiKey,
           prompt: cleanPrompt,
           courseName: courseName,
           imageBytes: imageBytes,
           mimeType: mimeType,
         );
-
-        final msg = _parseQuizAndBuildMessage(
-          resultText,
-          courseName,
-          allowQuizCards: isQuizGenerationRequest(cleanPrompt),
-        );
-        if (!hasImage) _cache[cacheKey] = msg;
+        _recordUsedAi('Gemini');
         return msg;
-      } on DioException catch (e) {
-        final code = e.response?.statusCode;
-        final strictMode = !_storage.isAiAutoFailoverEnabled();
-        if (strictMode) {
-          return AiMessage(
-            id: DateTime.now().millisecondsSinceEpoch.toString(),
-            content:
-                '[Error ${activeOption.shortName}] ${_friendlyProviderError(activeOption.shortName, e)}'
-                '${code != null ? " (HTTP $code)" : ""}\n\n'
-                'Mode "Kunci ke AI Terpilih" aktif sehingga tidak dialihkan ke AI lain.',
-            isUser: false,
-            timestamp: DateTime.now(),
-            relatedCourseName: courseName,
-          );
-        }
-        if (code == 429) {
-          _rateLimitedUntil = now.add(const Duration(seconds: 45));
-          if (!hasImage) {
-            return await _askFreeCloudAi(
-              prompt: cleanPrompt,
-              courseName: courseName,
-              rateLimitNotice:
-                  '[Info] Batas kuota ${activeOption.shortName} (Rate Limit 429) tercapai. Asisten otomatis beralih ke Cloud AI untuk menjawab soal Anda.\n\n',
-            );
-          }
-        } else if (code == 401 || code == 403) {
-          return AiMessage(
-            id: DateTime.now().millisecondsSinceEpoch.toString(),
-            content:
-                '[Error] API Key ${activeOption.shortName} Ditolak ($code)\n\n'
-                'Kunci API yang tersimpan tidak valid atau saldo akun habis. Silakan periksa kunci API Anda melalui tombol pengaturan model.',
-            isUser: false,
-            timestamp: DateTime.now(),
-            relatedCourseName: courseName,
-          );
-        }
-
-        // Fallback ke Cloud AI jika terjadi gangguan jaringan pada provider
-        if (!hasImage) {
-          return await _askFreeCloudAi(
-            prompt: cleanPrompt,
-            courseName: courseName,
-          );
-        }
-      } catch (e) {
-        if (!_storage.isAiAutoFailoverEnabled()) {
-          return AiMessage(
-            id: DateTime.now().millisecondsSinceEpoch.toString(),
-            content:
-                '[Error ${activeOption.shortName}] $e\n\n'
-                'Mode "Kunci ke AI Terpilih" aktif sehingga tidak dialihkan ke AI lain.',
-            isUser: false,
-            timestamp: DateTime.now(),
-            relatedCourseName: courseName,
-          );
-        }
-        if (!hasImage) {
-          return await _askFreeCloudAi(
-            prompt: cleanPrompt,
-            courseName: courseName,
-          );
-        }
+      }
+      if (candidates.isNotEmpty && !candidates.first.supportsVision) {
         return AiMessage(
           id: DateTime.now().millisecondsSinceEpoch.toString(),
-          content: 'Terjadi kendala saat menganalisis gambar: $e',
+          content:
+              'Model ${candidates.first.name} berfokus pada penalaran teks murni dan belum mendukung input gambar screenshot secara langsung.\n\n'
+              '💡 Saran: Untuk menganalisis screenshot soal kuis dengan Vision OCR, pilih atau pasang model yang mendukung gambar (seperti Google Gemini, OpenRouter, NVIDIA NIM, atau Claude).',
           isUser: false,
           timestamp: DateTime.now(),
           relatedCourseName: courseName,
@@ -670,24 +663,95 @@ class AiService {
       }
     }
 
-    // JIKA TIDAK ADA KEY ATAU MODEL FREE_CLOUD DIPILIH
-    if (hasImage) {
-      final geminiKey = _storage.getGeminiApiKey();
-      if (geminiKey != null && geminiKey.isNotEmpty) {
-        return await _askGemini(
-          apiKey: geminiKey,
-          prompt: cleanPrompt,
-          courseName: courseName,
-          imageBytes: imageBytes,
-          mimeType: mimeType,
-        );
+    String? rateLimitNotice;
+    DioException? lastDioErr;
+    Object? lastErr;
+    AiModelOption? failedPrimary;
+
+    for (final option in candidates) {
+      if (hasImage && !option.supportsVision) continue;
+      final pool = _rotatedKeyPool(_storage.getProviderKeyPool(option.provider));
+      for (final candidateKey in pool) {
+        if (isSlotInCooldown(option.provider, candidateKey)) continue;
+        try {
+          final resultText = await _executeModelCall(
+            option: option,
+            apiKey: candidateKey,
+            prompt: cleanPrompt,
+            courseName: courseName,
+            imageBytes: imageBytes,
+            mimeType: mimeType,
+          );
+          final content = rateLimitNotice != null && option.provider != activeOption.provider
+              ? '$rateLimitNotice${resultText.trim()}'
+              : resultText;
+          final msg = _parseQuizAndBuildMessage(
+            content,
+            courseName,
+            allowQuizCards: isQuizGenerationRequest(cleanPrompt),
+          ).copyWith(providerLabel: option.shortName);
+          if (!hasImage) _cache[cacheKey] = msg;
+          return msg;
+        } on DioException catch (e) {
+          lastDioErr = e;
+          failedPrimary ??= option;
+          final code = e.response?.statusCode;
+          if (code == 429) {
+            markSlotCooldown(option.provider, candidateKey);
+            rateLimitNotice ??=
+                '[Info] Batas kuota ${option.shortName} (Rate Limit 429) tercapai, otomatis dialihkan ke AI lain.\n\n';
+          }
+          if (strictMode && !roundRobinAll && option.provider == activeOption.provider) {
+            if (code == 401 || code == 403) {
+              return AiMessage(
+                id: DateTime.now().millisecondsSinceEpoch.toString(),
+                content:
+                    '[Error] API Key ${option.shortName} Ditolak ($code)\n\n'
+                    'Kunci API yang tersimpan tidak valid atau saldo akun habis. Silakan periksa kunci API Anda melalui tombol pengaturan model.',
+                isUser: false,
+                timestamp: DateTime.now(),
+                relatedCourseName: courseName,
+              );
+            }
+            return AiMessage(
+              id: DateTime.now().millisecondsSinceEpoch.toString(),
+              content:
+                  '[Error ${option.shortName}] ${_friendlyProviderError(option.shortName, e)}'
+                  '${code != null ? " (HTTP $code)" : ""}\n\n'
+                  'Mode "Kunci ke AI Terpilih" aktif sehingga tidak dialihkan ke AI lain.',
+              isUser: false,
+              timestamp: DateTime.now(),
+              relatedCourseName: courseName,
+            );
+          }
+          AppLogger.warn('AiService', '${option.shortName} error ($code): $e');
+        } catch (e) {
+          lastErr = e;
+          failedPrimary ??= option;
+          if (strictMode && !roundRobinAll && option.provider == activeOption.provider) {
+            return AiMessage(
+              id: DateTime.now().millisecondsSinceEpoch.toString(),
+              content:
+                  '[Error ${option.shortName}] $e\n\n'
+                  'Mode "Kunci ke AI Terpilih" aktif sehingga tidak dialihkan ke AI lain.',
+              isUser: false,
+              timestamp: DateTime.now(),
+              relatedCourseName: courseName,
+            );
+          }
+          AppLogger.warn('AiService', '${option.shortName} error: $e');
+        }
       }
+      if (strictMode && !roundRobinAll) break;
+    }
+
+    if (hasImage) {
+      final errDetail = lastDioErr != null
+          ? _friendlyProviderError(failedPrimary?.shortName ?? 'Vision', lastDioErr)
+          : (lastErr?.toString() ?? 'Semua provider Vision sedang sibuk atau belum terpasang.');
       return AiMessage(
         id: DateTime.now().millisecondsSinceEpoch.toString(),
-        content:
-            '[Screenshot Gambar Diterima]\n\n'
-            'Untuk membaca dan menganalisis soal kuis langsung dari screenshot gambar menggunakan Vision OCR, silakan masukkan API Key Gemini atau Claude Anda di menu pengaturan model (ikon kunci / model di kanan atas).\n\n'
-            'Catatan: Untuk pertanyaan berupa teks atau soal yang diekstrak langsung dari web portal LMS, Anda dapat langsung bertanya tanpa memerlukan API Key!',
+        content: 'Terjadi kendala saat menganalisis gambar: $errDetail',
         isUser: false,
         timestamp: DateTime.now(),
         relatedCourseName: courseName,
@@ -697,7 +761,10 @@ class AiService {
     final result = await _askFreeCloudAi(
       prompt: cleanPrompt,
       courseName: courseName,
+      rateLimitNotice: rateLimitNotice,
+      allowInstalledKeyFallback: false,
     );
+    _recordUsedAi('Cloud AI');
     _cache[cacheKey] = result;
     return result;
   }
@@ -1930,7 +1997,12 @@ class AiService {
               final retryRes = await _dio.post<Map<String, dynamic>>(
                 url,
                 data: bodyPlain,
-                options: Options(headers: {'Content-Type': 'application/json'}),
+                options: Options(
+                  headers: {
+                    'Content-Type': 'application/json',
+                    'x-goog-api-key': candidateKey,
+                  },
+                ),
               );
               final retryText = _extractGeminiAnswerText(retryRes.data);
               if (retryText.isNotEmpty) {
@@ -2311,11 +2383,12 @@ class AiService {
         '3. Melakukan pengujian serta evaluasi berkala agar solusi berjalan efektif dan efisien.';
   }
 
-  /// Engine Real Cloud LLM Bebas API Key + Auto-Failover ke semua API Key yang tersimpan
+  /// Engine Real Cloud LLM Bebas API Key (+ Opsional Auto-Failover ke key tersimpan)
   Future<AiMessage> _askFreeCloudAi({
     required String prompt,
     String? courseName,
     String? rateLimitNotice,
+    bool allowInstalledKeyFallback = false,
   }) async {
     final systemPrompt =
         'Anda adalah UNPAM AI, asisten akademik cerdas untuk mahasiswa Universitas Pamulang. '
@@ -2324,30 +2397,32 @@ class AiService {
         'Jika pertanyaan berupa tugas pemrograman, sertakan contoh kode yang benar dan penjelasannya. '
         'Konteks mata kuliah saat ini: ${courseName ?? "Umum Universitas Pamulang"}.';
 
-    // 1. Coba auto-failover ke provider manapun yang memiliki API key tersimpan
-    for (final option in AiModelOption.availableModels) {
-      if (option.provider == AiProviderType.freeCloud) continue;
-      final pool = _storage.getProviderKeyPool(option.provider);
-      for (final candidateKey in pool) {
-        try {
-          final answer = await _executeModelCall(
-            option: option,
-            apiKey: candidateKey,
-            prompt: prompt,
-            courseName: courseName,
-          );
-          if (answer.trim().isNotEmpty) {
-            final content = rateLimitNotice != null
-                ? '$rateLimitNotice${answer.trim()}'
-                : answer.trim();
-            return _parseQuizAndBuildMessage(
-              content,
-              courseName,
-              allowQuizCards: isQuizGenerationRequest(prompt),
+    // 1. Jika diizinkan, rotasikan ke seluruh provider ber-API-key yang terpasang
+    if (allowInstalledKeyFallback) {
+      for (final option in getRotatedInstalledOptions()) {
+        final pool = _rotatedKeyPool(_storage.getProviderKeyPool(option.provider));
+        for (final candidateKey in pool) {
+          if (isSlotInCooldown(option.provider, candidateKey)) continue;
+          try {
+            final answer = await _executeModelCall(
+              option: option,
+              apiKey: candidateKey,
+              prompt: prompt,
+              courseName: courseName,
             );
+            if (answer.trim().isNotEmpty) {
+              final content = rateLimitNotice != null
+                  ? '$rateLimitNotice${answer.trim()}'
+                  : answer.trim();
+              return _parseQuizAndBuildMessage(
+                content,
+                courseName,
+                allowQuizCards: isQuizGenerationRequest(prompt),
+              );
+            }
+          } catch (err) {
+            AppLogger.warn('AiService', err);
           }
-        } catch (err) {
-          AppLogger.warn('AiService', err);
         }
       }
     }
@@ -2494,7 +2569,7 @@ class AiService {
     );
   }
 
-  /// Menghubungi LLM aktif dengan cooldown 65s, rotasi round-robin, & penghematan token per tugas
+  /// Menghubungi LLM aktif dengan cooldown 65s, rotasi round-robin lintas semua AI terpasang, & penghematan token per tugas
   Future<({String text, AiProviderType provider, String label})?>
       _askRawLlmWithMeta({
     required String systemPrompt,
@@ -2508,100 +2583,150 @@ class AiService {
   }) async {
     final activeModelId = _storage.getActiveAiModelId();
     final activeOption = AiModelOption.getById(activeModelId);
+    final roundRobinAll = _storage.isAiRoundRobinAllEnabled();
     if (excludeProviders.isEmpty) {
       _lastProviderErrors.clear();
     }
 
-    // 1. Coba provider aktif beserta seluruh key di pool-nya (rotasi round-robin + skip cooldown 65s)
-    if (activeOption.provider != AiProviderType.freeCloud &&
-        !excludeProviders.contains(activeOption.provider)) {
-      final activePool =
-          _rotatedKeyPool(_storage.getProviderKeyPool(activeOption.provider));
-      if (activePool.isEmpty) {
-        _lastProviderErrors.add(
-          '${activeOption.shortName}: kunci AI belum diisi di pengaturan model.',
+    // Jika mode Round-Robin Semua AI Terpasang aktif (dan bukan mode free_cloud murni),
+    // putar seluruh provider terpasang secara adil di setiap permintaan.
+    if (roundRobinAll && activeOption.provider != AiProviderType.freeCloud) {
+      final rotatedOptions = getRotatedInstalledOptions(
+        excludeProviders: excludeProviders,
+      );
+      for (final option in rotatedOptions) {
+        final pool = _rotatedKeyPool(_storage.getProviderKeyPool(option.provider));
+        for (final key in pool) {
+          if (isSlotInCooldown(option.provider, key)) {
+            _lastProviderErrors.add(
+              '${option.shortName}: sedang menunggu jeda kuota.',
+            );
+            continue;
+          }
+          try {
+            final res = await _executeModelCall(
+              option: option,
+              apiKey: key,
+              prompt: userPrompt,
+              systemPromptOverride: systemPrompt,
+              temperature: temperature,
+              maxOutputTokens: maxOutputTokens,
+              jsonMode: jsonMode,
+              thinkingBudget: thinkingBudget,
+            );
+            if (res.trim().isNotEmpty) {
+              return (
+                text: res.trim(),
+                provider: option.provider,
+                label: option.shortName,
+              );
+            }
+          } on DioException catch (e) {
+            if (e.response?.statusCode == 429) {
+              markSlotCooldown(option.provider, key);
+            }
+            _lastProviderErrors.add(
+              _friendlyProviderError(option.shortName, e),
+            );
+          } catch (e) {
+            _lastProviderErrors.add(
+              _friendlyProviderError(option.shortName, e),
+            );
+          }
+        }
+      }
+    } else {
+      // 1. Coba provider aktif terlebih dahulu beserta seluruh key di pool-nya
+      if (activeOption.provider != AiProviderType.freeCloud &&
+          !excludeProviders.contains(activeOption.provider)) {
+        final activePool =
+            _rotatedKeyPool(_storage.getProviderKeyPool(activeOption.provider));
+        if (activePool.isEmpty) {
+          _lastProviderErrors.add(
+            '${activeOption.shortName}: kunci AI belum diisi di pengaturan model.',
+          );
+        }
+        for (final key in activePool) {
+          if (isSlotInCooldown(activeOption.provider, key)) {
+            _lastProviderErrors.add(
+              '${activeOption.shortName}: sedang menunggu jeda kuota.',
+            );
+            continue;
+          }
+          try {
+            final res = await _executeModelCall(
+              option: activeOption,
+              apiKey: key,
+              prompt: userPrompt,
+              systemPromptOverride: systemPrompt,
+              temperature: temperature,
+              maxOutputTokens: maxOutputTokens,
+              jsonMode: jsonMode,
+              thinkingBudget: thinkingBudget,
+            );
+            if (res.trim().isNotEmpty) {
+              return (
+                text: res.trim(),
+                provider: activeOption.provider,
+                label: activeOption.shortName,
+              );
+            }
+          } on DioException catch (e) {
+            if (e.response?.statusCode == 429) {
+              markSlotCooldown(activeOption.provider, key);
+            }
+            _lastProviderErrors.add(
+              _friendlyProviderError(activeOption.shortName, e),
+            );
+          } catch (e) {
+            _lastProviderErrors.add(
+              _friendlyProviderError(activeOption.shortName, e),
+            );
+          }
+        }
+      }
+
+      if (!_storage.isAiAutoFailoverEnabled() &&
+          activeOption.provider != AiProviderType.freeCloud) {
+        return null;
+      }
+
+      // 2. Auto-failover memutar ke semua provider lain yang memiliki API key tersimpan (bukan urutan statis)
+      if (activeOption.provider != AiProviderType.freeCloud) {
+        final failoverOptions = getRotatedInstalledOptions(
+          excludeProviders: {activeOption.provider, ...excludeProviders},
         );
-      }
-      for (final key in activePool) {
-        if (isSlotInCooldown(activeOption.provider, key)) {
-          _lastProviderErrors.add(
-            '${activeOption.shortName}: sedang menunggu jeda kuota.',
-          );
-          continue;
-        }
-        try {
-          final res = await _executeModelCall(
-            option: activeOption,
-            apiKey: key,
-            prompt: userPrompt,
-            systemPromptOverride: systemPrompt,
-            temperature: temperature,
-            maxOutputTokens: maxOutputTokens,
-            jsonMode: jsonMode,
-            thinkingBudget: thinkingBudget,
-          );
-          if (res.trim().isNotEmpty) {
-            return (
-              text: res.trim(),
-              provider: activeOption.provider,
-              label: activeOption.shortName,
-            );
+        for (final option in failoverOptions) {
+          final pool = _rotatedKeyPool(_storage.getProviderKeyPool(option.provider));
+          for (final key in pool) {
+            if (isSlotInCooldown(option.provider, key)) continue;
+            try {
+              final res = await _executeModelCall(
+                option: option,
+                apiKey: key,
+                prompt: userPrompt,
+                systemPromptOverride: systemPrompt,
+                temperature: temperature,
+                maxOutputTokens: maxOutputTokens,
+                jsonMode: jsonMode,
+                thinkingBudget: thinkingBudget,
+              );
+              if (res.trim().isNotEmpty) {
+                return (
+                  text: res.trim(),
+                  provider: option.provider,
+                  label: option.shortName,
+                );
+              }
+            } on DioException catch (e) {
+              if (e.response?.statusCode == 429) {
+                markSlotCooldown(option.provider, key);
+              }
+              _lastProviderErrors.add(_friendlyProviderError(option.shortName, e));
+            } catch (e) {
+              _lastProviderErrors.add(_friendlyProviderError(option.shortName, e));
+            }
           }
-        } on DioException catch (e) {
-          if (e.response?.statusCode == 429) {
-            markSlotCooldown(activeOption.provider, key);
-          }
-          _lastProviderErrors.add(
-            _friendlyProviderError(activeOption.shortName, e),
-          );
-        } catch (e) {
-          _lastProviderErrors.add(
-            _friendlyProviderError(activeOption.shortName, e),
-          );
-        }
-      }
-    }
-
-    if (!_storage.isAiAutoFailoverEnabled() &&
-        activeOption.provider != AiProviderType.freeCloud) {
-      return null;
-    }
-
-    // 2. Auto-failover ke provider lain yang memiliki API key tersimpan (Gemini / Groq / OpenRouter / dll)
-    for (final option in AiModelOption.availableModels) {
-      if (option.provider == AiProviderType.freeCloud ||
-          option.provider == activeOption.provider ||
-          excludeProviders.contains(option.provider)) {
-        continue;
-      }
-      final pool = _rotatedKeyPool(_storage.getProviderKeyPool(option.provider));
-      for (final key in pool) {
-        if (isSlotInCooldown(option.provider, key)) continue;
-        try {
-          final res = await _executeModelCall(
-            option: option,
-            apiKey: key,
-            prompt: userPrompt,
-            systemPromptOverride: systemPrompt,
-            temperature: temperature,
-            maxOutputTokens: maxOutputTokens,
-            jsonMode: jsonMode,
-            thinkingBudget: thinkingBudget,
-          );
-          if (res.trim().isNotEmpty) {
-            return (
-              text: res.trim(),
-              provider: option.provider,
-              label: option.shortName,
-            );
-          }
-        } on DioException catch (e) {
-          if (e.response?.statusCode == 429) {
-            markSlotCooldown(option.provider, key);
-          }
-          _lastProviderErrors.add(_friendlyProviderError(option.shortName, e));
-        } catch (e) {
-          _lastProviderErrors.add(_friendlyProviderError(option.shortName, e));
         }
       }
     }

@@ -362,6 +362,24 @@ class StorageService {
     await _preferences?.setBool('unpam_ai_auto_failover_enabled', enabled);
   }
 
+  bool isAiRoundRobinAllEnabled() {
+    final stored = _preferences?.getBool('unpam_ai_round_robin_all_enabled');
+    if (stored != null) return stored;
+    var installedCount = 0;
+    for (final option in AiModelOption.availableModels) {
+      if (option.provider == AiProviderType.freeCloud) continue;
+      if (hasProviderApiKey(option.provider)) {
+        installedCount++;
+        if (installedCount >= 2) return true;
+      }
+    }
+    return false;
+  }
+
+  Future<void> setAiRoundRobinAllEnabled(bool enabled) async {
+    await _preferences?.setBool('unpam_ai_round_robin_all_enabled', enabled);
+  }
+
   String getActiveAiModelId() {
     final stored = _preferences?.getString(ApiConstants.activeAiModelKey);
     if (stored != null && stored.isNotEmpty) return stored;

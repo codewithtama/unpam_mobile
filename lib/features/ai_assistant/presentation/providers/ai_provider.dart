@@ -38,6 +38,21 @@ class AiProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  bool get roundRobinAllEnabled => _storage.isAiRoundRobinAllEnabled();
+
+  Future<void> setRoundRobinAllEnabled(bool enabled) async {
+    await _storage.setAiRoundRobinAllEnabled(enabled);
+    notifyListeners();
+  }
+
+  int get installedProviderCount => AiModelOption.availableModels
+      .where(
+        (m) =>
+            m.provider != AiProviderType.freeCloud &&
+            _storage.hasProviderApiKey(m.provider),
+      )
+      .length;
+
   List<AiModelOption> get availableModels => AiModelOption.availableModels;
 
   bool get hasKeyForActiveModel {

@@ -128,7 +128,11 @@ class _AiModelConfigSheetState extends State<AiModelConfigSheet> {
     });
   }
 
-  Future<void> _handleSave(AiModelOption option, AiProvider aiProv) async {
+  Future<void> _handleSave(
+    AiModelOption option,
+    AiProvider aiProv, {
+    bool activate = true,
+  }) async {
     FocusScope.of(context).unfocus();
     final text = _keyController.text.trim();
     setState(() {
@@ -150,7 +154,9 @@ class _AiModelConfigSheetState extends State<AiModelConfigSheet> {
     });
 
     if (res.ok && text.isNotEmpty) {
-      await aiProv.setActiveModel(option.id);
+      if (activate) {
+        await aiProv.setActiveModel(option.id);
+      }
       await Future.delayed(const Duration(milliseconds: 550));
       if (mounted) {
         setState(() => _editingOption = null);
@@ -431,6 +437,34 @@ class _AiModelConfigSheetState extends State<AiModelConfigSheet> {
                           ),
                         ),
                         const SizedBox(width: 8),
+                        if (activeOption.id != aiProv.activeModel.id) ...[
+                          OutlinedButton(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: colors.textPrimary,
+                              side: BorderSide(color: colors.border),
+                              minimumSize: const Size(0, 48),
+                              padding: const EdgeInsets.symmetric(horizontal: 12),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                            onPressed: _isSaving
+                                ? null
+                                : () => _handleSave(
+                                      activeOption,
+                                      aiProv,
+                                      activate: false,
+                                    ),
+                            child: const Text(
+                              'Simpan',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                        ],
                         Expanded(
                           child: ElevatedButton.icon(
                             style: ElevatedButton.styleFrom(
@@ -456,8 +490,10 @@ class _AiModelConfigSheetState extends State<AiModelConfigSheet> {
                               _isSaving
                                   ? 'Memverifikasi...'
                                   : 'Simpan & Aktifkan',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
-                                fontSize: 14,
+                                fontSize: 13.5,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
@@ -831,6 +867,41 @@ class _AiModelConfigSheetState extends State<AiModelConfigSheet> {
             ],
           ),
         ),
+        if (installed.length >= 2)
+          Container(
+            margin: const EdgeInsets.only(bottom: 10),
+            decoration: BoxDecoration(
+              color: aiProv.roundRobinAllEnabled
+                  ? colors.accentMuted.withValues(alpha: 0.45)
+                  : colors.surfaceAlt,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: aiProv.roundRobinAllEnabled
+                    ? colors.accent.withValues(alpha: 0.45)
+                    : colors.border,
+              ),
+            ),
+            child: SwitchListTile.adaptive(
+              dense: true,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+              value: aiProv.roundRobinAllEnabled,
+              onChanged: (v) => aiProv.setRoundRobinAllEnabled(v),
+              title: Text(
+                'Putar Semua AI Terpasang (Bergiliran)',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: colors.textPrimary,
+                ),
+              ),
+              subtitle: Text(
+                aiProv.roundRobinAllEnabled
+                    ? '${installed.length} AI terpasang dipakai bergiliran tiap permintaan agar kuota merata (tidak hanya Groq/Gemini).'
+                    : 'Mati: prioritaskan ${aiProv.activeModel.shortName} sebagai AI utama.',
+                style: TextStyle(fontSize: 11, color: colors.textMuted),
+              ),
+            ),
+          ),
         Container(
           margin: const EdgeInsets.only(bottom: 10),
           decoration: BoxDecoration(
@@ -859,6 +930,41 @@ class _AiModelConfigSheetState extends State<AiModelConfigSheet> {
             ),
           ),
         ),
+        if (installed.length >= 2)
+          Container(
+            margin: const EdgeInsets.only(bottom: 10),
+            decoration: BoxDecoration(
+              color: aiProv.roundRobinAllEnabled
+                  ? colors.accentMuted.withValues(alpha: 0.45)
+                  : colors.surfaceAlt,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: aiProv.roundRobinAllEnabled
+                    ? colors.accent.withValues(alpha: 0.45)
+                    : colors.border,
+              ),
+            ),
+            child: SwitchListTile.adaptive(
+              dense: true,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+              value: aiProv.roundRobinAllEnabled,
+              onChanged: (v) => aiProv.setRoundRobinAllEnabled(v),
+              title: Text(
+                'Putar Semua AI Terpasang (Bergiliran)',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: colors.textPrimary,
+                ),
+              ),
+              subtitle: Text(
+                aiProv.roundRobinAllEnabled
+                    ? '${installed.length} AI terpasang dipakai bergiliran tiap permintaan agar kuota merata (tidak hanya Groq/Gemini).'
+                    : 'Mati: prioritaskan ${aiProv.activeModel.shortName} sebagai AI utama.',
+                style: TextStyle(fontSize: 11, color: colors.textMuted),
+              ),
+            ),
+          ),
         Container(
           margin: const EdgeInsets.only(bottom: 10),
           child: TextField(

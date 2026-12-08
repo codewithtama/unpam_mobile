@@ -1,6 +1,11 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.145 (Terbaru)
+## Versi 1.0.146 (Terbaru)
+- Menambahkan rotasi bergiliran (Round-Robin) ke **seluruh provider AI ber-API-key yang terpasang** (Gemini, Groq, OpenRouter, NVIDIA NIM, Mistral, Kimi, Cohere, dll.) sehingga semua AI kebagian giliran secara merata dan tidak menumpuk di Groq/Gemini saja, lengkap dengan toggle **"Putar Semua AI Terpasang (Bergiliran)"** dan tombol **"Simpan"** terpisah di editor API key.
+- Memperbaiki bug retry Gemini saat HTTP 400 (header `x-goog-api-key` kini ikut terkirim), mengubah cooldown rate-limit agar berlaku per-provider & per-key (bukan global), dan memastikan mode **The PAMs Cloud AI** memakai jalur Cloud AI tanpa diam-diam memakai kuota key pribadi.
+- Memperbaiki kontras & warna dialog **Pembaruan Tersedia! (Update OTA)** agar mengikuti tema Dark/Light Mode sepenuhnya sehingga judul, label, badge ukuran, dan kotak changelog terbaca jelas di mode gelap.
+
+## Versi 1.0.145
 - Memperbesar skala animasi infinity pada pull-to-refresh (`visualScale: 3.1` pada lingkaran ramping `50dp`) agar simbol animasi tampil tegas dan proporsional (~67% lebar lingkaran) menggantikan tampilan kecil akibat kanvas kosong 80% pada aset `refresh.lottie`, serta menyelaraskan skala default `refresh.lottie` di seluruh komponen loader.
 
 ## Versi 1.0.144

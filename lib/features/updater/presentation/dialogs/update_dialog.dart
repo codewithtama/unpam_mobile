@@ -123,6 +123,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
     final info = widget.updateInfo;
     String? dateStr;
     if (info.publishedAt != null) {
@@ -134,22 +135,27 @@ class _UpdateDialogState extends State<UpdateDialog> {
     }
 
     return AlertDialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      backgroundColor: colors.surface,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(color: colors.border),
+      ),
       contentPadding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
       titlePadding: EdgeInsets.zero,
       title: Container(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
         decoration: BoxDecoration(
-          color: context.appColors.accent.withOpacity(0.06),
+          color: colors.accent.withValues(alpha: 0.08),
           borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-          border: Border(bottom: BorderSide(color: AppTheme.cardBorder.withOpacity(0.5))),
+          border: Border(bottom: BorderSide(color: colors.border)),
         ),
         child: Row(
           children: [
             Container(
               padding: const EdgeInsets.all(4),
               decoration: BoxDecoration(
-                color: context.appColors.accent.withValues(alpha: 0.12),
+                color: colors.accent.withValues(alpha: 0.14),
                 borderRadius: BorderRadius.circular(12),
               ),
               child: const ThePamsLottie(
@@ -164,21 +170,21 @@ class _UpdateDialogState extends State<UpdateDialog> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
+                  Text(
                     'Pembaruan Tersedia!',
                     style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
-                      color: AppTheme.textDark,
+                      color: colors.textPrimary,
                     ),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     'v${info.currentVersion}  ➔  ${info.latestVersion}',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
-                      color: AppTheme.primaryLight,
+                      color: colors.accent,
                     ),
                   ),
                 ],
@@ -198,24 +204,28 @@ class _UpdateDialogState extends State<UpdateDialog> {
                 Expanded(
                   child: Text(
                     info.releaseTitle,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.bold,
-                      color: AppTheme.textDark,
+                      color: colors.textPrimary,
                     ),
                   ),
                 ),
                 if (info.formattedApkSize.isNotEmpty)
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                     decoration: BoxDecoration(
-                      color: Colors.grey.shade100,
+                      color: colors.surfaceAlt,
                       borderRadius: BorderRadius.circular(6),
-                      border: Border.all(color: AppTheme.cardBorder),
+                      border: Border.all(color: colors.border),
                     ),
                     child: Text(
                       info.formattedApkSize,
-                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppTheme.textMuted),
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                        color: colors.textMuted,
+                      ),
                     ),
                   ),
               ],
@@ -224,16 +234,16 @@ class _UpdateDialogState extends State<UpdateDialog> {
               const SizedBox(height: 2),
               Text(
                 'Dirilis pada $dateStr WIB',
-                style: const TextStyle(fontSize: 11, color: AppTheme.textMuted),
+                style: TextStyle(fontSize: 11, color: colors.textMuted),
               ),
             ],
             const SizedBox(height: 12),
-            const Text(
+            Text(
               'Apa yang baru di versi ini:',
               style: TextStyle(
                 fontSize: 12.5,
                 fontWeight: FontWeight.bold,
-                color: AppTheme.textDark,
+                color: colors.textPrimary,
               ),
             ),
             const SizedBox(height: 6),
@@ -241,28 +251,32 @@ class _UpdateDialogState extends State<UpdateDialog> {
               constraints: const BoxConstraints(maxHeight: 180),
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: AppTheme.bgGrey,
+                color: colors.surfaceAlt,
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppTheme.cardBorder),
+                border: Border.all(color: colors.border),
               ),
               child: SingleChildScrollView(
                 child: Text(
                   info.changelog.trim().isNotEmpty
                       ? info.changelog.trim()
                       : 'Peningkatan stabilitas dan perbaikan bug.',
-                  style: const TextStyle(fontSize: 12, height: 1.45, color: AppTheme.textDark),
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 1.45,
+                    color: colors.textPrimary,
+                  ),
                 ),
               ),
             ),
             const SizedBox(height: 8),
             Row(
               children: [
-                Icon(Icons.info_outline_rounded, size: 14, color: AppTheme.textMuted.withOpacity(0.85)),
+                Icon(Icons.info_outline_rounded, size: 14, color: colors.textMuted),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
                     'Tips: Jika muncul pesan "paket tidak valid", hapus (uninstall) versi lama di HP terlebih dahulu.',
-                    style: TextStyle(fontSize: 10.5, color: AppTheme.textMuted.withOpacity(0.85)),
+                    style: TextStyle(fontSize: 10.5, color: colors.textMuted),
                   ),
                 ),
               ],
@@ -274,8 +288,8 @@ class _UpdateDialogState extends State<UpdateDialog> {
                 value: _progress > 0 ? _progress : null,
                 minHeight: 8,
                 borderRadius: BorderRadius.circular(4),
-                backgroundColor: Colors.grey.shade200,
-                color: context.appColors.accent,
+                backgroundColor: colors.surfaceAlt,
+                color: colors.accent,
               ),
               const SizedBox(height: 6),
               Row(
@@ -283,12 +297,16 @@ class _UpdateDialogState extends State<UpdateDialog> {
                 children: [
                   Text(
                     '${(_progress * 100).toInt()}% Mengunduh...',
-                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: context.appColors.accent),
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.bold,
+                      color: colors.accent,
+                    ),
                   ),
                   if (_totalBytes > 0)
                     Text(
                       '${(_receivedBytes / (1024 * 1024)).toStringAsFixed(1)} / ${(_totalBytes / (1024 * 1024)).toStringAsFixed(1)} MB',
-                      style: const TextStyle(fontSize: 11, color: AppTheme.textMuted),
+                      style: TextStyle(fontSize: 11, color: colors.textMuted),
                     ),
                 ],
               ),
@@ -352,9 +370,9 @@ class _UpdateDialogState extends State<UpdateDialog> {
                   .skipUpdateVersion(widget.updateInfo.latestVersion);
               if (context.mounted) Navigator.pop(context);
             },
-            child: const Text(
+            child: Text(
               'Lewati',
-              style: TextStyle(color: AppTheme.textMuted, fontSize: 12),
+              style: TextStyle(color: colors.textMuted, fontSize: 12),
             ),
           ),
           TextButton(
@@ -362,7 +380,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
               await widget.updateService.snoozeUpdatePrompt();
               if (context.mounted) Navigator.pop(context);
             },
-            child: const Text('Nanti Saja', style: TextStyle(color: AppTheme.textMuted)),
+            child: Text('Nanti Saja', style: TextStyle(color: colors.textMuted)),
           ),
           if (_errorMessage != null)
             TextButton.icon(
@@ -372,7 +390,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
             ),
           ElevatedButton.icon(
             style: ElevatedButton.styleFrom(
-              backgroundColor: context.appColors.accent,
+              backgroundColor: colors.accent,
               foregroundColor: Colors.white,
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             ),
