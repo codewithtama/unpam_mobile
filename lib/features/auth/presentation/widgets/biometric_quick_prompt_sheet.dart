@@ -172,9 +172,15 @@ class _BiometricQuickPromptSheetState extends State<BiometricQuickPromptSheet> {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                   decoration: BoxDecoration(
-                    color: AppTheme.dangerRed.withOpacity(0.08),
+                    color: context.appColors.dangerMuted,
                     borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: AppTheme.dangerRed.withOpacity(0.3)),
+                    border: Border.all(
+                      color: Color.lerp(
+                        context.appColors.surface,
+                        AppTheme.dangerRed,
+                        0.3,
+                      )!,
+                    ),
                   ),
                   child: Row(
                     children: [
@@ -311,7 +317,7 @@ class _BenefitItem extends StatelessWidget {
         Container(
           padding: const EdgeInsets.all(6),
           decoration: BoxDecoration(
-            color: iconColor.withOpacity(0.12),
+            color: Color.lerp(context.appColors.surface, iconColor, 0.12)!,
             borderRadius: BorderRadius.circular(8),
           ),
           child: Icon(icon, color: iconColor, size: 16),

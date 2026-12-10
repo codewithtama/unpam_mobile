@@ -512,7 +512,7 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+      backgroundColor: context.appColors.surface,
       builder: (ctx) => ForumTopicPickerSheet(
         topics: thread.topics,
         activeTopicId: thread.topicId,
@@ -563,7 +563,7 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+      backgroundColor: context.appColors.surface,
       builder: (_) => const AiModelConfigSheet(),
     );
   }
@@ -587,7 +587,7 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
             ),
             Text(
               '${widget.sectionTitle} • ${widget.courseTitle}',
-              style: const TextStyle(fontSize: 11, color: Colors.white70),
+              style: const TextStyle(fontSize: 11, color: Color(0xFFDCE4FC)),
             ),
           ],
         ),
@@ -603,7 +603,7 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
                   vertical: 5,
                 ),
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.18),
+                  color: colors.headerChipBg,
                   borderRadius: BorderRadius.circular(18),
                 ),
                 child: Row(
@@ -660,7 +660,11 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
                             Container(
                               padding: const EdgeInsets.all(8),
                               decoration: BoxDecoration(
-                                color: Colors.teal.withValues(alpha: 0.12),
+                                color: Color.lerp(
+                                  colors.surface,
+                                  Colors.teal,
+                                  0.12,
+                                )!,
                                 borderRadius: BorderRadius.circular(10),
                               ),
                               child: const Icon(
@@ -696,8 +700,11 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
                                           vertical: 2,
                                         ),
                                         decoration: BoxDecoration(
-                                          color: Colors.teal
-                                              .withValues(alpha: 0.14),
+                                          color: Color.lerp(
+                                            colors.surface,
+                                            Colors.teal,
+                                            0.14,
+                                          )!,
                                           borderRadius:
                                               BorderRadius.circular(6),
                                         ),
@@ -1037,11 +1044,14 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
                                     vertical: 8,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: colors.accent.withValues(alpha: 0.1),
+                                    color: colors.accentMuted,
                                     borderRadius: BorderRadius.circular(14),
                                     border: Border.all(
-                                      color:
-                                          colors.accent.withValues(alpha: 0.3),
+                                      color: Color.lerp(
+                                        colors.surface,
+                                        colors.accent,
+                                        0.3,
+                                      )!,
                                     ),
                                   ),
                                   child: Row(
@@ -1144,7 +1154,7 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
                                   vertical: 3,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: colors.accent.withValues(alpha: 0.14),
+                                  color: colors.accentMuted,
                                   borderRadius: BorderRadius.circular(999),
                                 ),
                                 child: Row(
@@ -1179,8 +1189,7 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
                                         : null;
                                     return CircleAvatar(
                                       radius: 16,
-                                      backgroundColor: AppTheme.primaryLight
-                                          .withValues(alpha: 0.14),
+                                      backgroundColor: colors.accentMuted,
                                       backgroundImage: myPhoto != null
                                           ? MemoryImage(myPhoto)
                                           : null,
@@ -1229,8 +1238,11 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
                                                 vertical: 1.5,
                                               ),
                                               decoration: BoxDecoration(
-                                                color: Colors.teal
-                                                    .withValues(alpha: 0.14),
+                                                color: Color.lerp(
+                                                  colors.surface,
+                                                  Colors.teal,
+                                                  0.14,
+                                                )!,
                                                 borderRadius:
                                                     BorderRadius.circular(5),
                                               ),
@@ -1397,7 +1409,7 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
                                         color: colors.accent,
                                         width: 2,
                                       ),
-                                      color: colors.accent.withValues(alpha: 0.08),
+                                      color: colors.accentMuted,
                                     ),
                                     child: card,
                                   );
@@ -1415,8 +1427,7 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
                   message: 'Ke paling bawah',
                   child: Material(
                     color: colors.accent,
-                    elevation: 4,
-                    shadowColor: Colors.black26,
+                    elevation: 0,
                     shape: const CircleBorder(),
                     child: InkWell(
                       onTap: _scrollToBottom,
@@ -1468,10 +1479,14 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
                         vertical: 6,
                       ),
                       decoration: BoxDecoration(
-                        color: colors.accent.withValues(alpha: 0.1),
+                        color: colors.accentMuted,
                         borderRadius: BorderRadius.circular(10),
                         border: Border.all(
-                          color: colors.accent.withValues(alpha: 0.35),
+                          color: Color.lerp(
+                            colors.surface,
+                            colors.accent,
+                            0.35,
+                          )!,
                         ),
                       ),
                       child: Row(
@@ -1517,12 +1532,18 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
                         vertical: 6,
                       ),
                       decoration: BoxDecoration(
-                        color: _similarityReport!.verdictColor
-                            .withValues(alpha: 0.12),
+                        color: Color.lerp(
+                          colors.surface,
+                          _similarityReport!.verdictColor,
+                          0.12,
+                        )!,
                         borderRadius: BorderRadius.circular(10),
                         border: Border.all(
-                          color: _similarityReport!.verdictColor
-                              .withValues(alpha: 0.4),
+                          color: Color.lerp(
+                            colors.surface,
+                            _similarityReport!.verdictColor,
+                            0.4,
+                          )!,
                         ),
                       ),
                       child: Row(
@@ -1565,12 +1586,14 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
                                   vertical: 5,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: AppTheme.accentGold
-                                      .withValues(alpha: 0.14),
+                                  color: colors.warningMuted,
                                   borderRadius: BorderRadius.circular(999),
                                   border: Border.all(
-                                    color: AppTheme.accentGold
-                                        .withValues(alpha: 0.45),
+                                    color: Color.lerp(
+                                      colors.surface,
+                                      AppTheme.accentGold,
+                                      0.45,
+                                    )!,
                                   ),
                                 ),
                                 child: Text(
@@ -1651,8 +1674,11 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
                                         color: colors.surfaceAlt,
                                         borderRadius: BorderRadius.circular(10),
                                         border: Border.all(
-                                          color: colors.accent
-                                              .withValues(alpha: 0.45),
+                                          color: Color.lerp(
+                                            colors.surfaceAlt,
+                                            colors.accent,
+                                            0.45,
+                                          )!,
                                         ),
                                       ),
                                       child: ClipRRect(

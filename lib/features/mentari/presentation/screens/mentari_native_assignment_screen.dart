@@ -588,7 +588,7 @@ class _MentariNativeAssignmentScreenState
                     Container(
                       padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(
-                        color: AppTheme.accentGold.withValues(alpha: 0.15),
+                        color: context.appColors.warningMuted,
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: const Icon(

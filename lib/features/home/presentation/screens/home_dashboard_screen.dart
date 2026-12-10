@@ -525,8 +525,11 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen>
                                 Icon(
                                   Icons.task_alt_rounded,
                                   size: 44,
-                                  color: AppTheme.successGreen
-                                      .withValues(alpha: 0.85),
+                                  color: Color.lerp(
+                                    colors.surface,
+                                    AppTheme.successGreen,
+                                    0.85,
+                                  )!,
                                 ),
                                 const SizedBox(height: 8),
                                 Text(
@@ -1074,7 +1077,7 @@ class _HomeHeader extends StatelessWidget {
         color: colors.accentMuted,
         shape: BoxShape.circle,
         border: Border.all(
-          color: colors.accent.withValues(alpha: 0.28),
+          color: Color.lerp(colors.accentMuted, colors.accent, 0.28)!,
           width: 1.5,
         ),
       ),
@@ -1355,10 +1358,9 @@ class _ForumReplyHomeCard extends StatelessWidget {
                         vertical: 2,
                       ),
                       decoration: BoxDecoration(
-                        color: (isLecturer
-                                ? AppTheme.accentGold
-                                : colors.accent)
-                            .withValues(alpha: 0.14),
+                        color: isLecturer
+                            ? colors.warningMuted
+                            : colors.accentMuted,
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: Text(
@@ -1514,10 +1516,10 @@ class HomeCourseListSkeleton extends StatelessWidget {
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           decoration: BoxDecoration(
-            color: colors.accentMuted.withValues(alpha: 0.65),
+            color: colors.accentMuted,
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
-              color: colors.accent.withValues(alpha: 0.2),
+              color: Color.lerp(colors.surface, colors.accent, 0.2)!,
             ),
           ),
           child: Row(
@@ -1959,7 +1961,8 @@ class _VerticalCourseCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(18),
       ),
       child: Material(
-        color: Colors.transparent,
+        color: tone.background,
+        borderRadius: BorderRadius.circular(18),
         child: InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(18),
@@ -1970,7 +1973,7 @@ class _VerticalCourseCard extends StatelessWidget {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                 decoration: BoxDecoration(
-                  color: tone.accent.withValues(alpha: 0.08),
+                  color: Color.lerp(tone.background, tone.accent, 0.08)!,
                   borderRadius:
                       const BorderRadius.vertical(top: Radius.circular(18)),
                 ),
@@ -2009,7 +2012,7 @@ class _VerticalCourseCard extends StatelessWidget {
                           vertical: 3,
                         ),
                         decoration: BoxDecoration(
-                          color: accentColor.withValues(alpha: 0.14),
+                          color: Color.lerp(tone.background, accentColor, 0.14)!,
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: Text(
@@ -2118,10 +2121,10 @@ class _MiniStepChip extends StatelessWidget {
     final Color bg;
     if (done) {
       fg = AppTheme.successGreen;
-      bg = AppTheme.successGreen.withValues(alpha: 0.12);
+      bg = colors.successMuted;
     } else if (isWarning) {
       fg = AppTheme.accentGold;
-      bg = AppTheme.accentGold.withValues(alpha: 0.14);
+      bg = colors.warningMuted;
     } else {
       fg = colors.textMuted;
       bg = colors.surfaceAlt;
@@ -2273,7 +2276,7 @@ class AiApiKeyReminderBanner extends StatelessWidget {
             width: 34,
             height: 34,
             decoration: BoxDecoration(
-              color: colors.accent.withValues(alpha: 0.12),
+              color: colors.accentMuted,
               borderRadius: BorderRadius.circular(10),
             ),
             child: Icon(

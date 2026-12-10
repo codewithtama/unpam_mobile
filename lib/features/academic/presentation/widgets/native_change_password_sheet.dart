@@ -14,7 +14,7 @@ class NativeChangePasswordSheet extends StatefulWidget {
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       builder: (_) => const NativeChangePasswordSheet(),
     );
   }

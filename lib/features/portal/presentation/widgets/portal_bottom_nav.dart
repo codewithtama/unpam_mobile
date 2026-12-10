@@ -64,15 +64,6 @@ class PortalBottomNav extends StatelessWidget {
           border: Border(
             top: BorderSide(color: colors.border, width: 1.0),
           ),
-          boxShadow: [
-            BoxShadow(
-              color: isDark
-                  ? Colors.black.withValues(alpha: 0.36)
-                  : const Color(0xFF0F172A).withValues(alpha: 0.06),
-              blurRadius: 16,
-              offset: const Offset(0, -4),
-            ),
-          ],
         ),
         child: SizedBox(
           height: 66,

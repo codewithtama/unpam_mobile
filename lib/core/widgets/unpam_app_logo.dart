@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../theme/app_theme.dart';
 
 /// Widget reusable untuk menampilkan logo resmi ekosistem Satu UNPAM
 /// (`assets/logos/*.png`) dengan fallback aman ke [IconData].
@@ -27,7 +28,8 @@ class UnpamAppLogo extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final effectivePadding = padding ?? (size * 0.14);
-    final bg = containerColor ?? fallbackColor.withValues(alpha: 0.12);
+    final bg = containerColor ??
+        Color.lerp(context.appColors.surface, fallbackColor, 0.12)!;
     final path = assetPath;
 
     return Container(

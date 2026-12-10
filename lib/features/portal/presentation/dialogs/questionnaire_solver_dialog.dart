@@ -289,7 +289,7 @@ class _QuestionnaireSolverDialogState extends State<QuestionnaireSolverDialog> {
                     return Container(
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
-                        color: Colors.amber.shade50.withOpacity(0.5),
+                        color: const Color(0xFFFFFBF0),
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(color: Colors.amber.shade300),
                       ),
@@ -347,13 +347,6 @@ class _QuestionnaireSolverDialogState extends State<QuestionnaireSolverDialog> {
                       color: Colors.white,
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(color: Colors.grey.shade200),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withOpacity(0.02),
-                          blurRadius: 4,
-                          offset: const Offset(0, 2),
-                        ),
-                      ],
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -428,15 +421,9 @@ class _QuestionnaireSolverDialogState extends State<QuestionnaireSolverDialog> {
             // Bottom Action Buttons
             Container(
               padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
-              decoration: BoxDecoration(
+              decoration: const BoxDecoration(
                 color: Colors.white,
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.05),
-                    blurRadius: 6,
-                    offset: const Offset(0, -2),
-                  ),
-                ],
+                border: Border(top: BorderSide(color: AppTheme.cardBorder)),
               ),
               child: Row(
                 children: [

@@ -48,9 +48,10 @@ class LiquidGlassScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
     return LiquidGlassBackground(
       child: Scaffold(
-        backgroundColor: Colors.transparent,
+        backgroundColor: colors.canvas,
         appBar: appBar,
         body: body,
         floatingActionButton: floatingActionButton,
@@ -91,7 +92,6 @@ class LiquidGlassSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    final isDark = context.isDarkMode;
 
     return Container(
       width: width,
@@ -105,15 +105,6 @@ class LiquidGlassSurface extends StatelessWidget {
           color: colors.border,
           width: 1.0,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: isDark
-                ? Colors.black.withValues(alpha: 0.24)
-                : const Color(0xFF0F172A).withValues(alpha: 0.04),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
       ),
       child: child,
     );
@@ -139,14 +130,19 @@ class GlassAppIconBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
     final isDark = context.isDarkMode;
     final radius = size * 0.28;
-    final bgColor = isDark
-        ? color.withValues(alpha: 0.18)
-        : color.withValues(alpha: 0.11);
-    final borderColor = isDark
-        ? color.withValues(alpha: 0.28)
-        : color.withValues(alpha: 0.16);
+    final bgColor = Color.lerp(
+      colors.surface,
+      color,
+      isDark ? 0.18 : 0.11,
+    )!;
+    final borderColor = Color.lerp(
+      colors.surface,
+      color,
+      isDark ? 0.28 : 0.16,
+    )!;
 
     return Container(
       width: size,

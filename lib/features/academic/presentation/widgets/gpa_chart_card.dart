@@ -319,7 +319,7 @@ class _DualGpaChartPainter extends CustomPainter {
     final chartH = math.max(10.0, size.height - topPad - bottomPad);
 
     final gridPaint = Paint()
-      ..color = gridColor.withValues(alpha: 0.65)
+      ..color = Color.lerp(surfaceColor, gridColor, 0.65)!
       ..strokeWidth = 1;
 
     final textStyle = TextStyle(
@@ -375,8 +375,8 @@ class _DualGpaChartPainter extends CustomPainter {
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
             colors: [
-              color.withValues(alpha: 0.22),
-              color.withValues(alpha: 0.02),
+              Color.lerp(surfaceColor, color, 0.22)!,
+              Color.lerp(surfaceColor, color, 0.02)!,
             ],
           ).createShader(Rect.fromLTWH(leftPad, topPad, chartW, chartH));
         canvas.drawPath(fillPath, fillPaint);

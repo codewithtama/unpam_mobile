@@ -374,7 +374,7 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
         portal.academicHistory.isLoading;
 
     return Container(
-      color: Colors.transparent,
+      color: colors.canvas,
       child: ThePamsRefreshIndicator(
         color: colors.accent,
         onRefresh: _refresh,
@@ -404,14 +404,7 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
                               shape: BoxShape.circle,
                               color: colors.surface,
                               border:
-                                  Border.all(color: colors.surface, width: 4),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withValues(alpha: 0.12),
-                                  blurRadius: 12,
-                                  offset: const Offset(0, 4),
-                                ),
-                              ],
+                                  Border.all(color: colors.border, width: 3),
                             ),
                             child: CircleAvatar(
                               backgroundColor: colors.accentMuted,
@@ -973,7 +966,7 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
                             width: 42,
                             height: 42,
                             decoration: BoxDecoration(
-                              color: AppTheme.accentGold.withValues(alpha: 0.14),
+                              color: colors.warningMuted,
                               borderRadius: BorderRadius.circular(12),
                             ),
                             child: const Icon(
@@ -1040,8 +1033,7 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
                             width: 42,
                             height: 42,
                             decoration: BoxDecoration(
-                              color:
-                                  AppTheme.successGreen.withValues(alpha: 0.14),
+                              color: colors.successMuted,
                               borderRadius: BorderRadius.circular(12),
                             ),
                             child: const Icon(
@@ -1268,7 +1260,7 @@ class _ProfileMetricCard extends StatelessWidget {
               width: 34,
               height: 34,
               decoration: BoxDecoration(
-                color: tone.accent.withValues(alpha: 0.14),
+                color: Color.lerp(tone.background, tone.accent, 0.14)!,
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Icon(icon, color: tone.accent, size: 18),
@@ -1509,7 +1501,7 @@ class _AboutDeveloperDialogState extends State<AboutDeveloperDialog> {
             width: 38,
             height: 38,
             decoration: BoxDecoration(
-              color: context.appColors.accent.withValues(alpha: 0.12),
+              color: colors.accentMuted,
               borderRadius: BorderRadius.circular(10),
             ),
             child: Icon(

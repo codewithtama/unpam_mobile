@@ -731,7 +731,7 @@ class _SsoAuthModalState extends State<SsoAuthModal> {
               _currentStepText,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 11, color: Colors.white70),
+              style: const TextStyle(fontSize: 11, color: Color(0xFFDCE4FC)),
             ),
           ],
         ),
@@ -793,7 +793,11 @@ class _SsoAuthModalState extends State<SsoAuthModal> {
                 width: double.infinity,
                 padding: const EdgeInsets.fromLTRB(12, 7, 8, 7),
                 decoration: BoxDecoration(
-                  color: context.appColors.accent.withValues(alpha: 0.08),
+                  color: Color.lerp(
+                    colors.surface,
+                    context.appColors.accent,
+                    0.08,
+                  )!,
                   border: Border(bottom: BorderSide(color: colors.border)),
                 ),
                 child: Row(
@@ -855,7 +859,7 @@ class _SsoAuthModalState extends State<SsoAuthModal> {
               LinearProgressIndicator(
                 value: _progress > 0 ? _progress / 100.0 : null,
                 minHeight: 3,
-                backgroundColor: Colors.transparent,
+                backgroundColor: colors.surfaceAlt,
                 color: AppTheme.accentGold,
               ),
             Expanded(
@@ -898,7 +902,7 @@ class _SsoAuthModalState extends State<SsoAuthModal> {
                     ),
                   if (_finished)
                     Container(
-                      color: colors.surface.withValues(alpha: 0.94),
+                      color: colors.surface,
                       alignment: Alignment.center,
                       child: Column(
                         mainAxisSize: MainAxisSize.min,

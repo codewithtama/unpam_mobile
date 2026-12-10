@@ -286,9 +286,8 @@ class InPageQuickActionPill extends StatelessWidget {
         scale: isDragging ? 1.05 : 1.0,
         duration: const Duration(milliseconds: 150),
         child: Material(
-          elevation: isDragging ? 10 : (isContextual ? 6 : 4),
+          elevation: 0,
           borderRadius: BorderRadius.circular(22),
-          shadowColor: bgColor.withOpacity(0.45),
           color: bgColor,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 200),
@@ -301,8 +300,8 @@ class InPageQuickActionPill extends StatelessWidget {
                 color: isDragging
                     ? AppTheme.accentGold
                     : (isContextual
-                        ? AppTheme.accentGold.withOpacity(0.9)
-                        : AppTheme.accentGold.withOpacity(0.4)),
+                        ? Color.lerp(bgColor, AppTheme.accentGold, 0.9)!
+                        : Color.lerp(bgColor, AppTheme.accentGold, 0.4)!),
                 width: isDragging || isContextual ? 1.5 : 1.0,
               ),
             ),
@@ -313,7 +312,7 @@ class InPageQuickActionPill extends StatelessWidget {
                 Icon(
                   Icons.drag_indicator_rounded,
                   size: 14,
-                  color: Colors.white.withOpacity(0.55),
+                  color: Color.lerp(bgColor, Colors.white, 0.55)!,
                 ),
                 const SizedBox(width: 4),
 
@@ -377,7 +376,7 @@ class InPageQuickActionPill extends StatelessWidget {
                   height: 16,
                   width: 1,
                   margin: const EdgeInsets.symmetric(horizontal: 4),
-                  color: Colors.white.withOpacity(0.2),
+                  color: Color.lerp(bgColor, Colors.white, 0.2)!,
                 ),
 
                 // Tombol Menu Semua Tools AI
@@ -393,7 +392,7 @@ class InPageQuickActionPill extends StatelessWidget {
                       padding: const EdgeInsets.all(3),
                       child: Icon(
                         isContextual ? Icons.apps_rounded : Icons.more_vert_rounded,
-                        color: Colors.white.withOpacity(0.85),
+                        color: Color.lerp(bgColor, Colors.white, 0.85)!,
                         size: 16,
                       ),
                     ),
@@ -431,9 +430,9 @@ class ContextualQuickActionBanner extends StatelessWidget {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-      decoration: BoxDecoration(
-        color: AppTheme.accentGoldLight.withOpacity(0.65),
-        border: const Border(
+      decoration: const BoxDecoration(
+        color: Color(0xFFFEF7DC),
+        border: Border(
           bottom: BorderSide(color: AppTheme.cardBorder, width: 1),
         ),
       ),

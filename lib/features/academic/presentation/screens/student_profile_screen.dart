@@ -201,7 +201,11 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
                         : () => _reloadStudentPhoto(portal),
                     child: CircleAvatar(
                       radius: 34,
-                      backgroundColor: colors.accent.withValues(alpha: 0.16),
+                      backgroundColor: Color.lerp(
+                        colors.surface,
+                        colors.accent,
+                        0.16,
+                      )!,
                       child: CircleAvatar(
                         radius: 31,
                         backgroundColor: colors.accentMuted,
@@ -464,7 +468,7 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
           Container(
             padding: const EdgeInsets.all(7),
             decoration: BoxDecoration(
-              color: iconColor.withValues(alpha: 0.14),
+              color: Color.lerp(colors.surface, iconColor, 0.14)!,
               borderRadius: BorderRadius.circular(10),
             ),
             child: Icon(icon, size: 19, color: iconColor),
@@ -771,7 +775,7 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: accentColor.withValues(alpha: 0.14),
+        color: Color.lerp(colors.surface, accentColor, 0.14)!,
         borderRadius: BorderRadius.circular(8),
       ),
       child: Row(
@@ -970,7 +974,7 @@ class _StudentProfileScreenState extends State<StudentProfileScreen> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             decoration: BoxDecoration(
-              color: tone.accent.withValues(alpha: 0.08),
+              color: Color.lerp(tone.background, tone.accent, 0.08)!,
               borderRadius:
                   const BorderRadius.vertical(top: Radius.circular(18)),
             ),

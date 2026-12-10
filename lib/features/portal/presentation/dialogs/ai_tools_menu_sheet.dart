@@ -45,7 +45,7 @@ class AiToolsMenuSheet extends StatelessWidget {
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+      backgroundColor: context.appColors.surface,
       builder: (ctx) => AiToolsMenuSheet(
         isMyUnpam: isMyUnpam,
         pageTitle: pageTitle,
@@ -271,7 +271,7 @@ class AiToolsMenuSheet extends StatelessWidget {
         leading: Container(
           padding: const EdgeInsets.all(10),
           decoration: BoxDecoration(
-            color: iconColor.withValues(alpha: 0.14),
+            color: Color.lerp(colors.surface, iconColor, 0.14)!,
             shape: BoxShape.circle,
           ),
           child: Icon(icon, color: iconColor, size: 22),

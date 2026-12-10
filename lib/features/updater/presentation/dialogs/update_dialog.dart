@@ -146,7 +146,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
       title: Container(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
         decoration: BoxDecoration(
-          color: colors.accent.withValues(alpha: 0.08),
+          color: colors.surfaceAlt,
           borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
           border: Border(bottom: BorderSide(color: colors.border)),
         ),
@@ -155,7 +155,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
             Container(
               padding: const EdgeInsets.all(4),
               decoration: BoxDecoration(
-                color: colors.accent.withValues(alpha: 0.14),
+                color: colors.accentMuted,
                 borderRadius: BorderRadius.circular(12),
               ),
               child: const ThePamsLottie(
@@ -340,9 +340,11 @@ class _UpdateDialogState extends State<UpdateDialog> {
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: AppTheme.dangerRed.withOpacity(0.08),
+                  color: colors.dangerMuted,
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: AppTheme.dangerRed.withOpacity(0.3)),
+                  border: Border.all(
+                    color: Color.lerp(colors.surface, AppTheme.dangerRed, 0.3)!,
+                  ),
                 ),
                 child: Row(
                   children: [

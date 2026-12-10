@@ -348,7 +348,11 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
             child: LinearProgressIndicator(
               value: totalPertemuan == 0 ? 0.0 : overallPct / 100.0,
               minHeight: 6,
-              backgroundColor: summaryTone.accent.withValues(alpha: 0.16),
+              backgroundColor: Color.lerp(
+                summaryTone.background,
+                summaryTone.accent,
+                0.16,
+              )!,
               valueColor: AlwaysStoppedAnimation<Color>(summaryTone.accent),
             ),
           ),
@@ -690,17 +694,17 @@ class _MeetingTile extends StatelessWidget {
     final String badgeText;
 
     if (meeting.isAttended) {
-      badgeBg = AppTheme.successGreen.withValues(alpha: 0.14);
+      badgeBg = colors.successMuted;
       badgeFg = AppTheme.successGreen;
       badgeIcon = Icons.check_rounded;
       badgeText = 'HADIR';
     } else if (meeting.isAbsent) {
-      badgeBg = AppTheme.dangerRed.withValues(alpha: 0.14);
+      badgeBg = colors.dangerMuted;
       badgeFg = AppTheme.dangerRed;
       badgeIcon = Icons.cancel_outlined;
       badgeText = 'ALPA';
     } else {
-      badgeBg = AppTheme.accentGold.withValues(alpha: 0.15);
+      badgeBg = colors.warningMuted;
       badgeFg = AppTheme.accentGold;
       badgeIcon = Icons.schedule_rounded;
       badgeText = 'BELUM';

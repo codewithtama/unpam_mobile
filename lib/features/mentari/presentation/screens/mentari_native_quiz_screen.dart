@@ -582,7 +582,7 @@ class _MentariNativeQuizScreenState extends State<MentariNativeQuizScreen> {
                   width: double.infinity,
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: AppTheme.successGreen.withValues(alpha: 0.12),
+                    color: context.appColors.successMuted,
                     borderRadius: BorderRadius.circular(14),
                   ),
                   child: Column(
@@ -628,7 +628,7 @@ class _MentariNativeQuizScreenState extends State<MentariNativeQuizScreen> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+      backgroundColor: context.appColors.surface,
       builder: (_) => const AiModelConfigSheet(),
     );
   }
@@ -662,7 +662,7 @@ class _MentariNativeQuizScreenState extends State<MentariNativeQuizScreen> {
             ),
             Text(
               '${widget.sectionTitle} • ${widget.courseTitle}',
-              style: const TextStyle(fontSize: 11, color: Colors.white70),
+              style: const TextStyle(fontSize: 11, color: Color(0xFFDCE4FC)),
             ),
           ],
         ),
@@ -678,7 +678,7 @@ class _MentariNativeQuizScreenState extends State<MentariNativeQuizScreen> {
                   vertical: 5,
                 ),
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.18),
+                  color: colors.headerChipBg,
                   borderRadius: BorderRadius.circular(18),
                 ),
                 child: Row(
@@ -710,7 +710,7 @@ class _MentariNativeQuizScreenState extends State<MentariNativeQuizScreen> {
               decoration: BoxDecoration(
                 color: _remainingSeconds < 60
                     ? AppTheme.dangerRed
-                    : Colors.white.withValues(alpha: 0.18),
+                    : colors.headerChipBg,
                 borderRadius: BorderRadius.circular(20),
               ),
               child: Row(
@@ -903,8 +903,7 @@ class _MentariNativeQuizScreenState extends State<MentariNativeQuizScreen> {
                           color: isCurrent
                               ? AppTheme.primaryLight
                               : (isAnswered
-                                  ? AppTheme.successGreen
-                                      .withValues(alpha: 0.16)
+                                  ? colors.successMuted
                                   : colors.surfaceAlt),
                           shape: BoxShape.circle,
                           border: Border.all(
@@ -1125,7 +1124,11 @@ class _MentariNativeQuizScreenState extends State<MentariNativeQuizScreen> {
                               decoration: BoxDecoration(
                                 color: isSelected
                                     ? tone.accent
-                                    : colors.surface.withValues(alpha: 0.78),
+                                    : Color.lerp(
+                                        tone.background,
+                                        colors.surface,
+                                        0.78,
+                                      )!,
                                 borderRadius: BorderRadius.circular(12),
                                 border: isAiRec && !isSelected
                                     ? Border.all(

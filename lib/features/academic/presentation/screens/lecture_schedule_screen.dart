@@ -226,7 +226,7 @@ class _LectureScheduleScreenState extends State<LectureScheduleScreen> {
           duration: const Duration(milliseconds: 160),
           padding: const EdgeInsets.symmetric(vertical: 9),
           decoration: BoxDecoration(
-            color: isSelected ? colors.accent : Colors.transparent,
+            color: isSelected ? colors.accent : colors.surfaceAlt,
             borderRadius: BorderRadius.circular(10),
           ),
           child: Center(
@@ -295,7 +295,8 @@ class _LectureScheduleScreenState extends State<LectureScheduleScreen> {
         borderRadius: BorderRadius.circular(18),
       ),
       child: Material(
-        color: Colors.transparent,
+        color: tone.background,
+        borderRadius: BorderRadius.circular(18),
         child: InkWell(
           borderRadius: BorderRadius.circular(18),
           onTap: () => _openCourseMeetings(item),
@@ -305,7 +306,7 @@ class _LectureScheduleScreenState extends State<LectureScheduleScreen> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             decoration: BoxDecoration(
-              color: tone.accent.withValues(alpha: 0.08),
+              color: Color.lerp(tone.background, tone.accent, 0.08)!,
               borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
             ),
             child: Row(
@@ -341,7 +342,7 @@ class _LectureScheduleScreenState extends State<LectureScheduleScreen> {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
-                    color: modeColor.withValues(alpha: 0.14),
+                    color: Color.lerp(tone.background, modeColor, 0.14)!,
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Row(

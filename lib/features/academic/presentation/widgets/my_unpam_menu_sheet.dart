@@ -27,7 +27,7 @@ class MyUnpamMenuSheet extends StatelessWidget {
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+      backgroundColor: context.appColors.surface,
       builder: (_) => MyUnpamMenuSheet(
         onOpenHome: onOpenHome,
         onOpenAiTools: onOpenAiTools,
@@ -252,7 +252,7 @@ class _MyUnpamExpandableGroup extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.appColors;
     return Theme(
-      data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+      data: Theme.of(context).copyWith(dividerColor: colors.surface),
       child: ExpansionTile(
         initiallyExpanded: initiallyExpanded,
         tilePadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
@@ -305,7 +305,7 @@ class _MyUnpamSubItem extends StatelessWidget {
               width: 6,
               height: 6,
               decoration: BoxDecoration(
-                color: colors.accent.withValues(alpha: 0.65),
+                color: Color.lerp(colors.surface, colors.accent, 0.65)!,
                 shape: BoxShape.circle,
               ),
             ),

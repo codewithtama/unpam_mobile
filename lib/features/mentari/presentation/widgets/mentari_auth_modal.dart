@@ -412,7 +412,7 @@ class _MentariAuthModalState extends State<MentariAuthModal> {
               _statusText,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 11, color: Colors.white70),
+              style: const TextStyle(fontSize: 11, color: Color(0xFFDCE4FC)),
             ),
           ],
         ),
@@ -443,7 +443,7 @@ class _MentariAuthModalState extends State<MentariAuthModal> {
               LinearProgressIndicator(
                 value: _progress > 0 ? _progress / 100.0 : null,
                 minHeight: 3,
-                backgroundColor: Colors.transparent,
+                backgroundColor: colors.surfaceAlt,
                 color: AppTheme.accentGold,
               ),
             Expanded(
@@ -488,7 +488,7 @@ class _MentariAuthModalState extends State<MentariAuthModal> {
                     ),
                   if (_sessionCaptured)
                     Container(
-                      color: colors.surface.withValues(alpha: 0.94),
+                      color: colors.surface,
                       alignment: Alignment.center,
                       child: Column(
                         mainAxisSize: MainAxisSize.min,

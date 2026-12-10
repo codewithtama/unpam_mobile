@@ -162,7 +162,7 @@ class _UserAgreementScreenState extends State<UserAgreementScreen> {
               margin: const EdgeInsets.only(right: 16),
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.15),
+                color: const Color(0xFF4861CF),
                 borderRadius: BorderRadius.circular(12),
               ),
               child: const Text(
@@ -244,7 +244,7 @@ class _UserAgreementScreenState extends State<UserAgreementScreen> {
           Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-              color: AppTheme.primaryBlue.withOpacity(0.08),
+              color: const Color(0xFFEEF0FB),
               borderRadius: BorderRadius.circular(10),
             ),
             child: const Icon(
@@ -583,9 +583,9 @@ class _UserAgreementScreenState extends State<UserAgreementScreen> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             decoration: BoxDecoration(
-              color: AppTheme.primaryBlue.withOpacity(0.06),
+              color: const Color(0xFFF2F4FC),
               borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: AppTheme.primaryLight.withOpacity(0.2)),
+              border: Border.all(color: const Color(0xFFD7DEFB)),
             ),
             child: const Row(
               mainAxisSize: MainAxisSize.min,
@@ -613,11 +613,11 @@ class _UserAgreementScreenState extends State<UserAgreementScreen> {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: isReady
-            ? AppTheme.primaryLight.withOpacity(0.06)
+            ? const Color(0xFFE9EDF9)
             : const Color(0xFFF1F5F9),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: isReady ? AppTheme.primaryLight.withOpacity(0.3) : AppTheme.cardBorder,
+          color: isReady ? const Color(0xFFBBC8F5) : AppTheme.cardBorder,
         ),
       ),
       child: Row(

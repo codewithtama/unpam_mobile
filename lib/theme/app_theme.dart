@@ -14,6 +14,12 @@ class AppColorTokens extends ThemeExtension<AppColorTokens> {
   final Color textMuted;
   final Color accent;
   final Color accentMuted;
+  final Color successMuted;
+  final Color dangerMuted;
+  final Color warningMuted;
+  final Color headerSurface;
+  final Color headerTextMuted;
+  final Color headerChipBg;
 
   const AppColorTokens({
     required this.canvas,
@@ -24,6 +30,12 @@ class AppColorTokens extends ThemeExtension<AppColorTokens> {
     required this.textMuted,
     required this.accent,
     required this.accentMuted,
+    required this.successMuted,
+    required this.dangerMuted,
+    required this.warningMuted,
+    required this.headerSurface,
+    required this.headerTextMuted,
+    required this.headerChipBg,
   });
 
   static const AppColorTokens light = AppColorTokens(
@@ -35,6 +47,12 @@ class AppColorTokens extends ThemeExtension<AppColorTokens> {
     textMuted: Color(0xFF64748B),
     accent: Color(0xFF355CEB),
     accentMuted: Color(0xFFEBF0FF),
+    successMuted: Color(0xFFE2F7F0),
+    dangerMuted: Color(0xFFFDEAEA),
+    warningMuted: Color(0xFFFEF3C7),
+    headerSurface: Color(0xFF355CEB),
+    headerTextMuted: Color(0xFFDCE4FC),
+    headerChipBg: Color(0xFF5979EF),
   );
 
   static const AppColorTokens dark = AppColorTokens(
@@ -46,6 +64,12 @@ class AppColorTokens extends ThemeExtension<AppColorTokens> {
     textMuted: Color(0xFF94A3B8),
     accent: Color(0xFF4E7BFF),
     accentMuted: Color(0xFF1E2E5C),
+    successMuted: Color(0xFF13303A),
+    dangerMuted: Color(0xFF2E2235),
+    warningMuted: Color(0xFF2B2A2C),
+    headerSurface: Color(0xFF162454),
+    headerTextMuted: Color(0xFFCBD5E1),
+    headerChipBg: Color(0xFF313E68),
   );
 
   @override
@@ -58,6 +82,12 @@ class AppColorTokens extends ThemeExtension<AppColorTokens> {
     Color? textMuted,
     Color? accent,
     Color? accentMuted,
+    Color? successMuted,
+    Color? dangerMuted,
+    Color? warningMuted,
+    Color? headerSurface,
+    Color? headerTextMuted,
+    Color? headerChipBg,
   }) {
     return AppColorTokens(
       canvas: canvas ?? this.canvas,
@@ -68,6 +98,12 @@ class AppColorTokens extends ThemeExtension<AppColorTokens> {
       textMuted: textMuted ?? this.textMuted,
       accent: accent ?? this.accent,
       accentMuted: accentMuted ?? this.accentMuted,
+      successMuted: successMuted ?? this.successMuted,
+      dangerMuted: dangerMuted ?? this.dangerMuted,
+      warningMuted: warningMuted ?? this.warningMuted,
+      headerSurface: headerSurface ?? this.headerSurface,
+      headerTextMuted: headerTextMuted ?? this.headerTextMuted,
+      headerChipBg: headerChipBg ?? this.headerChipBg,
     );
   }
 
@@ -83,6 +119,12 @@ class AppColorTokens extends ThemeExtension<AppColorTokens> {
       textMuted: Color.lerp(textMuted, other.textMuted, t) ?? textMuted,
       accent: Color.lerp(accent, other.accent, t) ?? accent,
       accentMuted: Color.lerp(accentMuted, other.accentMuted, t) ?? accentMuted,
+      successMuted: Color.lerp(successMuted, other.successMuted, t) ?? successMuted,
+      dangerMuted: Color.lerp(dangerMuted, other.dangerMuted, t) ?? dangerMuted,
+      warningMuted: Color.lerp(warningMuted, other.warningMuted, t) ?? warningMuted,
+      headerSurface: Color.lerp(headerSurface, other.headerSurface, t) ?? headerSurface,
+      headerTextMuted: Color.lerp(headerTextMuted, other.headerTextMuted, t) ?? headerTextMuted,
+      headerChipBg: Color.lerp(headerChipBg, other.headerChipBg, t) ?? headerChipBg,
     );
   }
 }
@@ -137,7 +179,7 @@ class AppTheme {
       appBarTheme: const AppBarTheme(
         backgroundColor: Color(0xFF355CEB),
         foregroundColor: Colors.white,
-        surfaceTintColor: Colors.transparent,
+        surfaceTintColor: Color(0xFF355CEB),
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
@@ -151,7 +193,7 @@ class AppTheme {
       ),
       cardTheme: CardThemeData(
         color: tokens.surface,
-        surfaceTintColor: Colors.transparent,
+        surfaceTintColor: tokens.surface,
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(18),
@@ -161,7 +203,7 @@ class AppTheme {
       ),
       dialogTheme: DialogThemeData(
         backgroundColor: tokens.surface,
-        surfaceTintColor: Colors.transparent,
+        surfaceTintColor: tokens.surface,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(22),
           side: BorderSide(color: tokens.border, width: 1.0),
@@ -169,7 +211,7 @@ class AppTheme {
       ),
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: tokens.surface,
-        surfaceTintColor: Colors.transparent,
+        surfaceTintColor: tokens.surface,
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
@@ -182,7 +224,7 @@ class AppTheme {
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: tokens.surface,
-        surfaceTintColor: Colors.transparent,
+        surfaceTintColor: tokens.surface,
         indicatorColor: tokens.accentMuted,
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);
@@ -284,7 +326,7 @@ class AppTheme {
       appBarTheme: AppBarTheme(
         backgroundColor: const Color(0xFF162454),
         foregroundColor: tokens.textPrimary,
-        surfaceTintColor: Colors.transparent,
+        surfaceTintColor: const Color(0xFF162454),
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
@@ -298,7 +340,7 @@ class AppTheme {
       ),
       cardTheme: CardThemeData(
         color: tokens.surface,
-        surfaceTintColor: Colors.transparent,
+        surfaceTintColor: tokens.surface,
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(18),
@@ -308,7 +350,7 @@ class AppTheme {
       ),
       dialogTheme: DialogThemeData(
         backgroundColor: tokens.surface,
-        surfaceTintColor: Colors.transparent,
+        surfaceTintColor: tokens.surface,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(22),
           side: BorderSide(color: tokens.border, width: 1.0),
@@ -316,7 +358,7 @@ class AppTheme {
       ),
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: tokens.surface,
-        surfaceTintColor: Colors.transparent,
+        surfaceTintColor: tokens.surface,
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
@@ -329,7 +371,7 @@ class AppTheme {
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: tokens.surface,
-        surfaceTintColor: Colors.transparent,
+        surfaceTintColor: tokens.surface,
         indicatorColor: tokens.accentMuted,
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);

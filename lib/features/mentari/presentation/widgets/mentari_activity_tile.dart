@@ -146,7 +146,7 @@ class MentariActivityTile extends StatelessWidget {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
               decoration: BoxDecoration(
-                color: AppTheme.successGreen.withValues(alpha: 0.14),
+                color: context.appColors.successMuted,
                 borderRadius: BorderRadius.circular(99),
               ),
               child: const Row(
@@ -282,12 +282,19 @@ class MentariActivityTile extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
-        color: colors.surface
-            .withValues(alpha: context.isDarkMode ? 0.55 : 0.88),
+        color: Color.lerp(
+          colors.surfaceAlt,
+          colors.surface,
+          context.isDarkMode ? 0.55 : 0.88,
+        )!,
         borderRadius: BorderRadius.circular(16),
       ),
       child: Material(
-        color: Colors.transparent,
+        color: Color.lerp(
+          colors.surfaceAlt,
+          colors.surface,
+          context.isDarkMode ? 0.55 : 0.88,
+        )!,
         borderRadius: BorderRadius.circular(16),
         child: InkWell(
           borderRadius: BorderRadius.circular(16),
@@ -407,7 +414,7 @@ class _LockedStatusBadge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
-        color: AppTheme.accentGold.withValues(alpha: 0.14),
+        color: context.appColors.warningMuted,
         borderRadius: BorderRadius.circular(99),
       ),
       child: Row(

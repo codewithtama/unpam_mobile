@@ -94,10 +94,10 @@ class _PortalPageScaffoldState extends State<PortalPageScaffold> {
             actions: widget.extraActions,
           ),
           if (session.isRefreshing)
-            const LinearProgressIndicator(
+            LinearProgressIndicator(
               minHeight: 2.5,
               color: AppTheme.accentGold,
-              backgroundColor: Colors.transparent,
+              backgroundColor: colors.surfaceAlt,
             ),
           Expanded(
             child: AdaptiveContentFrame(
@@ -276,9 +276,11 @@ class PortalSyncBanner extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 14),
       padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
       decoration: BoxDecoration(
-        color: AppTheme.accentGold.withValues(alpha: 0.12),
+        color: colors.warningMuted,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppTheme.accentGold.withValues(alpha: 0.35)),
+        border: Border.all(
+          color: Color.lerp(colors.surface, AppTheme.accentGold, 0.35)!,
+        ),
       ),
       child: Row(
         children: [

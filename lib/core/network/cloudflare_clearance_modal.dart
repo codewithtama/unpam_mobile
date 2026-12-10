@@ -594,7 +594,7 @@ class _CloudflareClearanceModalState extends State<CloudflareClearanceModal> {
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
                 fontSize: 11,
-                color: Colors.white70,
+                color: Color(0xFFDCE4FC),
               ),
             ),
           ],
@@ -615,7 +615,7 @@ class _CloudflareClearanceModalState extends State<CloudflareClearanceModal> {
               LinearProgressIndicator(
                 value: _progress > 0 ? _progress / 100.0 : null,
                 minHeight: 3,
-                backgroundColor: Colors.transparent,
+                backgroundColor: colors.surfaceAlt,
                 color: AppTheme.accentGold,
               ),
             Expanded(
@@ -624,7 +624,7 @@ class _CloudflareClearanceModalState extends State<CloudflareClearanceModal> {
                   _buildWebView(),
                   if (_showBlankRecovery && _loadError == null && !_isCleared)
                     Container(
-                      color: colors.surface.withValues(alpha: 0.96),
+                      color: colors.surface,
                       padding: const EdgeInsets.all(24),
                       alignment: Alignment.center,
                       child: Column(
@@ -722,7 +722,7 @@ class _CloudflareClearanceModalState extends State<CloudflareClearanceModal> {
                     ),
                   if (_isCleared)
                     Container(
-                      color: colors.surface.withValues(alpha: 0.94),
+                      color: colors.surface,
                       alignment: Alignment.center,
                       child: Column(
                         mainAxisSize: MainAxisSize.min,

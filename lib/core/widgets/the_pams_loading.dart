@@ -123,7 +123,11 @@ class ThePamsLottie extends StatelessWidget {
           width: size * 0.56,
           height: size * 0.56,
           decoration: BoxDecoration(
-            color: (fallbackColor ?? colors.accent).withValues(alpha: 0.14),
+            color: Color.lerp(
+              colors.surface,
+              fallbackColor ?? colors.accent,
+              0.14,
+            )!,
             shape: BoxShape.circle,
           ),
           child: Icon(
@@ -410,7 +414,7 @@ class ThePamsAiThinkingOverlay extends StatelessWidget {
     final colors = context.appColors;
     return Positioned.fill(
       child: Container(
-        color: Colors.black.withValues(alpha: 0.36),
+        color: colors.canvas,
         alignment: Alignment.center,
         padding: const EdgeInsets.symmetric(horizontal: 28),
         child: Container(
@@ -420,16 +424,9 @@ class ThePamsAiThinkingOverlay extends StatelessWidget {
             color: colors.surface,
             borderRadius: BorderRadius.circular(22),
             border: Border.all(
-              color: colors.accent.withValues(alpha: 0.35),
+              color: Color.lerp(colors.surface, colors.accent, 0.35)!,
               width: 1.2,
             ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.18),
-                blurRadius: 24,
-                offset: const Offset(0, 10),
-              ),
-            ],
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -567,9 +564,9 @@ class _ThePamsRefreshIndicatorState extends State<ThePamsRefreshIndicator> {
                 duration: Duration(milliseconds: visible ? 180 : 220),
                 curve: Curves.easeOutCubic,
                 offset: visible ? const Offset(0, 0.25) : const Offset(0, -1.4),
-                child: AnimatedOpacity(
+                child: AnimatedScale(
                   duration: const Duration(milliseconds: 160),
-                  opacity: visible ? (_isRefreshing ? 1.0 : progress.clamp(0.35, 1.0)) : 0.0,
+                  scale: visible ? (_isRefreshing ? 1.0 : progress.clamp(0.35, 1.0)) : 0.0,
                   child: Center(
                     child: Container(
                       width: 50,
@@ -579,16 +576,12 @@ class _ThePamsRefreshIndicatorState extends State<ThePamsRefreshIndicator> {
                         color: colors.surface,
                         shape: BoxShape.circle,
                         border: Border.all(
-                          color: (widget.color ?? colors.accent)
-                              .withValues(alpha: 0.35),
+                          color: Color.lerp(
+                            colors.surface,
+                            widget.color ?? colors.accent,
+                            0.35,
+                          )!,
                         ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.14),
-                            blurRadius: 12,
-                            offset: const Offset(0, 4),
-                          ),
-                        ],
                       ),
                       child: Center(
                         child: ThePamsLottie(
@@ -841,7 +834,7 @@ class ThePamsStatusPill extends StatelessWidget {
       return Container(
         padding: const EdgeInsets.fromLTRB(8, 4, 10, 4),
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.18),
+          color: context.appColors.headerChipBg,
           borderRadius: BorderRadius.circular(999),
         ),
         child: Row(
@@ -873,10 +866,10 @@ class ThePamsStatusPill extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: colors.accentMuted.withValues(alpha: 0.65),
+        color: colors.accentMuted,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: colors.accent.withValues(alpha: 0.2),
+          color: Color.lerp(colors.surface, colors.accent, 0.2)!,
         ),
       ),
       child: Row(

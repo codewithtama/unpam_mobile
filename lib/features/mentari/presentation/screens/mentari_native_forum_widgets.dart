@@ -29,7 +29,7 @@ class _ForumPostActionIcon extends StatelessWidget {
             color: colors.surfaceAlt,
             borderRadius: BorderRadius.circular(8),
             border: Border.all(
-              color: color.withValues(alpha: 0.45),
+              color: Color.lerp(colors.surfaceAlt, color, 0.45)!,
             ),
           ),
           child: Icon(icon, size: 15, color: color),
@@ -118,13 +118,13 @@ class _ForumImageGalleryViewerState extends State<_ForumImageGalleryViewer> {
                             children: [
                               Icon(
                                 Icons.broken_image_outlined,
-                                color: Colors.white54,
+                                color: Color(0xFF8A8A8A),
                                 size: 42,
                               ),
                               SizedBox(height: 8),
                               Text(
                                 'Gambar tidak dapat dimuat.',
-                                style: TextStyle(color: Colors.white70),
+                                style: TextStyle(color: Color(0xFFB3B3B3)),
                               ),
                             ],
                           ),
@@ -144,7 +144,7 @@ class _ForumImageGalleryViewerState extends State<_ForumImageGalleryViewer> {
                       vertical: 6,
                     ),
                     decoration: BoxDecoration(
-                      color: Colors.black54,
+                      color: const Color(0xFF1F1F1F),
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Text(
@@ -160,7 +160,7 @@ class _ForumImageGalleryViewerState extends State<_ForumImageGalleryViewer> {
                   ),
                   const Spacer(),
                   CircleAvatar(
-                    backgroundColor: Colors.black54,
+                    backgroundColor: const Color(0xFF1F1F1F),
                     child: IconButton(
                       tooltip: 'Tutup',
                       onPressed: () => Navigator.of(context).pop(),
@@ -229,7 +229,7 @@ class ForumTopicSwitcherBar extends StatelessWidget {
                         vertical: 4,
                       ),
                       decoration: BoxDecoration(
-                        color: colors.accent.withValues(alpha: 0.14),
+                        color: colors.accentMuted,
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Text(
@@ -343,7 +343,7 @@ class ForumTopicPickerSheet extends StatelessWidget {
                   Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
-                      color: colors.accent.withValues(alpha: 0.14),
+                      color: colors.accentMuted,
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: Icon(
@@ -400,7 +400,7 @@ class ForumTopicPickerSheet extends StatelessWidget {
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
                         color: isActive
-                            ? colors.accent.withValues(alpha: 0.08)
+                            ? colors.accentMuted
                             : colors.surfaceAlt,
                         borderRadius: BorderRadius.circular(14),
                         border: Border.all(

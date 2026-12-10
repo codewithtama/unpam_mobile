@@ -26,7 +26,7 @@ class AiMessageContentView extends StatelessWidget {
     super.key,
     required this.content,
     required this.baseTextStyle,
-    this.inlineCodeBackground = const Color(0x14355CEB),
+    this.inlineCodeBackground = const Color(0xFFEFF2FD),
     this.inlineCodeColor = const Color(0xFF2845C7),
   });
 
@@ -335,7 +335,7 @@ class _WindowDot extends StatelessWidget {
       width: 8,
       height: 8,
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.85),
+        color: Color.lerp(Theme.of(context).colorScheme.surface, color, 0.85)!,
         shape: BoxShape.circle,
       ),
     );

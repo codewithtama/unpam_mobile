@@ -23,7 +23,7 @@ extension _MentariForumAiSheets on _MentariNativeForumScreenState {
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+      backgroundColor: colors.surface,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheetState) {
           final sheetHeight = MediaQuery.of(ctx).size.height * 0.80;
@@ -60,7 +60,11 @@ extension _MentariForumAiSheets on _MentariNativeForumScreenState {
                           Container(
                             padding: const EdgeInsets.all(8),
                             decoration: BoxDecoration(
-                              color: Colors.teal.withValues(alpha: 0.14),
+                              color: Color.lerp(
+                                colors.surface,
+                                Colors.teal,
+                                0.14,
+                              )!,
                               borderRadius: BorderRadius.circular(10),
                             ),
                             child: const Icon(
@@ -154,12 +158,18 @@ extension _MentariForumAiSheets on _MentariNativeForumScreenState {
                           vertical: 6,
                         ),
                         decoration: BoxDecoration(
-                          color: _similarityReport!.verdictColor
-                              .withValues(alpha: 0.12),
+                          color: Color.lerp(
+                            colors.surface,
+                            _similarityReport!.verdictColor,
+                            0.12,
+                          )!,
                           borderRadius: BorderRadius.circular(10),
                           border: Border.all(
-                            color: _similarityReport!.verdictColor
-                                .withValues(alpha: 0.4),
+                            color: Color.lerp(
+                              colors.surface,
+                              _similarityReport!.verdictColor,
+                              0.4,
+                            )!,
                           ),
                         ),
                         child: Text(
@@ -588,7 +598,7 @@ extension _MentariForumAiSheets on _MentariNativeForumScreenState {
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+      backgroundColor: colors.surface,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheetState) {
           final bottomInset = MediaQuery.of(ctx).viewInsets.bottom;
@@ -633,7 +643,7 @@ extension _MentariForumAiSheets on _MentariNativeForumScreenState {
                           Container(
                             padding: const EdgeInsets.all(8),
                             decoration: BoxDecoration(
-                              color: colors.accent.withValues(alpha: 0.14),
+                              color: colors.accentMuted,
                               borderRadius: BorderRadius.circular(10),
                             ),
                             child: Icon(
@@ -828,7 +838,7 @@ extension _MentariForumAiSheets on _MentariNativeForumScreenState {
                                 vertical: 3,
                               ),
                               decoration: BoxDecoration(
-                                color: colors.accent.withValues(alpha: 0.12),
+                                color: colors.accentMuted,
                                 borderRadius: BorderRadius.circular(8),
                               ),
                               child: Text(

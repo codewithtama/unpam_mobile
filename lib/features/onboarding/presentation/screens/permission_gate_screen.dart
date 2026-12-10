@@ -235,8 +235,8 @@ class _PermissionGateScreenState extends State<PermissionGateScreen>
                       Center(
                         child: Container(
                           padding: const EdgeInsets.all(16),
-                          decoration: BoxDecoration(
-                            color: AppTheme.primaryBlue.withAlpha(25),
+                          decoration: const BoxDecoration(
+                            color: Color(0xFFE0E5F5),
                             shape: BoxShape.circle,
                           ),
                           child: const Icon(
@@ -505,10 +505,10 @@ class _PermissionGateScreenState extends State<PermissionGateScreen>
     final bool isPermDenied = status.isPermanentlyDenied;
 
     final Color badgeBg = isGranted
-        ? AppTheme.successGreen.withAlpha(25)
+        ? const Color(0xFFE8F8F3)
         : (isPermDenied
-            ? AppTheme.dangerRed.withAlpha(25)
-            : AppTheme.accentGold.withAlpha(25));
+            ? const Color(0xFFFDECEC)
+            : const Color(0xFFFBF2E7));
 
     final Color badgeColor = isGranted
         ? AppTheme.successGreen
@@ -524,7 +524,7 @@ class _PermissionGateScreenState extends State<PermissionGateScreen>
         borderRadius: BorderRadius.circular(14),
         side: BorderSide(
           color: isGranted
-              ? AppTheme.successGreen.withAlpha(80)
+              ? const Color(0xFFB4E9D7)
               : AppTheme.cardBorder,
           width: isGranted ? 1.5 : 1,
         ),
@@ -541,8 +541,8 @@ class _PermissionGateScreenState extends State<PermissionGateScreen>
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
                     color: isGranted
-                        ? AppTheme.successGreen.withAlpha(20)
-                        : AppTheme.primaryBlue.withAlpha(15),
+                        ? const Color(0xFFECF9F5)
+                        : const Color(0xFFF2F4FC),
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Icon(

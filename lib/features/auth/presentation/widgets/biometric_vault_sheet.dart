@@ -12,7 +12,7 @@ class BiometricVaultSheet extends StatefulWidget {
     return showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+      backgroundColor: context.appColors.surface,
       builder: (_) => const BiometricVaultSheet(),
     );
   }
@@ -198,8 +198,7 @@ class _BiometricVaultSheetState extends State<BiometricVaultSheet> {
                               Container(
                                 padding: const EdgeInsets.all(8),
                                 decoration: BoxDecoration(
-                                  color: AppTheme.successGreen
-                                      .withValues(alpha: 0.15),
+                                  color: colors.successMuted,
                                   shape: BoxShape.circle,
                                 ),
                                 child: const Icon(
@@ -298,8 +297,11 @@ class _BiometricVaultSheetState extends State<BiometricVaultSheet> {
                               padding: const EdgeInsets.symmetric(vertical: 12),
                               foregroundColor: AppTheme.dangerRed,
                               side: BorderSide(
-                                color:
-                                    AppTheme.dangerRed.withValues(alpha: 0.5),
+                                color: Color.lerp(
+                                  colors.surface,
+                                  AppTheme.dangerRed,
+                                  0.5,
+                                )!,
                               ),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(12),
@@ -325,7 +327,11 @@ class _BiometricVaultSheetState extends State<BiometricVaultSheet> {
                         color: colors.accentMuted,
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(
-                          color: colors.accent.withValues(alpha: 0.2),
+                          color: Color.lerp(
+                            colors.accentMuted,
+                            colors.accent,
+                            0.2,
+                          )!,
                         ),
                       ),
                       child: Row(

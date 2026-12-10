@@ -28,7 +28,7 @@ class MentariCourseCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(18),
       ),
       child: Material(
-        color: Colors.transparent,
+        color: tone.background,
         borderRadius: BorderRadius.circular(18),
         child: InkWell(
           borderRadius: BorderRadius.circular(18),
@@ -91,7 +91,7 @@ class MentariCourseCard extends StatelessWidget {
                     Icon(
                       Icons.chevron_right_rounded,
                       size: 18,
-                      color: tone.accent.withValues(alpha: 0.7),
+                      color: Color.lerp(tone.background, tone.accent, 0.7)!,
                     ),
                   ],
                 ),

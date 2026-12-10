@@ -356,7 +356,7 @@ class _MiniAiOverlayPanelState extends State<MiniAiOverlayPanel> {
                   horizontal: 12,
                   vertical: 6,
                 ),
-                color: AppTheme.accentGoldLight.withOpacity(0.55),
+                color: const Color(0xFFFEF8E0),
                 child: Row(
                   children: [
                     const SizedBox(
@@ -462,7 +462,7 @@ class _MiniAiOverlayPanelState extends State<MiniAiOverlayPanel> {
               height: 4,
               margin: const EdgeInsets.only(bottom: 5),
               decoration: BoxDecoration(
-                color: AppTheme.surfaceWhite.withOpacity(0.45),
+                color: const Color(0xFF7B808A),
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
@@ -499,10 +499,10 @@ class _MiniAiOverlayPanelState extends State<MiniAiOverlayPanel> {
                                 vertical: 1.5,
                               ),
                               decoration: BoxDecoration(
-                                color: AppTheme.surfaceWhite.withOpacity(0.16),
+                                color: const Color(0xFF353C4B),
                                 borderRadius: BorderRadius.circular(10),
                                 border: Border.all(
-                                  color: AppTheme.accentGold.withOpacity(0.6),
+                                  color: const Color(0xFF975F22),
                                   width: 0.8,
                                 ),
                               ),
@@ -533,8 +533,8 @@ class _MiniAiOverlayPanelState extends State<MiniAiOverlayPanel> {
                         '${widget.activePortalName} • ${widget.activePageTitle}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: AppTheme.surfaceWhite.withOpacity(0.75),
+                        style: const TextStyle(
+                          color: Color(0xFFC3C5CA),
                           fontSize: 10.5,
                         ),
                       ),
@@ -671,12 +671,16 @@ class _MiniAiOverlayPanelState extends State<MiniAiOverlayPanel> {
           padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
           decoration: BoxDecoration(
             color: isPrimary
-                ? context.appColors.accent.withOpacity(0.1)
+                ? context.appColors.accentMuted
                 : AppTheme.bgGrey,
             borderRadius: BorderRadius.circular(14),
             border: Border.all(
               color: isPrimary
-                  ? context.appColors.accent.withOpacity(0.35)
+                  ? Color.lerp(
+                      context.appColors.surface,
+                      context.appColors.accent,
+                      0.35,
+                    )!
                   : AppTheme.cardBorder,
             ),
           ),
@@ -816,7 +820,7 @@ class _MiniAiOverlayPanelState extends State<MiniAiOverlayPanel> {
                                 vertical: 1.5,
                               ),
                               decoration: BoxDecoration(
-                                color: context.appColors.accent.withOpacity(0.08),
+                                color: context.appColors.accentMuted,
                                 borderRadius: BorderRadius.circular(8),
                               ),
                               child: Text(
@@ -851,7 +855,7 @@ class _MiniAiOverlayPanelState extends State<MiniAiOverlayPanel> {
                         vertical: 2,
                       ),
                       decoration: BoxDecoration(
-                        color: context.appColors.accent.withOpacity(0.08),
+                        color: context.appColors.accentMuted,
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: Row(
@@ -959,11 +963,11 @@ class _MiniAiOverlayPanelState extends State<MiniAiOverlayPanel> {
 
             if (isAnswered) {
               if (isCorrect) {
-                bgColor = AppTheme.successGreen.withOpacity(0.12);
+                bgColor = context.appColors.successMuted;
                 borderColor = AppTheme.successGreen;
                 textColor = AppTheme.successGreen;
               } else if (isSelected && !isCorrect) {
-                bgColor = AppTheme.dangerRed.withOpacity(0.1);
+                bgColor = context.appColors.dangerMuted;
                 borderColor = AppTheme.dangerRed;
                 textColor = AppTheme.dangerRed;
               }
@@ -1112,7 +1116,7 @@ class _MiniAiOverlayPanelState extends State<MiniAiOverlayPanel> {
             height: 34,
             child: Material(
               color: aiProv.isLoading
-                  ? AppTheme.textMuted.withOpacity(0.4)
+                  ? const Color(0xFFC1C7D1)
                   : context.appColors.accent,
               shape: const CircleBorder(),
               child: InkWell(

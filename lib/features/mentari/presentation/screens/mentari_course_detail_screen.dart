@@ -871,8 +871,7 @@ class _MentariCourseDetailScreenState extends State<MentariCourseDetailScreen> {
                               vertical: 4,
                             ),
                             decoration: BoxDecoration(
-                              color:
-                                  AppTheme.successGreen.withValues(alpha: 0.14),
+                              color: context.appColors.successMuted,
                               borderRadius: BorderRadius.circular(99),
                             ),
                             child: const Row(

@@ -188,8 +188,7 @@ class _MentariQuizRecapScreenState extends State<MentariQuizRecapScreen> {
                                             color: Theme.of(context)
                                                         .brightness ==
                                                     Brightness.dark
-                                                ? colors.accent
-                                                    .withValues(alpha: 0.14)
+                                                ? colors.accentMuted
                                                 : const Color(0xFFE2EEFF),
                                             child: Row(
                                               children: [
@@ -222,8 +221,7 @@ class _MentariQuizRecapScreenState extends State<MentariQuizRecapScreen> {
                                                     vertical: 3,
                                                   ),
                                                   decoration: BoxDecoration(
-                                                    color: colors.accent
-                                                        .withValues(alpha: 0.12),
+                                                    color: colors.accentMuted,
                                                     borderRadius:
                                                         BorderRadius.circular(
                                                       99,
@@ -431,7 +429,7 @@ class _RecapSegmentTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.appColors;
     return Material(
-      color: selected ? colors.surface : Colors.transparent,
+      color: selected ? colors.surface : colors.surfaceAlt,
       borderRadius: BorderRadius.circular(10),
       child: InkWell(
         borderRadius: BorderRadius.circular(10),
@@ -556,7 +554,7 @@ class _QuizRecapStudentCard extends StatelessWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               decoration: BoxDecoration(
-                color: AppTheme.accentGold.withValues(alpha: 0.14),
+                color: colors.warningMuted,
                 borderRadius: BorderRadius.circular(99),
               ),
               child: const Text(

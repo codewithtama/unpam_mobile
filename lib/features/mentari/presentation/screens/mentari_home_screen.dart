@@ -358,7 +358,7 @@ class _MentariHomeScreenState extends State<MentariHomeScreen> {
                             margin: const EdgeInsets.only(bottom: 12),
                             padding: const EdgeInsets.all(14),
                             decoration: BoxDecoration(
-                              color: AppTheme.accentGold.withValues(alpha: 0.14),
+                              color: colors.warningMuted,
                               borderRadius: BorderRadius.circular(14),
                               border: Border.all(color: AppTheme.accentGold),
                             ),

@@ -65,7 +65,7 @@ class _LoginTutorialDialogState extends State<LoginTutorialDialog> {
                     width: 40,
                     height: 40,
                     decoration: BoxDecoration(
-                      color: context.appColors.accent.withValues(alpha: 0.12),
+                      color: context.appColors.accentMuted,
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Icon(

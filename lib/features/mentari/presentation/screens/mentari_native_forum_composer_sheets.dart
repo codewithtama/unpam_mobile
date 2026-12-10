@@ -53,7 +53,7 @@ extension _MentariForumComposerSheets on _MentariNativeForumScreenState {
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: CircleAvatar(
-                  backgroundColor: colors.accent.withValues(alpha: 0.14),
+                  backgroundColor: colors.accentMuted,
                   child: Icon(
                     Icons.code_rounded,
                     color: colors.accent,
@@ -75,7 +75,7 @@ extension _MentariForumComposerSheets on _MentariNativeForumScreenState {
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: CircleAvatar(
-                  backgroundColor: context.appColors.accent.withValues(alpha: 0.12),
+                  backgroundColor: context.appColors.accentMuted,
                   child: Icon(
                     Icons.description_rounded,
                     color: context.appColors.accent,
@@ -96,9 +96,9 @@ extension _MentariForumComposerSheets on _MentariNativeForumScreenState {
               ),
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: const CircleAvatar(
-                  backgroundColor: Color(0x1F10B981),
-                  child: Icon(
+                leading: CircleAvatar(
+                  backgroundColor: colors.successMuted,
+                  child: const Icon(
                     Icons.photo_library_rounded,
                     color: AppTheme.successGreen,
                   ),
@@ -118,9 +118,9 @@ extension _MentariForumComposerSheets on _MentariNativeForumScreenState {
               ),
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: const CircleAvatar(
-                  backgroundColor: Color(0x1FF59E0B),
-                  child: Icon(
+                leading: CircleAvatar(
+                  backgroundColor: colors.warningMuted,
+                  child: const Icon(
                     Icons.camera_alt_rounded,
                     color: AppTheme.accentGold,
                   ),
@@ -220,7 +220,7 @@ extension _MentariForumComposerSheets on _MentariNativeForumScreenState {
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+      backgroundColor: colors.surface,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheetState) {
           final sheetHeight = MediaQuery.of(ctx).size.height * 0.72;
@@ -256,7 +256,7 @@ extension _MentariForumComposerSheets on _MentariNativeForumScreenState {
                           Container(
                             padding: const EdgeInsets.all(4),
                             decoration: BoxDecoration(
-                              color: AppTheme.accentGold.withValues(alpha: 0.14),
+                              color: colors.warningMuted,
                               borderRadius: BorderRadius.circular(10),
                             ),
                             child: const ThePamsLottie(

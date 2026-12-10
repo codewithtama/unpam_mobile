@@ -250,10 +250,9 @@ class _FinanceSummaryCard extends StatelessWidget {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
-                  color: (data.isAllPaid
-                          ? AppTheme.successGreen
-                          : AppTheme.accentGold)
-                      .withValues(alpha: 0.14),
+                  color: data.isAllPaid
+                      ? colors.successMuted
+                      : colors.warningMuted,
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
@@ -296,7 +295,7 @@ class _FinanceSummaryCard extends StatelessWidget {
             child: LinearProgressIndicator(
               value: data.paidProgress,
               minHeight: 7,
-              backgroundColor: colors.border.withValues(alpha: 0.5),
+              backgroundColor: Color.lerp(colors.surface, colors.border, 0.5)!,
               valueColor: AlwaysStoppedAnimation<Color>(
                 data.isAllPaid ? AppTheme.successGreen : colors.accent,
               ),
@@ -397,7 +396,7 @@ class _FilterSegmentBar extends StatelessWidget {
             duration: const Duration(milliseconds: 160),
             padding: const EdgeInsets.symmetric(vertical: 9),
             decoration: BoxDecoration(
-              color: active ? colors.accent : Colors.transparent,
+              color: active ? colors.accent : colors.surfaceAlt,
               borderRadius: BorderRadius.circular(10),
             ),
             child: Center(
@@ -486,7 +485,7 @@ class _BillCard extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             decoration: BoxDecoration(
-              color: tone.accent.withValues(alpha: 0.08),
+              color: Color.lerp(tone.background, tone.accent, 0.08)!,
               borderRadius:
                   const BorderRadius.vertical(top: Radius.circular(18)),
             ),
@@ -522,7 +521,9 @@ class _BillCard extends StatelessWidget {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
-                    color: statusColor.withValues(alpha: 0.14),
+                    color: bill.isPaid
+                        ? colors.successMuted
+                        : colors.warningMuted,
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Row(
@@ -598,7 +599,11 @@ class _BillCard extends StatelessWidget {
                             vertical: 5,
                           ),
                           decoration: BoxDecoration(
-                            color: tone.accent.withValues(alpha: 0.12),
+                            color: Color.lerp(
+                              tone.background,
+                              tone.accent,
+                              0.12,
+                            )!,
                             borderRadius: BorderRadius.circular(8),
                           ),
                           child: Row(

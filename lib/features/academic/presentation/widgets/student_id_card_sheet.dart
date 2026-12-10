@@ -34,7 +34,7 @@ class StudentIdCardSheet extends StatefulWidget {
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+      backgroundColor: context.appColors.surface,
       builder: (_) => StudentIdCardSheet(
         biodata: biodata,
         photoBytes: photoBytes,
@@ -255,15 +255,6 @@ class StudentKtmCard extends StatelessWidget {
             color: const Color(0xFFCBD5E1),
             width: compact ? 0.6 : 1.0,
           ),
-          boxShadow: compact
-              ? null
-              : [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.14),
-                    blurRadius: 18,
-                    offset: const Offset(0, 6),
-                  ),
-                ],
         ),
         clipBehavior: Clip.antiAlias,
         child: FittedBox(
@@ -356,13 +347,6 @@ class StudentKtmCard extends StatelessWidget {
                       color: const Color(0xFFE2ECF9),
                       borderRadius: BorderRadius.circular(3),
                       border: Border.all(color: Colors.white, width: 1.4),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.12),
-                          blurRadius: 5,
-                          offset: const Offset(0, 2),
-                        ),
-                      ],
                     ),
                     clipBehavior: Clip.antiAlias,
                     child: hasPhoto
@@ -516,7 +500,7 @@ class _KtmBackgroundPainter extends CustomPainter {
     );
 
     // 2. Watermark peta tipis di tengah kartu (halus seperti cetakan fisik KTM)
-    final mapPaint = Paint()..color = const Color(0xFF94A3B8).withValues(alpha: 0.13);
+    final mapPaint = Paint()..color = const Color(0xFFE7ECF2);
     canvas.drawOval(Rect.fromLTWH(w * 0.24, h * 0.34, w * 0.20, h * 0.18), mapPaint);
     canvas.drawOval(Rect.fromLTWH(w * 0.42, h * 0.30, w * 0.22, h * 0.22), mapPaint);
     canvas.drawOval(Rect.fromLTWH(w * 0.35, h * 0.50, w * 0.14, h * 0.18), mapPaint);

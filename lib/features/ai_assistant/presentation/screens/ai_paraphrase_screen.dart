@@ -55,7 +55,7 @@ class _AiParaphraseScreenState extends State<AiParaphraseScreen> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+      backgroundColor: context.appColors.surface,
       builder: (_) => const AiModelConfigSheet(),
     );
   }
@@ -181,10 +181,10 @@ class _AiParaphraseScreenState extends State<AiParaphraseScreen> {
                     vertical: 6,
                   ),
                   decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.18),
+                    color: colors.headerChipBg,
                     borderRadius: BorderRadius.circular(20),
                     border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.3),
+                      color: colors.headerTextMuted,
                     ),
                   ),
                   child: Row(
@@ -586,9 +586,11 @@ class _AiParaphraseScreenState extends State<AiParaphraseScreen> {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppTheme.dangerRed.withValues(alpha: 0.1),
+        color: colors.dangerMuted,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppTheme.dangerRed.withValues(alpha: 0.35)),
+        border: Border.all(
+          color: Color.lerp(colors.surface, AppTheme.dangerRed, 0.35)!,
+        ),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -743,7 +745,11 @@ class _AiParaphraseScreenState extends State<AiParaphraseScreen> {
                               color: colors.accentMuted,
                               borderRadius: BorderRadius.circular(6),
                               border: Border.all(
-                                color: colors.accent.withOpacity(0.25),
+                                color: Color.lerp(
+                                  colors.accentMuted,
+                                  colors.accent,
+                                  0.25,
+                                )!,
                               ),
                             ),
                             child: Text(

@@ -153,7 +153,7 @@ class _MentariNativeQuestionnaireScreenState
             ),
             Text(
               '${widget.sectionTitle} • ${widget.courseTitle}',
-              style: const TextStyle(fontSize: 11, color: Colors.white70),
+              style: const TextStyle(fontSize: 11, color: Color(0xFFDCE4FC)),
             ),
           ],
         ),
@@ -174,8 +174,7 @@ class _MentariNativeQuestionnaireScreenState
                           Container(
                             padding: const EdgeInsets.all(8),
                             decoration: BoxDecoration(
-                              color:
-                                  AppTheme.successGreen.withValues(alpha: 0.14),
+                              color: colors.successMuted,
                               borderRadius: BorderRadius.circular(10),
                             ),
                             child: const Icon(
@@ -265,8 +264,7 @@ class _MentariNativeQuestionnaireScreenState
                                         ),
                                         decoration: BoxDecoration(
                                           color: isYes
-                                              ? AppTheme.successGreen
-                                                  .withValues(alpha: 0.16)
+                                              ? colors.successMuted
                                               : colors.surfaceAlt,
                                           borderRadius:
                                               BorderRadius.circular(12),
@@ -325,8 +323,7 @@ class _MentariNativeQuestionnaireScreenState
                                         ),
                                         decoration: BoxDecoration(
                                           color: !isYes
-                                              ? AppTheme.accentGold
-                                                  .withValues(alpha: 0.16)
+                                              ? colors.warningMuted
                                               : colors.surfaceAlt,
                                           borderRadius:
                                               BorderRadius.circular(12),

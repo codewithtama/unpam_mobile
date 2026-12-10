@@ -27,7 +27,7 @@ class AiModelConfigSheet extends StatefulWidget {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      backgroundColor: Colors.transparent,
+      backgroundColor: context.appColors.surface,
       builder: (_) => AiModelConfigSheet(
         initialEditingOption: initialEditingOption,
       ),
@@ -385,7 +385,11 @@ class _AiModelConfigSheetState extends State<AiModelConfigSheet> {
                             style: OutlinedButton.styleFrom(
                               foregroundColor: AppTheme.dangerRed,
                               side: BorderSide(
-                                color: AppTheme.dangerRed.withValues(alpha: 0.4),
+                                color: Color.lerp(
+                                  colors.surface,
+                                  AppTheme.dangerRed,
+                                  0.4,
+                                )!,
                               ),
                               minimumSize: const Size(0, 48),
                               padding: const EdgeInsets.symmetric(
@@ -416,7 +420,11 @@ class _AiModelConfigSheetState extends State<AiModelConfigSheet> {
                           style: OutlinedButton.styleFrom(
                             foregroundColor: colors.accent,
                             side: BorderSide(
-                              color: colors.accent.withValues(alpha: 0.4),
+                              color: Color.lerp(
+                                colors.surface,
+                                colors.accent,
+                                0.4,
+                              )!,
                             ),
                             minimumSize: const Size(0, 48),
                             padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -527,14 +535,12 @@ class _AiModelConfigSheetState extends State<AiModelConfigSheet> {
         Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color: hasKey
-                ? AppTheme.successGreen.withValues(alpha: 0.10)
-                : colors.accentMuted,
+            color: hasKey ? colors.successMuted : colors.accentMuted,
             borderRadius: BorderRadius.circular(14),
             border: Border.all(
               color: hasKey
-                  ? AppTheme.successGreen.withValues(alpha: 0.30)
-                  : colors.accent.withValues(alpha: 0.22),
+                  ? Color.lerp(colors.surface, AppTheme.successGreen, 0.30)!
+                  : Color.lerp(colors.surface, colors.accent, 0.22)!,
             ),
           ),
           child: Column(
@@ -626,9 +632,7 @@ class _AiModelConfigSheetState extends State<AiModelConfigSheet> {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                 decoration: BoxDecoration(
-                  color: keyCount > 0
-                      ? AppTheme.successGreen.withValues(alpha: 0.14)
-                      : colors.surfaceAlt,
+                  color: keyCount > 0 ? colors.successMuted : colors.surfaceAlt,
                   borderRadius: BorderRadius.circular(99),
                 ),
                 child: Text(
@@ -761,12 +765,11 @@ class _AiModelConfigSheetState extends State<AiModelConfigSheet> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
-              color: (_isSuccess == true
-                      ? AppTheme.successGreen
-                      : (_isSuccess == false
-                          ? AppTheme.dangerRed
-                          : colors.accent))
-                  .withValues(alpha: 0.10),
+              color: _isSuccess == true
+                  ? colors.successMuted
+                  : (_isSuccess == false
+                      ? colors.dangerMuted
+                      : colors.accentMuted),
               borderRadius: BorderRadius.circular(12),
             ),
             child: Row(
@@ -829,13 +832,13 @@ class _AiModelConfigSheetState extends State<AiModelConfigSheet> {
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             color: installed.isNotEmpty
-                ? AppTheme.successGreen.withValues(alpha: 0.10)
+                ? colors.successMuted
                 : colors.accentMuted,
             borderRadius: BorderRadius.circular(14),
             border: Border.all(
               color: installed.isNotEmpty
-                  ? AppTheme.successGreen.withValues(alpha: 0.30)
-                  : colors.accent.withValues(alpha: 0.22),
+                  ? Color.lerp(colors.surface, AppTheme.successGreen, 0.30)!
+                  : Color.lerp(colors.surface, colors.accent, 0.22)!,
             ),
           ),
           child: Row(
@@ -872,12 +875,12 @@ class _AiModelConfigSheetState extends State<AiModelConfigSheet> {
             margin: const EdgeInsets.only(bottom: 10),
             decoration: BoxDecoration(
               color: aiProv.roundRobinAllEnabled
-                  ? colors.accentMuted.withValues(alpha: 0.45)
+                  ? Color.lerp(colors.surface, colors.accentMuted, 0.45)!
                   : colors.surfaceAlt,
               borderRadius: BorderRadius.circular(12),
               border: Border.all(
                 color: aiProv.roundRobinAllEnabled
-                    ? colors.accent.withValues(alpha: 0.45)
+                    ? Color.lerp(colors.surface, colors.accent, 0.45)!
                     : colors.border,
               ),
             ),
@@ -935,12 +938,12 @@ class _AiModelConfigSheetState extends State<AiModelConfigSheet> {
             margin: const EdgeInsets.only(bottom: 10),
             decoration: BoxDecoration(
               color: aiProv.roundRobinAllEnabled
-                  ? colors.accentMuted.withValues(alpha: 0.45)
+                  ? Color.lerp(colors.surface, colors.accentMuted, 0.45)!
                   : colors.surfaceAlt,
               borderRadius: BorderRadius.circular(12),
               border: Border.all(
                 color: aiProv.roundRobinAllEnabled
-                    ? colors.accent.withValues(alpha: 0.45)
+                    ? Color.lerp(colors.surface, colors.accent, 0.45)!
                     : colors.border,
               ),
             ),
@@ -1014,14 +1017,18 @@ class _AiModelConfigSheetState extends State<AiModelConfigSheet> {
             margin: const EdgeInsets.only(bottom: 8),
             decoration: BoxDecoration(
               color: isSelected
-                  ? colors.accentMuted.withValues(alpha: 0.55)
+                  ? Color.lerp(colors.surface, colors.accentMuted, 0.55)!
                   : tone.background,
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
                 color: isSelected
                     ? colors.accent
                     : (isCustomProvider && hasKey
-                        ? AppTheme.successGreen.withValues(alpha: 0.45)
+                        ? Color.lerp(
+                            colors.surface,
+                            AppTheme.successGreen,
+                            0.45,
+                          )!
                         : colors.border),
                 width: isSelected ? 1.6 : 1.0,
               ),
@@ -1065,7 +1072,7 @@ class _AiModelConfigSheetState extends State<AiModelConfigSheet> {
                         vertical: 2,
                       ),
                       decoration: BoxDecoration(
-                        color: AppTheme.successGreen.withValues(alpha: 0.14),
+                        color: colors.successMuted,
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: const Text(

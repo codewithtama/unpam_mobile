@@ -329,10 +329,10 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                     vertical: 6,
                   ),
                   decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.18),
+                    color: colors.headerChipBg,
                     borderRadius: BorderRadius.circular(18),
                     border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.28),
+                      color: colors.headerTextMuted,
                     ),
                   ),
                   child: Row(
@@ -748,7 +748,11 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                               color: colors.accentMuted,
                               borderRadius: BorderRadius.circular(10),
                               border: Border.all(
-                                color: colors.accent.withOpacity(0.22),
+                                color: Color.lerp(
+                                  colors.accentMuted,
+                                  colors.accent,
+                                  0.22,
+                                )!,
                               ),
                             ),
                             child: Row(
@@ -886,11 +890,11 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
 
             if (isAnswered) {
               if (isCorrect) {
-                bgColor = AppTheme.successGreen.withValues(alpha: 0.14);
+                bgColor = colors.successMuted;
                 borderColor = AppTheme.successGreen;
                 textColor = AppTheme.successGreen;
               } else if (isSelected && !isCorrect) {
-                bgColor = AppTheme.dangerRed.withValues(alpha: 0.12);
+                bgColor = colors.dangerMuted;
                 borderColor = AppTheme.dangerRed;
                 textColor = AppTheme.dangerRed;
               }

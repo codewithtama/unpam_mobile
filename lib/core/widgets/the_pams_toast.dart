@@ -187,7 +187,8 @@ class _TopToastOverlayWidgetState extends State<_TopToastOverlayWidget>
                 direction: DismissDirection.up,
                 onDismissed: (_) => widget.onDismiss(),
                 child: Material(
-                  color: Colors.transparent,
+                  color: colors.surface,
+                  borderRadius: BorderRadius.circular(16),
                   child: InkWell(
                     borderRadius: BorderRadius.circular(16),
                     onTap: widget.onDismiss,
@@ -197,16 +198,13 @@ class _TopToastOverlayWidgetState extends State<_TopToastOverlayWidget>
                         color: colors.surface,
                         borderRadius: BorderRadius.circular(16),
                         border: Border.all(
-                          color: widget.accentColor.withValues(alpha: 0.35),
+                          color: Color.lerp(
+                            colors.surface,
+                            widget.accentColor,
+                            0.35,
+                          )!,
                           width: 1.2,
                         ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.14),
-                            blurRadius: 18,
-                            offset: const Offset(0, 8),
-                          ),
-                        ],
                       ),
                       child: Row(
                         children: [
@@ -214,7 +212,11 @@ class _TopToastOverlayWidgetState extends State<_TopToastOverlayWidget>
                             width: 48,
                             height: 48,
                             decoration: BoxDecoration(
-                              color: widget.accentColor.withValues(alpha: 0.12),
+                              color: Color.lerp(
+                                colors.surface,
+                                widget.accentColor,
+                                0.12,
+                              )!,
                               borderRadius: BorderRadius.circular(13),
                             ),
                             alignment: Alignment.center,

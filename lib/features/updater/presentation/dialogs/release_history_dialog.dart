@@ -181,7 +181,7 @@ class _ReleaseHistoryDialogState extends State<ReleaseHistoryDialog> {
           Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-              color: Colors.white.withAlpha(35),
+              color: context.appColors.headerChipBg,
               borderRadius: BorderRadius.circular(10),
             ),
             child: const Icon(
@@ -209,7 +209,7 @@ class _ReleaseHistoryDialogState extends State<ReleaseHistoryDialog> {
                   'Data riwayat rilis langsung dari GitHub Repository',
                   style: TextStyle(
                     fontSize: 11,
-                    color: Colors.white70,
+                    color: Color(0xFFDCE4FC),
                   ),
                 ),
               ],
@@ -259,7 +259,7 @@ class _ReleaseHistoryDialogState extends State<ReleaseHistoryDialog> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
               decoration: BoxDecoration(
-                color: context.appColors.accent.withAlpha(20),
+                color: context.appColors.accentMuted,
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Text(
@@ -306,7 +306,7 @@ class _ReleaseHistoryDialogState extends State<ReleaseHistoryDialog> {
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: AppTheme.dangerRed.withAlpha(20),
+                  color: context.appColors.dangerMuted,
                   shape: BoxShape.circle,
                 ),
                 child: const Icon(
@@ -429,7 +429,7 @@ class _ReleaseHistoryDialogState extends State<ReleaseHistoryDialog> {
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                     decoration: BoxDecoration(
-                      color: AppTheme.successGreen.withAlpha(25),
+                      color: context.appColors.successMuted,
                       borderRadius: BorderRadius.circular(6),
                     ),
                     child: const Text(
@@ -445,7 +445,7 @@ class _ReleaseHistoryDialogState extends State<ReleaseHistoryDialog> {
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                     decoration: BoxDecoration(
-                      color: AppTheme.accentGold.withAlpha(25),
+                      color: context.appColors.warningMuted,
                       borderRadius: BorderRadius.circular(6),
                     ),
                     child: const Text(

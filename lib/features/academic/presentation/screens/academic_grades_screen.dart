@@ -240,7 +240,9 @@ class _AcademicGradesScreenState extends State<AcademicGradesScreen> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: 0.16),
+              color: context.isDarkMode
+                  ? const Color(0xFF121E47)
+                  : const Color(0xFF2D4DC5),
               borderRadius: BorderRadius.circular(12),
             ),
             child: Row(
@@ -250,13 +252,17 @@ class _AcademicGradesScreenState extends State<AcademicGradesScreen> {
                 Container(
                   height: 22,
                   width: 1,
-                  color: Colors.white.withValues(alpha: 0.2),
+                  color: context.isDarkMode
+                      ? const Color(0xFF414B6C)
+                      : const Color(0xFF5771D1),
                 ),
                 _buildGpaMetric('SKS Diambil', '$sksAmbil SKS'),
                 Container(
                   height: 22,
                   width: 1,
-                  color: Colors.white.withValues(alpha: 0.2),
+                  color: context.isDarkMode
+                      ? const Color(0xFF414B6C)
+                      : const Color(0xFF5771D1),
                 ),
                 _buildGpaMetric('Total Mutu', totalMutu.toStringAsFixed(2)),
               ],
@@ -304,7 +310,7 @@ class _AcademicGradesScreenState extends State<AcademicGradesScreen> {
         Text(
           label,
           style: TextStyle(
-            color: Colors.white.withValues(alpha: 0.78),
+            color: context.appColors.headerTextMuted,
             fontSize: 10.5,
           ),
         ),
@@ -428,7 +434,9 @@ class _AcademicGradesScreenState extends State<AcademicGradesScreen> {
       decoration: BoxDecoration(
         color: colors.accentMuted,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: colors.accent.withValues(alpha: 0.25)),
+        border: Border.all(
+          color: Color.lerp(colors.accentMuted, colors.accent, 0.25)!,
+        ),
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -465,7 +473,7 @@ class _AcademicGradesScreenState extends State<AcademicGradesScreen> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                 decoration: BoxDecoration(
-                  color: colors.accent.withValues(alpha: 0.14),
+                  color: Color.lerp(colors.accentMuted, colors.accent, 0.14)!,
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
@@ -518,9 +526,11 @@ class _AcademicGradesScreenState extends State<AcademicGradesScreen> {
             width: 48,
             height: 48,
             decoration: BoxDecoration(
-              color: gradeColor.withValues(alpha: 0.14),
+              color: Color.lerp(tone.background, gradeColor, 0.14)!,
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: gradeColor.withValues(alpha: 0.3)),
+              border: Border.all(
+                color: Color.lerp(tone.background, gradeColor, 0.3)!,
+              ),
             ),
             child: Center(
               child: Text(

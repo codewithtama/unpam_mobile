@@ -141,7 +141,7 @@ class PortalAiAssistState extends State<PortalAiAssist> {
                 Container(
                   padding: const EdgeInsets.all(6),
                   decoration: BoxDecoration(
-                    color: AppTheme.accentGold.withValues(alpha: 0.15),
+                    color: colors.warningMuted,
                     borderRadius: BorderRadius.circular(9),
                   ),
                   child: const Icon(
