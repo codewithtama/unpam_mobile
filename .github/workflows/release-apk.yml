@@ -72,7 +72,7 @@ jobs:
           TAG_NAME="${{ github.ref_name }}"
           if [ -n "$SHOREBIRD_TOKEN" ] && [ -n "$APP_ID" ]; then
             echo "Menggunakan Shorebird Engine (app_id=$APP_ID)"
-            if [ "$DISPATCH_MODE" = "patch" ] || echo "$TAG_NAME" | grep -q '\-patch$'; then
+            if [ "$DISPATCH_MODE" = "patch" ] || echo "$TAG_NAME" | grep -qE '\-patch[0-9]*$'; then
               shorebird patch android --track=stable --release-version=latest
               echo "PATCH_ONLY=true" >> "$GITHUB_ENV"
             else
