@@ -292,7 +292,7 @@ class _MentariNativeAssignmentScreenState
           'Anda adalah asisten akademik mahasiswa Universitas Pamulang (UNPAM) yang menulis jawaban tugas mandiri berkualitas tinggi, orisinal, bernalar tajam, dan menggunakan Bahasa Indonesia baku yang natural.\n'
           'ATURAN FORMAT KETAT:\n'
           '1. Gunakan penanda "## JUDUL BAGIAN" hanya untuk judul bab/bagian utama.\n'
-          '2. Jangan menyertakan halaman cover atau biodata mahasiswa di dalam isi teks (karena cover .docx dibuat otomatis secara terpisah).\n'
+          '2. Jangan menyertakan halaman cover atau biodata mahasiswa di dalam isi teks (karena cover dibuat otomatis secara terpisah).\n'
           '3. Jangan gunakan tabel Markdown atau blok kode pagar (```); gunakan paragraf mengalir dan daftar bernomor/poin standar.\n'
           '4. Utamakan kesesuaian konsep, istilah, dan teori dengan ringkasan Modul Perkuliahan yang diberikan.';
 
@@ -318,7 +318,7 @@ class _MentariNativeAssignmentScreenState
         _answerController.text = draft.trim();
       });
 
-      ThePamsToast.success(context, 'The PAMs AI berhasil menyusun jawaban tugas lengkap! Anda dapat mengekspor ke .docx atau langsung mengirimkannya.');
+      ThePamsToast.success(context, 'The PAMs AI berhasil menyusun jawaban tugas lengkap! Anda dapat langsung mengirimkannya.');
     } catch (e) {
       if (!mounted) return;
       ThePamsToast.error(context, 'Gagal menyusun jawaban AI: $e');
