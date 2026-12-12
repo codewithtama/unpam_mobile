@@ -50,10 +50,12 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
   final UpdateCheckerService _updateChecker = UpdateCheckerService();
   bool _isCheckingUpdate = false;
   bool _isBackgroundWatcherEnabled = true;
+  String? _patchLabel;
 
   @override
   void initState() {
     super.initState();
+    _loadPatchLabel();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final prefs = context.read<StorageService>().rawPreferences;
@@ -199,10 +201,44 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
     await reconnectPortal(context, _refresh);
   }
 
+  Future<void> _loadPatchLabel() async {
+    try {
+      final info = await PackageInfo.fromPlatform();
+      final patch = await _updateChecker.readCurrentPatchNumber();
+      if (!mounted) return;
+      setState(() {
+        _patchLabel = patch == null
+            ? 'v${info.version} • Base Build'
+            : 'v${info.version} • Patch #$patch';
+      });
+    } catch (_) {
+      // Abaikan jika info versi belum tersedia.
+    }
+  }
+
   Future<void> _checkForUpdatesManually() async {
     if (_isCheckingUpdate) return;
     setState(() => _isCheckingUpdate = true);
     try {
+      final patchResult = await _updateChecker.checkAndApplyCodePushPatch();
+      if (!mounted) return;
+      switch (patchResult) {
+        case CodePushResult.patchDownloadedRestartRequired:
+        case CodePushResult.restartRequired:
+          ThePamsToast.info(
+            context,
+            'Patch siap! Tutup aplikasi sepenuhnya (swipe dari Recents) lalu buka lagi.',
+          );
+          return;
+        case CodePushResult.unavailable:
+          ThePamsToast.info(
+            context,
+            'APK ini bukan build Shorebird. Pasang APK terbaru dari GitHub Releases.',
+          );
+        case CodePushResult.upToDate:
+        case CodePushResult.failed:
+          break;
+      }
       final info = await _updateChecker.checkForUpdate();
       if (!mounted) return;
       if (info != null && info.hasUpdate) {
@@ -1166,6 +1202,7 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
                               ? 'Memeriksa Pembaruan...'
                               : 'Cek Pembaruan Aplikasi',
                           isLoading: _isCheckingUpdate,
+                          subtitle: _patchLabel,
                           onTap: _isCheckingUpdate
                               ? () {}
                               : _checkForUpdatesManually,
@@ -1381,6 +1418,7 @@ class _ProfileActionTile extends StatelessWidget {
   final bool isDanger;
   final bool showChevron;
   final bool isLoading;
+  final String? subtitle;
   final VoidCallback onTap;
 
   const _ProfileActionTile({
@@ -1389,6 +1427,7 @@ class _ProfileActionTile extends StatelessWidget {
     this.isDanger = false,
     this.showChevron = true,
     this.isLoading = false,
+    this.subtitle,
     required this.onTap,
   });
 
@@ -1407,6 +1446,12 @@ class _ProfileActionTile extends StatelessWidget {
           color: fg,
         ),
       ),
+      subtitle: subtitle == null
+          ? null
+          : Text(
+              subtitle!,
+              style: TextStyle(fontSize: 12, color: colors.textMuted),
+            ),
       trailing: isLoading
           ? const ThePamsMiniLoader(
               size: 18,
