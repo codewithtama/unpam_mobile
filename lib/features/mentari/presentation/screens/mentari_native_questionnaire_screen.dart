@@ -36,7 +36,7 @@ class _MentariNativeQuestionnaireScreenState
   final TextEditingController _feedbackController = TextEditingController();
   List<MentariQuestionnaireItemModel> _items = [];
   bool _isLoading = true;
-  final bool _isAiFilling = false;
+  bool _loadFailed = false;
   bool _isSubmitting = false;
   bool _isCompleted = false;
 
@@ -53,7 +53,10 @@ class _MentariNativeQuestionnaireScreenState
   }
 
   Future<void> _loadQuestionnaire() async {
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _loadFailed = false;
+    });
     try {
       final provider = context.read<MentariProvider>();
       final bundle = await provider.service.loadQuestionnaire(
@@ -79,9 +82,13 @@ class _MentariNativeQuestionnaireScreenState
       if (widget.autoStartAiSolve && !_isCompleted && mounted) {
         await _autoFillAndSubmitWithAi();
       }
-    } catch (_) {
+    } catch (e) {
       if (!mounted) return;
-      setState(() => _isLoading = false);
+      setState(() {
+        _isLoading = false;
+        _loadFailed = true;
+      });
+      ThePamsToast.error(context, 'Gagal memuat kuesioner: $e');
     }
   }
 
@@ -92,7 +99,7 @@ class _MentariNativeQuestionnaireScreenState
   }
 
   Future<void> _autoFillAndSubmitWithAi() async {
-    if (_isSubmitting || _isAiFilling) return;
+    if (_isSubmitting) return;
     _selectAllValue('1');
     if (_feedbackController.text.trim().isEmpty) {
       _feedbackController.text =
@@ -160,6 +167,24 @@ class _MentariNativeQuestionnaireScreenState
       ),
       body: _isLoading
           ? const Center(child: ThePamsMiniLoader(size: 36, assetPath: ThePamsLottieAssets.aiThinking))
+          : _loadFailed
+          ? Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Kuesioner gagal dimuat.',
+                    style: TextStyle(color: colors.textPrimary),
+                  ),
+                  const SizedBox(height: 12),
+                  ElevatedButton.icon(
+                    onPressed: _loadQuestionnaire,
+                    icon: const Icon(Icons.refresh_rounded),
+                    label: const Text('Coba lagi'),
+                  ),
+                ],
+              ),
+            )
           : Column(
               children: [
                 // Top Native AI Auto-Fill Banner

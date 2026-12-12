@@ -2257,10 +2257,19 @@ class MentariService {
       try {
         final headers = await _buildHeaders();
         for (final endpoint in endpoints) {
-          final res = await _dio.get(
-            endpoint,
-            options: Options(headers: headers),
-          );
+          final Response<dynamic> res;
+          try {
+            res = await _dio.get(
+              endpoint,
+              options: Options(
+                headers: headers,
+                receiveTimeout: const Duration(seconds: 15),
+              ),
+            );
+          } catch (err) {
+            AppLogger.warn('MentariService', err);
+            continue;
+          }
           if (res.statusCode == 200 && res.data != null) {
             final raw = res.data is String ? jsonDecode(res.data) : res.data;
             List<dynamic>? list;
@@ -2313,6 +2322,33 @@ class MentariService {
     );
   }
 
+  static bool _isTimeoutError(DioException e) =>
+      e.type == DioExceptionType.sendTimeout ||
+      e.type == DioExceptionType.receiveTimeout ||
+      e.type == DioExceptionType.connectionTimeout;
+
+  Future<bool> _isQuestionnaireAnsweredOnServer(
+    MentariModuleModel module, {
+    required String sectionTitle,
+    required String courseCode,
+    required String kodeSection,
+  }) async {
+    try {
+      final bundle = await loadQuestionnaire(
+        module,
+        sectionTitle: sectionTitle,
+        courseTitle: '',
+        courseCode: courseCode,
+        kodeSection: kodeSection,
+      );
+      return bundle.items.isNotEmpty &&
+          bundle.items.every((it) => it.isAnswered);
+    } catch (err) {
+      AppLogger.warn('MentariService', err);
+      return false;
+    }
+  }
+
   Future<bool> submitQuestionnaire(
     MentariModuleModel module, {
     String? courseCode,
@@ -2360,6 +2396,17 @@ class MentariService {
         }
       } catch (e) {
         debugPrint('[MentariService] Official POST /api/kuesioner/submit error: $e');
+        if (e is DioException && _isTimeoutError(e)) {
+          // Server mungkin sudah menerima jawaban; cek sebelum fallback agar tidak submit ganda.
+          if (await _isQuestionnaireAnsweredOnServer(
+            module,
+            sectionTitle: sectionTitle,
+            courseCode: cleanCourse,
+            kodeSection: resolvedKodeSection,
+          )) {
+            return true;
+          }
+        }
       }
     }
 
