@@ -128,7 +128,7 @@ class _MentariNativeQuestionnaireScreenState
 
       ThePamsToast.success(context, 'Kuesioner ${widget.sectionTitle} berhasil dikirim! Status E-Learning pertemuan diperbarui.', assetPath: ThePamsLottieAssets.submit);
 
-      if (autoCloseOnSuccess && mounted) {
+      if (mounted) {
         Navigator.of(context).pop(true);
       }
     } catch (e) {
@@ -423,9 +423,20 @@ class _MentariNativeQuestionnaireScreenState
                           ),
                         ),
                         onPressed: _isSubmitting ? null : _submitQuestionnaire,
-                        icon: const Icon(Icons.send_rounded, size: 18),
+                        icon: _isSubmitting
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Icon(Icons.send_rounded, size: 18),
                         label: Text(
-                          _isCompleted
+                          _isSubmitting
+                              ? 'Mengirim kuesioner...'
+                              : _isCompleted
                               ? 'Perbarui Kuesioner Pertemuan'
                               : 'Submit Kuesioner Sekarang',
                           style: const TextStyle(fontWeight: FontWeight.w800),

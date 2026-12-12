@@ -2348,6 +2348,8 @@ class MentariService {
           options: Options(
             headers: headers,
             contentType: 'application/json',
+            sendTimeout: const Duration(seconds: 20),
+            receiveTimeout: const Duration(seconds: 20),
           ),
         );
         debugPrint(
@@ -2371,7 +2373,7 @@ class MentariService {
         kodeSection: resolvedKodeSection.isNotEmpty ? resolvedKodeSection : null,
         answers: answers,
         feedbackNote: feedbackNote,
-      );
+      ).timeout(const Duration(seconds: 25), onTimeout: () => false);
       if (ok) return true;
     }
 
