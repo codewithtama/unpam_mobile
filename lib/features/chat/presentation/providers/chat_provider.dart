@@ -322,7 +322,7 @@ class ChatProvider extends ChangeNotifier {
   void _startRoomsWatcherIfNeeded() {
     if (!_enableRoomsWatcher || _roomsWatchTimer != null) return;
     _roomsWatchTimer = Timer.periodic(
-      const Duration(seconds: 5),
+      Duration(seconds: _realtime.isConnected ? 20 : 10),
       (_) => unawaited(refreshRooms()),
     );
   }

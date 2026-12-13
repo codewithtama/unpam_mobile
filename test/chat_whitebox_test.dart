@@ -153,6 +153,66 @@ void main() {
       }
     });
 
+    test('ChatService maps HTML 403 WAF response without leaking raw Dio error',
+        () async {
+      final dio = Dio(BaseOptions(baseUrl: 'https://example.test'));
+      final storage = _InMemorySecureStorage();
+      await storage.write(key: 'thepams_chat_access_token_v1', value: 'ok');
+      dio.httpClientAdapter = _MockAdapter((_) async {
+        return ResponseBody.fromString(
+          '<html><body>403 Forbidden</body></html>',
+          403,
+          headers: {
+            Headers.contentTypeHeader: ['text/html'],
+          },
+        );
+      });
+
+      final service = ChatService(dio: dio, secureStorage: storage);
+      await expectLater(
+        () => service.fetchRooms(),
+        throwsA(
+          isA<ChatApiException>()
+              .having((e) => e.code, 'code', 'HTTP_403')
+              .having(
+                (e) => e.message,
+                'message',
+                isNot(contains('validateStatus')),
+              )
+              .having((e) => e.message, 'message', contains('403')),
+        ),
+      );
+    });
+
+    test('ChatService decodes stringified JSON 403 error payload', () async {
+      final dio = Dio(BaseOptions(baseUrl: 'https://example.test'));
+      final storage = _InMemorySecureStorage();
+      dio.httpClientAdapter = _MockAdapter((_) async {
+        return ResponseBody.fromString(
+          jsonEncode({
+            'error': {
+              'code': 'DEVICE_MISMATCH',
+              'message': 'Device secret mismatch',
+            },
+          }),
+          403,
+          headers: {
+            Headers.contentTypeHeader: ['text/plain'],
+          },
+        );
+      });
+
+      final service = ChatService(dio: dio, secureStorage: storage);
+      await expectLater(
+        () => service.ensureSession(nim: '20240001', name: 'Budi'),
+        throwsA(
+          isA<ChatApiException>()
+              .having((e) => e.code, 'code', 'DEVICE_MISMATCH')
+              .having((e) => e.message, 'message', 'Device secret mismatch'),
+        ),
+      );
+    });
+
     test('ChatMessageModel round-trip toJson/fromJson preserves replyTo & image', () {
       final original = ChatMessageModel(
         id: 42,

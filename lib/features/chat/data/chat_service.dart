@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:dio/dio.dart';
@@ -40,7 +41,12 @@ class ChatService {
                 connectTimeout: const Duration(seconds: 12),
                 receiveTimeout: const Duration(seconds: 15),
                 sendTimeout: const Duration(seconds: 15),
-                headers: const {'Accept': 'application/json'},
+                headers: const {
+                  'Accept': 'application/json',
+                  'User-Agent':
+                      'Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) ThePAMs/1.0 Mobile Safari/537.36',
+                  'X-Requested-With': 'com.unpam.thepams',
+                },
               ),
             ),
         _secureStorage = secureStorage ?? const FlutterSecureStorage();
@@ -665,7 +671,12 @@ class ChatService {
   }
 
   ChatApiException _mapDioError(DioException e) {
-    final data = e.response?.data;
+    dynamic data = e.response?.data;
+    if (data is String && data.trimLeft().startsWith('{')) {
+      try {
+        data = jsonDecode(data);
+      } catch (_) {}
+    }
     if (data is Map && data['error'] is Map) {
       final err = data['error'] as Map;
       return ChatApiException(
@@ -675,15 +686,23 @@ class ChatService {
     }
     if (e.type == DioExceptionType.connectionTimeout ||
         e.type == DioExceptionType.receiveTimeout ||
+        e.type == DioExceptionType.sendTimeout ||
         e.type == DioExceptionType.connectionError) {
       return const ChatApiException(
         'NETWORK_ERROR',
         'Tidak dapat terhubung ke server chat. Periksa koneksi internet Anda.',
       );
     }
-    return ChatApiException(
-      'HTTP_${e.response?.statusCode ?? 0}',
-      e.message ?? 'Gagal menghubungi server chat.',
-    );
+    final status = e.response?.statusCode ?? 0;
+    final friendlyMessage = switch (status) {
+      403 =>
+        'Koneksi ke server chat ditolak sementara oleh firewall server (403). Coba lagi beberapa saat atau ganti jaringan.',
+      429 =>
+        'Terlalu banyak permintaan ke server chat. Tunggu beberapa detik lalu coba lagi.',
+      >= 500 =>
+        'Server chat sedang sibuk atau mengalami gangguan sementara. Silakan coba lagi.',
+      _ => 'Gagal menghubungi server chat (HTTP $status). Silakan coba lagi.',
+    };
+    return ChatApiException('HTTP_$status', friendlyMessage);
   }
 }
