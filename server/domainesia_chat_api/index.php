@@ -730,6 +730,10 @@ if (preg_match('#^/api/v1/rooms/(\d+)/messages$#', $path, $m)) {
         $beforeId = isset($_GET['before_id']) ? (int)$_GET['before_id'] : null;
         $query = trim((string)($_GET['q'] ?? ''));
 
+        $isAdmin = ($user['role'] === 'admin');
+        $deletedFilter = $isAdmin ? '' : ' AND m.is_deleted = 0';
+        $replyJoinFilter = $isAdmin ? '' : ' AND rm.is_deleted = 0';
+
         $baseSelect = "
             SELECT m.id, m.room_id, m.sender_id, m.reply_to_id, m.content, m.message_type,
                    m.metadata_json, m.is_encrypted, m.edited_at, m.expires_at, m.read_at,
@@ -738,31 +742,31 @@ if (preg_match('#^/api/v1/rooms/(\d+)/messages$#', $path, $m)) {
                    rm.content AS reply_to_content, ru.name AS reply_to_sender_name
             FROM chat_messages m
             JOIN chat_users u ON u.id = m.sender_id
-            LEFT JOIN chat_messages rm ON rm.id = m.reply_to_id AND rm.is_deleted = 0
+            LEFT JOIN chat_messages rm ON rm.id = m.reply_to_id$replyJoinFilter
             LEFT JOIN chat_users ru ON ru.id = rm.sender_id
         ";
 
         if ($query !== '') {
             $stmt = $pdo->prepare(
-                $baseSelect . " WHERE m.room_id = ? AND m.is_deleted = 0 AND m.is_encrypted = 0 AND m.content LIKE ? ORDER BY m.id DESC LIMIT ?"
+                $baseSelect . " WHERE m.room_id = ?$deletedFilter AND m.is_encrypted = 0 AND m.content LIKE ? ORDER BY m.id DESC LIMIT ?"
             );
             $stmt->execute([$roomId, '%' . $query . '%', $limit]);
             $rows = array_reverse($stmt->fetchAll());
         } elseif ($afterId !== null) {
             $stmt = $pdo->prepare(
-                $baseSelect . " WHERE m.room_id = ? AND m.is_deleted = 0 AND m.id > ? ORDER BY m.id ASC LIMIT ?"
+                $baseSelect . " WHERE m.room_id = ?$deletedFilter AND m.id > ? ORDER BY m.id ASC LIMIT ?"
             );
             $stmt->execute([$roomId, $afterId, $limit]);
             $rows = $stmt->fetchAll();
         } elseif ($beforeId !== null) {
             $stmt = $pdo->prepare(
-                $baseSelect . " WHERE m.room_id = ? AND m.is_deleted = 0 AND m.id < ? ORDER BY m.id DESC LIMIT ?"
+                $baseSelect . " WHERE m.room_id = ?$deletedFilter AND m.id < ? ORDER BY m.id DESC LIMIT ?"
             );
             $stmt->execute([$roomId, $beforeId, $limit]);
             $rows = array_reverse($stmt->fetchAll());
         } else {
             $stmt = $pdo->prepare(
-                $baseSelect . " WHERE m.room_id = ? AND m.is_deleted = 0 ORDER BY m.id DESC LIMIT ?"
+                $baseSelect . " WHERE m.room_id = ?$deletedFilter ORDER BY m.id DESC LIMIT ?"
             );
             $stmt->execute([$roomId, $limit]);
             $rows = array_reverse($stmt->fetchAll());
@@ -973,9 +977,10 @@ if ($method === 'GET' && preg_match('#^/api/v1/media/([a-f0-9]{32}\.(?:jpg|png|w
         jsonError(403, 'FORBIDDEN', 'You do not have access to this media.');
     }
 
+    $mediaDeletedFilter = $user['role'] === 'admin' ? '' : ' AND is_deleted = 0';
     $mStmt = $pdo->prepare(
         "SELECT metadata_json FROM chat_messages
-         WHERE room_id = ? AND message_type = 'image' AND is_deleted = 0 AND metadata_json LIKE ?
+         WHERE room_id = ? AND message_type = 'image'$mediaDeletedFilter AND metadata_json LIKE ?
          LIMIT 1"
     );
     $mStmt->execute([$roomId, '%' . $filename . '%']);
@@ -1126,7 +1131,7 @@ if ($method === 'DELETE' && preg_match('#^/api/v1/messages/(\d+)$#', $path, $m))
         jsonError(403, 'FORBIDDEN', 'You cannot delete this message.');
     }
 
-    if ($msg['message_type'] === 'image') {
+    if ($msg['message_type'] === 'image' && $user['role'] === 'admin') {
         unlinkMediaFromMetadata($msg['metadata_json'], $uploadDir);
     }
 

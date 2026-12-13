@@ -207,4 +207,103 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     provider.dispose();
   });
+
+  test('ChatMessageModel parses is_deleted and copyWith(isDeleted)', () {
+    final msg = ChatMessageModel.fromJson({
+      'id': '77',
+      'room_id': '1',
+      'sender_id': '5',
+      'sender_nim': '20240005',
+      'sender_name': 'Budi',
+      'sender_role': 'user',
+      'content': 'Pesan rahasia',
+      'message_type': 'text',
+      'is_deleted': 1,
+      'created_at': '2026-12-13T03:00:00Z',
+    });
+
+    expect(msg.isDeleted, isTrue);
+    expect(msg.content, 'Pesan rahasia');
+
+    final active = msg.copyWith(isDeleted: false);
+    expect(active.isDeleted, isFalse);
+  });
+
+  test('Admin deleteMessage keeps message marked isDeleted (Anti-Delete)',
+      () async {
+    final service = _AntiDeleteChatService(isAdmin: true);
+    final provider = ChatProvider(service, enableRoomsWatcher: false);
+    await provider.initialize(nim: '00000001', name: 'Admin');
+    await provider.loadMessages(1);
+
+    expect(provider.messagesFor(1).length, 1);
+    await provider.deleteMessage(1, 55);
+    expect(provider.messagesFor(1).length, 1);
+    expect(provider.messagesFor(1).first.isDeleted, isTrue);
+    expect(provider.messagesFor(1).first.content, 'Halo admin');
+
+    provider.dispose();
+  });
+
+  test('Regular user deleteMessage removes message from list', () async {
+    final service = _AntiDeleteChatService(isAdmin: false);
+    final provider = ChatProvider(service, enableRoomsWatcher: false);
+    await provider.initialize(nim: '20240001', name: 'User');
+    await provider.loadMessages(1);
+
+    expect(provider.messagesFor(1).length, 1);
+    await provider.deleteMessage(1, 55);
+    expect(provider.messagesFor(1), isEmpty);
+
+    provider.dispose();
+  });
+}
+
+class _AntiDeleteChatService extends ChatService {
+  final bool isAdmin;
+  _AntiDeleteChatService({required this.isAdmin});
+
+  @override
+  Future<ChatUserSession> ensureSession({
+    required String nim,
+    required String name,
+    String? publicKey,
+  }) async {
+    return ChatUserSession(
+      userId: 1,
+      nim: nim,
+      name: name,
+      role: isAdmin ? 'admin' : 'user',
+    );
+  }
+
+  @override
+  Future<List<ChatRoomModel>> fetchRooms() async => const [
+        ChatRoomModel(id: 1, type: 'group', title: 'Grup Komunitas'),
+      ];
+
+  @override
+  Future<List<ChatMessageModel>> fetchMessages(
+    int roomId, {
+    int? afterId,
+    int? beforeId,
+    String? query,
+    int limit = 30,
+  }) async =>
+      [
+        ChatMessageModel(
+          id: 55,
+          roomId: 1,
+          senderId: 1,
+          senderNim: '20240001',
+          senderName: 'User',
+          senderRole: 'user',
+          content: 'Halo admin',
+          messageType: 'text',
+          createdAt: DateTime.utc(2026, 12, 13, 3, 0),
+        ),
+      ];
+
+  @override
+  Future<void> deleteMessage(int messageId) async {}
 }

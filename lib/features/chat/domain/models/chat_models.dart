@@ -208,6 +208,7 @@ class ChatMessageModel {
     DateTime? editedAt,
     DateTime? readAt,
     Map<String, int>? reactions,
+    bool? isDeleted,
     ChatSendStatus? sendStatus,
   }) {
     return ChatMessageModel(
@@ -229,7 +230,7 @@ class ChatMessageModel {
       expiresAt: expiresAt,
       readAt: readAt ?? this.readAt,
       reactions: reactions ?? this.reactions,
-      isDeleted: isDeleted,
+      isDeleted: isDeleted ?? this.isDeleted,
       createdAt: createdAt,
       sendStatus: sendStatus ?? this.sendStatus,
     );

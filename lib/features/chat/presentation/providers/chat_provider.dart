@@ -623,8 +623,14 @@ class ChatProvider extends ChangeNotifier {
       await _service.deleteMessage(messageId);
       final list = _messagesByRoom[roomId];
       if (list != null) {
-        _messagesByRoom[roomId] =
-            list.where((m) => m.id != messageId).toList(growable: false);
+        if (_session?.isAdmin == true) {
+          _messagesByRoom[roomId] = list
+              .map((m) => m.id == messageId ? m.copyWith(isDeleted: true) : m)
+              .toList(growable: false);
+        } else {
+          _messagesByRoom[roomId] =
+              list.where((m) => m.id != messageId).toList(growable: false);
+        }
         notifyListeners();
         unawaited(_persistCachedMessages(roomId));
       }
