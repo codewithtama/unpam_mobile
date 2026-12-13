@@ -144,7 +144,27 @@ void main() {
     expect(find.text('Budi Santoso'), findsOneWidget);
     expect(find.text('Ani'), findsNothing);
 
+    await tester.tap(find.text('Budi Santoso'));
+    await tester.pumpAndSettle();
+    expect(find.text('Blokir dari Aplikasi'), findsOneWidget);
+
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
+  });
+
+  test('AdminDashboardUser.fromJson parses is_blocked and block_reason', () {
+    final user = AdminDashboardUser.fromJson({
+      'id': '42',
+      'nim': '20240001',
+      'name': 'User Diblokir',
+      'role': 'user',
+      'is_online': '0',
+      'is_blocked': '1',
+      'block_reason': 'Spam chat',
+    });
+
+    expect(user.id, 42);
+    expect(user.isBlocked, isTrue);
+    expect(user.blockReason, 'Spam chat');
   });
 }

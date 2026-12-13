@@ -68,6 +68,121 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     }
   }
 
+  Future<void> _toggleBlockUser(AdminDashboardUser user) async {
+    final chat = context.read<ChatProvider>();
+    if (user.isBlocked) {
+      final err = await chat.setUserBlocked(user.id, blocked: false);
+      if (!mounted) return;
+      if (err != null) {
+        ThePamsToast.error(context, err);
+      } else {
+        ThePamsToast.success(context, 'Blokir ${user.name} dibuka.');
+        _loadDashboard(silent: true);
+      }
+      return;
+    }
+
+    final reasonCtrl = TextEditingController();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Blokir ${user.name}?'),
+        content: TextField(
+          controller: reasonCtrl,
+          decoration: const InputDecoration(
+            labelText: 'Alasan blokir (opsional)',
+            hintText: 'Mis. Spam / penyalahgunaan aplikasi',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppTheme.dangerRed),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Blokir'),
+          ),
+        ],
+      ),
+    );
+    final reason = reasonCtrl.text.trim();
+    reasonCtrl.dispose();
+    if (confirmed != true || !mounted) return;
+
+    final err = await chat.setUserBlocked(
+      user.id,
+      blocked: true,
+      reason: reason,
+    );
+    if (!mounted) return;
+    if (err != null) {
+      ThePamsToast.error(context, err);
+    } else {
+      ThePamsToast.success(context, '${user.name} diblokir dari aplikasi.');
+      _loadDashboard(silent: true);
+    }
+  }
+
+  Future<void> _showUserActionsSheet(AdminDashboardUser user) async {
+    final colors = context.appColors;
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: colors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              title: Text(
+                user.name,
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  color: colors.textPrimary,
+                ),
+              ),
+              subtitle: Text('NIM ${user.nim}'),
+            ),
+            Divider(height: 1, color: colors.border),
+            if (!user.isAdmin) ...[
+              ListTile(
+                leading: Icon(
+                  user.isBlocked ? Icons.lock_open_rounded : Icons.block_rounded,
+                  color: user.isBlocked ? Colors.teal : AppTheme.dangerRed,
+                ),
+                title: Text(
+                  user.isBlocked
+                      ? 'Buka Blokir (Unblock)'
+                      : 'Blokir dari Aplikasi',
+                  style: TextStyle(
+                    color: user.isBlocked ? Colors.teal : AppTheme.dangerRed,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _toggleBlockUser(user);
+                },
+              ),
+              ListTile(
+                leading: Icon(Icons.volume_off_rounded, color: colors.textMuted),
+                title: const Text('Mute / Unmute Chat (1 Jam)'),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _toggleMute(user);
+                },
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _toggleMute(AdminDashboardUser user) async {
     final isMuted =
         user.mutedUntil != null && user.mutedUntil!.isAfter(DateTime.now());
@@ -276,6 +391,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                               final u = filtered[idx];
                               return _UserActivityTile(
                                 user: u,
+                                onTap: () => _showUserActionsSheet(u),
                                 onToggleMute: () => _toggleMute(u),
                               );
                             },
@@ -374,10 +490,12 @@ class _FilterChip extends StatelessWidget {
 
 class _UserActivityTile extends StatelessWidget {
   final AdminDashboardUser user;
+  final VoidCallback onTap;
   final VoidCallback onToggleMute;
 
   const _UserActivityTile({
     required this.user,
+    required this.onTap,
     required this.onToggleMute,
   });
 
@@ -404,14 +522,20 @@ class _UserActivityTile extends StatelessWidget {
 
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: colors.surface,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: colors.border),
+        border: Border.all(
+          color: user.isBlocked ? AppTheme.dangerRed : colors.border,
+        ),
       ),
-      child: Row(
-        children: [
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            children: [
           Container(
             width: 10,
             height: 10,
@@ -444,6 +568,27 @@ class _UserActivityTile extends StatelessWidget {
                       user.nim,
                       style: TextStyle(fontSize: 11.5, color: colors.textMuted),
                     ),
+                    if (user.isBlocked) ...[
+                      const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 1.5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: colors.dangerMuted,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: const Text(
+                          'DIBLOKIR',
+                          style: TextStyle(
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w800,
+                            color: AppTheme.dangerRed,
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
                 const SizedBox(height: 3),
@@ -478,6 +623,8 @@ class _UserActivityTile extends StatelessWidget {
               ),
             ),
         ],
+          ),
+        ),
       ),
     );
   }

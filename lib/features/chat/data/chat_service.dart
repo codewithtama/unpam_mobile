@@ -431,6 +431,29 @@ class ChatService {
     }
   }
 
+  Future<void> setUserBlocked(
+    int userId, {
+    required bool blocked,
+    String? reason,
+  }) async {
+    try {
+      await _authorizedRequest<Map<String, dynamic>>(() async {
+        final token = await _secureStorage.read(key: _accessTokenKey);
+        return _dio.post<Map<String, dynamic>>(
+          '/api/v1/admin/users/$userId/block',
+          data: {
+            'blocked': blocked,
+            if (reason != null && reason.trim().isNotEmpty)
+              'reason': reason.trim(),
+          },
+          options: Options(headers: {'Authorization': 'Bearer $token'}),
+        );
+      });
+    } on DioException catch (e) {
+      throw _mapDioError(e);
+    }
+  }
+
   Future<Response<T>> _authorizedRequest<T>(
     Future<Response<T>> Function() call,
   ) async {

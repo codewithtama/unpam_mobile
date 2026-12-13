@@ -22,6 +22,8 @@ class ChatProvider extends ChangeNotifier {
   bool _isInitializing = false;
   bool _isSending = false;
   bool _isOffline = false;
+  bool _isBlockedFromApp = false;
+  String? _blockReason;
   String? _errorMessage;
   Timer? _pollTimer;
   int? _activeRoomId;
@@ -35,6 +37,8 @@ class ChatProvider extends ChangeNotifier {
   bool get isInitializing => _isInitializing;
   bool get isSending => _isSending;
   bool get isOffline => _isOffline;
+  bool get isBlockedFromApp => _isBlockedFromApp;
+  String? get blockReason => _blockReason;
   String? get errorMessage => _errorMessage;
 
   ChatRoomModel? get groupRoom {
@@ -95,10 +99,21 @@ class ChatProvider extends ChangeNotifier {
     return out;
   }
 
+  String? _lastNim;
+  String? _lastName;
+
+  Future<void> retryInitialize() async {
+    final nim = _lastNim;
+    if (nim == null || nim.isEmpty) return;
+    await initialize(nim: nim, name: _lastName ?? 'Mahasiswa UNPAM');
+  }
+
   Future<void> initialize({
     required String nim,
     required String name,
   }) async {
+    _lastNim = nim;
+    _lastName = name;
     if (_isInitializing) return;
     _isInitializing = true;
     _errorMessage = null;
@@ -115,8 +130,15 @@ class ChatProvider extends ChangeNotifier {
         publicKey: pubKey,
       );
       _rooms = await _service.fetchRooms();
+      _isBlockedFromApp = false;
+      _blockReason = null;
       _isOffline = false;
     } on ChatApiException catch (e) {
+      if (e.code == 'USER_BLOCKED') {
+        _isBlockedFromApp = true;
+        _blockReason = e.message;
+        stopPolling();
+      }
       _errorMessage = e.message;
       _isOffline = e.code == 'NETWORK_ERROR';
     } catch (e) {
@@ -572,6 +594,19 @@ class ChatProvider extends ChangeNotifier {
 
   Future<AdminDashboardData> fetchAdminDashboard() =>
       _service.fetchAdminDashboard();
+
+  Future<String?> setUserBlocked(
+    int userId, {
+    required bool blocked,
+    String? reason,
+  }) async {
+    try {
+      await _service.setUserBlocked(userId, blocked: blocked, reason: reason);
+      return null;
+    } on ChatApiException catch (e) {
+      return e.message;
+    }
+  }
 
   Future<bool> applyApiKeyGrant(
     ApiKeyGrantPayload payload,

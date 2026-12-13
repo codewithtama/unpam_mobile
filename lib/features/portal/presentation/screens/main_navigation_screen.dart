@@ -519,6 +519,62 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
 
   @override
   Widget build(BuildContext context) {
+    bool isBlockedFromApp = false;
+    String? blockReason;
+    try {
+      final chat = context.watch<ChatProvider>();
+      isBlockedFromApp = chat.isBlockedFromApp;
+      blockReason = chat.blockReason;
+    } on ProviderNotFoundException {
+      isBlockedFromApp = false;
+    }
+
+    if (isBlockedFromApp) {
+      final colors = context.appColors;
+      return Scaffold(
+        backgroundColor: colors.canvas,
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.block_rounded,
+                  size: 56,
+                  color: AppTheme.dangerRed,
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  'Akses Aplikasi Diblokir',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    color: colors.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  blockReason ??
+                      'Akses Anda ke aplikasi telah diblokir oleh Admin.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 13.5, color: colors.textMuted),
+                ),
+                const SizedBox(height: 18),
+                FilledButton.icon(
+                  onPressed: () {
+                    context.read<ChatProvider>().retryInitialize();
+                  },
+                  icon: const Icon(Icons.refresh_rounded),
+                  label: const Text('Cek Status Lagi'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
     final needsCloudflare = context.select<MentariProvider, bool>(
       (m) => m.needsCloudflareVerify,
     );

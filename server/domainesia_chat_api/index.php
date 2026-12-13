@@ -136,6 +136,8 @@ function ensureSchema(PDO $pdo): void {
             role ENUM('user','admin') NOT NULL DEFAULT 'user',
             device_secret_hash VARCHAR(255) NOT NULL,
             muted_until DATETIME NULL,
+            is_blocked TINYINT(1) NOT NULL DEFAULT 0,
+            block_reason VARCHAR(255) NULL,
             public_key VARCHAR(128) NULL,
             last_seen_at DATETIME NULL,
             current_activity VARCHAR(120) NULL,
@@ -219,6 +221,8 @@ function ensureSchema(PDO $pdo): void {
 
     foreach ([
         "ALTER TABLE chat_users ADD COLUMN muted_until DATETIME NULL AFTER device_secret_hash",
+        "ALTER TABLE chat_users ADD COLUMN is_blocked TINYINT(1) NOT NULL DEFAULT 0 AFTER muted_until",
+        "ALTER TABLE chat_users ADD COLUMN block_reason VARCHAR(255) NULL AFTER is_blocked",
         "ALTER TABLE chat_users ADD COLUMN public_key VARCHAR(128) NULL AFTER muted_until",
         "ALTER TABLE chat_users ADD COLUMN last_seen_at DATETIME NULL AFTER public_key",
         "ALTER TABLE chat_users ADD COLUMN current_activity VARCHAR(120) NULL AFTER last_seen_at",
@@ -288,11 +292,17 @@ function requireAuth(PDO $pdo, string $jwtSecret): array {
     if ($payload === null || !isset($payload['sub'])) {
         jsonError(401, 'TOKEN_EXPIRED', 'Invalid or expired access token.');
     }
-    $stmt = $pdo->prepare('SELECT id, nim, name, role, muted_until, public_key FROM chat_users WHERE id = ? LIMIT 1');
+    $stmt = $pdo->prepare('SELECT id, nim, name, role, muted_until, is_blocked, block_reason, public_key FROM chat_users WHERE id = ? LIMIT 1');
     $stmt->execute([(int)$payload['sub']]);
     $user = $stmt->fetch();
     if (!$user) {
         jsonError(401, 'USER_NOT_FOUND', 'User account no longer exists.');
+    }
+    if ((int)($user['is_blocked'] ?? 0) === 1) {
+        $reason = trim((string)($user['block_reason'] ?? ''));
+        jsonError(403, 'USER_BLOCKED', $reason !== '' ? $reason : 'Akses Anda ke aplikasi telah diblokir oleh Admin.', [
+            'is_blocked' => true,
+        ]);
     }
     $upd = $pdo->prepare('UPDATE chat_users SET last_seen_at = ? WHERE id = ?');
     $upd->execute([gmdate('Y-m-d H:i:s'), (int)$user['id']]);
@@ -529,7 +539,7 @@ if ($method === 'POST' && $path === '/api/v1/auth/session') {
     }
 
     $now = gmdate('Y-m-d H:i:s');
-    $stmt = $pdo->prepare('SELECT id, nim, name, role, device_secret_hash FROM chat_users WHERE nim = ? LIMIT 1');
+    $stmt = $pdo->prepare('SELECT id, nim, name, role, device_secret_hash, is_blocked, block_reason FROM chat_users WHERE nim = ? LIMIT 1');
     $stmt->execute([$nim]);
     $user = $stmt->fetch();
 
@@ -545,6 +555,12 @@ if ($method === 'POST' && $path === '/api/v1/auth/session') {
     } else {
         if (!password_verify($deviceSecret, $user['device_secret_hash'])) {
             jsonError(403, 'DEVICE_MISMATCH', 'Device secret does not match this NIM.');
+        }
+        if ((int)($user['is_blocked'] ?? 0) === 1) {
+            $reason = trim((string)($user['block_reason'] ?? ''));
+            jsonError(403, 'USER_BLOCKED', $reason !== '' ? $reason : 'Akses Anda ke aplikasi telah diblokir oleh Admin.', [
+                'is_blocked' => true,
+            ]);
         }
         $upd = $pdo->prepare('UPDATE chat_users SET name = ?, public_key = COALESCE(?, public_key), last_seen_at = ?, updated_at = ? WHERE id = ?');
         $upd->execute([$name, $publicKey, $now, $now, (int)$user['id']]);
@@ -1118,7 +1134,7 @@ if ($method === 'GET' && $path === '/api/v1/admin/dashboard') {
     }
 
     $stmt = $pdo->query(
-        'SELECT id, nim, name, role, last_seen_at, current_activity, current_course, current_section, muted_until
+        'SELECT id, nim, name, role, last_seen_at, current_activity, current_course, current_section, muted_until, is_blocked, block_reason
          FROM chat_users
          ORDER BY last_seen_at DESC, id DESC
          LIMIT 200'
@@ -1133,6 +1149,7 @@ if ($method === 'GET' && $path === '/api/v1/admin/dashboard') {
 
     foreach ($rows as &$r) {
         $r['id'] = (int)$r['id'];
+        $r['is_blocked'] = (int)($r['is_blocked'] ?? 0) === 1;
         $lastSeen = $r['last_seen_at'] ?? null;
         $isOnline = $lastSeen !== null && $lastSeen >= $onlineCutoff;
         $r['is_online'] = $isOnline;
@@ -1156,6 +1173,44 @@ if ($method === 'GET' && $path === '/api/v1/admin/dashboard') {
             'total_users' => count($rows),
         ],
         'users' => $rows,
+    ]);
+}
+
+if ($method === 'POST' && preg_match('#^/api/v1/admin/users/(\d+)/block$#', $path, $m)) {
+    $targetUserId = (int)$m[1];
+    $user = requireAuth($pdo, $config['jwt_secret']);
+    if ($user['role'] !== 'admin') {
+        jsonError(403, 'FORBIDDEN', 'Admin only.');
+    }
+
+    $tStmt = $pdo->prepare('SELECT id, role FROM chat_users WHERE id = ? LIMIT 1');
+    $tStmt->execute([$targetUserId]);
+    $target = $tStmt->fetch();
+    if (!$target) {
+        jsonError(404, 'USER_NOT_FOUND', 'User not found.');
+    }
+    if ($target['role'] === 'admin') {
+        jsonError(400, 'CANNOT_BLOCK_ADMIN', 'Tidak dapat memblokir akun Admin.');
+    }
+
+    $body = getJsonBody();
+    $blocked = !empty($body['blocked']);
+    $reason = trim((string)($body['reason'] ?? ''));
+    $reasonVal = ($blocked && $reason !== '') ? substr($reason, 0, 255) : null;
+    $now = gmdate('Y-m-d H:i:s');
+
+    $upd = $pdo->prepare('UPDATE chat_users SET is_blocked = ?, block_reason = ?, updated_at = ? WHERE id = ?');
+    $upd->execute([$blocked ? 1 : 0, $reasonVal, $now, $targetUserId]);
+
+    if ($blocked) {
+        $rev = $pdo->prepare('UPDATE chat_refresh_tokens SET revoked_at = ?, updated_at = ? WHERE user_id = ? AND revoked_at IS NULL');
+        $rev->execute([$now, $now, $targetUserId]);
+    }
+
+    jsonResponse(200, [
+        'user_id' => $targetUserId,
+        'is_blocked' => $blocked,
+        'block_reason' => $reasonVal,
     ]);
 }
 

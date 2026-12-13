@@ -337,6 +337,8 @@ class AdminDashboardUser {
   final String? currentCourse;
   final String? currentSection;
   final DateTime? mutedUntil;
+  final bool isBlocked;
+  final String? blockReason;
 
   const AdminDashboardUser({
     required this.id,
@@ -349,6 +351,8 @@ class AdminDashboardUser {
     this.currentCourse,
     this.currentSection,
     this.mutedUntil,
+    this.isBlocked = false,
+    this.blockReason,
   });
 
   bool get isAdmin => role.toLowerCase() == 'admin';
@@ -367,6 +371,8 @@ class AdminDashboardUser {
       currentCourse: json['current_course']?.toString(),
       currentSection: json['current_section']?.toString(),
       mutedUntil: _parseUtcDate(json['muted_until']),
+      isBlocked: _parseBool(json['is_blocked']),
+      blockReason: json['block_reason']?.toString(),
     );
   }
 }
