@@ -126,11 +126,15 @@ class _MentariNativeAssignmentScreenState
     _titleController.text = 'Jawaban ${widget.module.name}';
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      context.read<ChatProvider>().reportActivity(
-            activity: 'Tugas',
-            course: widget.courseTitle,
-            section: widget.sectionTitle,
-          );
+      try {
+        context.read<ChatProvider>().reportActivity(
+              activity: 'Tugas',
+              course: widget.courseTitle,
+              section: widget.sectionTitle,
+            );
+      } on ProviderNotFoundException {
+        // Ignored in isolated widget tests without ChatProvider.
+      }
       _hydrateStudentMetadata();
       if (widget.autoStartAiSolve && !_isSubmitted) {
         _autoSolveAndSubmitWithAi();

@@ -1142,19 +1142,34 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
                     clipBehavior: Clip.antiAlias,
                     child: Column(
                       children: [
-                        if (context.watch<ChatProvider>().session?.isAdmin ??
-                            false) ...[
-                          _ProfileActionTile(
-                            icon: Icons.dashboard_rounded,
-                            title: 'Dashboard Admin',
-                            onTap: () => Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => const AdminDashboardScreen(),
-                              ),
-                            ),
-                          ),
-                          Divider(height: 1, color: colors.border),
-                        ],
+                        Builder(
+                          builder: (ctx) {
+                            var isAdmin = false;
+                            try {
+                              isAdmin =
+                                  ctx.watch<ChatProvider>().session?.isAdmin ??
+                                      false;
+                            } on ProviderNotFoundException {
+                              isAdmin = false;
+                            }
+                            if (!isAdmin) return const SizedBox.shrink();
+                            return Column(
+                              children: [
+                                _ProfileActionTile(
+                                  icon: Icons.dashboard_rounded,
+                                  title: 'Dashboard Admin',
+                                  onTap: () => Navigator.of(ctx).push(
+                                    MaterialPageRoute<void>(
+                                      builder: (_) =>
+                                          const AdminDashboardScreen(),
+                                    ),
+                                  ),
+                                ),
+                                Divider(height: 1, color: colors.border),
+                              ],
+                            );
+                          },
+                        ),
                         _ProfileActionTile(
                           icon: Icons.fingerprint_rounded,
                           title: 'Biometric Vault',

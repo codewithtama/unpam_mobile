@@ -239,11 +239,15 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
     _loadForumThread();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      context.read<ChatProvider>().reportActivity(
-            activity: 'Forum Diskusi',
-            course: widget.courseTitle,
-            section: widget.sectionTitle,
-          );
+      try {
+        context.read<ChatProvider>().reportActivity(
+              activity: 'Forum Diskusi',
+              course: widget.courseTitle,
+              section: widget.sectionTitle,
+            );
+      } on ProviderNotFoundException {
+        // Ignored in isolated widget tests without ChatProvider.
+      }
     });
   }
 

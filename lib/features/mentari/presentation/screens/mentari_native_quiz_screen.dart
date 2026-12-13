@@ -90,11 +90,15 @@ class _MentariNativeQuizScreenState extends State<MentariNativeQuizScreen> {
     _loadQuestions();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      context.read<ChatProvider>().reportActivity(
-            activity: 'Kuis / Ujian',
-            course: widget.courseTitle,
-            section: widget.sectionTitle,
-          );
+      try {
+        context.read<ChatProvider>().reportActivity(
+              activity: 'Kuis / Ujian',
+              course: widget.courseTitle,
+              section: widget.sectionTitle,
+            );
+      } on ProviderNotFoundException {
+        // Ignored in isolated widget tests without ChatProvider.
+      }
     });
   }
 

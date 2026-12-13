@@ -47,11 +47,15 @@ class _MentariNativeQuestionnaireScreenState
     _loadQuestionnaire();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      context.read<ChatProvider>().reportActivity(
-            activity: 'Kuesioner',
-            course: widget.courseTitle,
-            section: widget.sectionTitle,
-          );
+      try {
+        context.read<ChatProvider>().reportActivity(
+              activity: 'Kuesioner',
+              course: widget.courseTitle,
+              section: widget.sectionTitle,
+            );
+      } on ProviderNotFoundException {
+        // Ignored in isolated widget tests without ChatProvider.
+      }
     });
   }
 

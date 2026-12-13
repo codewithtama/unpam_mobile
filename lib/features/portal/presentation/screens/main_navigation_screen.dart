@@ -139,7 +139,11 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
       _currentNavIndex = clamped;
     });
     const labels = ['Beranda', 'Jadwal', 'Presensi', 'Profil', 'Chat'];
-    context.read<ChatProvider>().reportActivity(activity: labels[clamped]);
+    try {
+      context.read<ChatProvider>().reportActivity(activity: labels[clamped]);
+    } on ProviderNotFoundException {
+      // Ignored in isolated widget tests without ChatProvider.
+    }
   }
 
   @override
