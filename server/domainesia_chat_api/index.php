@@ -2,6 +2,8 @@
 declare(strict_types=1);
 
 header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+header('Pragma: no-cache');
 
 $configPath = '/home/dimasal2/chat_config.php';
 if (!is_file($configPath)) {
@@ -140,6 +142,7 @@ function ensureSchema(PDO $pdo): void {
             block_reason VARCHAR(255) NULL,
             public_key VARCHAR(128) NULL,
             last_seen_at DATETIME NULL,
+            presence_state VARCHAR(16) NOT NULL DEFAULT 'online',
             current_activity VARCHAR(120) NULL,
             current_course VARCHAR(160) NULL,
             current_section VARCHAR(120) NULL,
@@ -238,6 +241,7 @@ function ensureSchema(PDO $pdo): void {
         "ALTER TABLE chat_users ADD COLUMN block_reason VARCHAR(255) NULL AFTER is_blocked",
         "ALTER TABLE chat_users ADD COLUMN public_key VARCHAR(128) NULL AFTER muted_until",
         "ALTER TABLE chat_users ADD COLUMN last_seen_at DATETIME NULL AFTER public_key",
+        "ALTER TABLE chat_users ADD COLUMN presence_state VARCHAR(16) NOT NULL DEFAULT 'online' AFTER last_seen_at",
         "ALTER TABLE chat_users ADD COLUMN current_activity VARCHAR(120) NULL AFTER last_seen_at",
         "ALTER TABLE chat_users ADD COLUMN current_course VARCHAR(160) NULL AFTER current_activity",
         "ALTER TABLE chat_users ADD COLUMN current_section VARCHAR(120) NULL AFTER current_course",
@@ -1424,11 +1428,24 @@ if ($method === 'POST' && preg_match('#^/api/v1/rooms/(\d+)/disappear$#', $path,
 if ($method === 'POST' && preg_match('#^/api/v1/messages/(\d+)/consume-key$#', $path, $m)) {
     $msgId = (int)$m[1];
     $user = requireAuth($pdo, $config['jwt_secret']);
+    $sel = $pdo->prepare(
+        "SELECT room_id FROM chat_messages WHERE id = ? AND message_type = 'api_key_grant' AND is_deleted = 0 LIMIT 1"
+    );
+    $sel->execute([$msgId]);
+    $row = $sel->fetch();
     $now = gmdate('Y-m-d H:i:s');
     $del = $pdo->prepare(
         "UPDATE chat_messages SET is_deleted = 1, updated_at = ? WHERE id = ? AND message_type = 'api_key_grant' AND is_deleted = 0"
     );
     $del->execute([$now, $msgId]);
+    if ($row) {
+        $roomId = (int)$row['room_id'];
+        pusherTrigger($config, "private-room-$roomId", 'room.deleted', [
+            'id' => $msgId,
+            'room_id' => $roomId,
+            'hard_deleted' => false,
+        ]);
+    }
     jsonResponse(200, ['consumed' => true, 'id' => $msgId]);
 }
 
@@ -1439,11 +1456,14 @@ if ($method === 'DELETE' && preg_match('#^/api/v1/messages/(\d+)$#', $path, $m))
     $stmt = $pdo->prepare('SELECT id, room_id, sender_id, message_type, metadata_json, is_deleted FROM chat_messages WHERE id = ? LIMIT 1');
     $stmt->execute([$msgId]);
     $msg = $stmt->fetch();
-    if (!$msg || ($user['role'] !== 'admin' && (int)$msg['is_deleted'] === 1)) {
+    if (!$msg) {
         jsonError(404, 'MESSAGE_NOT_FOUND', 'Message not found.');
     }
     if ((int)$msg['sender_id'] !== (int)$user['id'] && $user['role'] !== 'admin') {
         jsonError(403, 'FORBIDDEN', 'You cannot delete this message.');
+    }
+    if ($user['role'] !== 'admin' && (int)$msg['is_deleted'] === 1) {
+        jsonResponse(200, ['deleted' => true, 'id' => $msgId, 'already_deleted' => true]);
     }
 
     if ($user['role'] === 'admin') {
@@ -1480,6 +1500,8 @@ if ($method === 'POST' && $path === '/api/v1/presence/heartbeat') {
     $activity = trim((string)($body['activity'] ?? ''));
     $course = trim((string)($body['course'] ?? ''));
     $section = trim((string)($body['section'] ?? ''));
+    $rawStatus = strtolower(trim((string)($body['status'] ?? 'online')));
+    $presenceState = in_array($rawStatus, ['online', 'away', 'offline'], true) ? $rawStatus : 'online';
 
     $activityVal = $activity !== '' ? substr($activity, 0, 120) : null;
     $courseVal = $course !== '' ? substr($course, 0, 160) : null;
@@ -1487,10 +1509,10 @@ if ($method === 'POST' && $path === '/api/v1/presence/heartbeat') {
     $now = gmdate('Y-m-d H:i:s');
 
     $upd = $pdo->prepare(
-        'UPDATE chat_users SET last_seen_at = ?, current_activity = ?, current_course = ?, current_section = ?, updated_at = ? WHERE id = ?'
+        'UPDATE chat_users SET last_seen_at = ?, presence_state = ?, current_activity = ?, current_course = ?, current_section = ?, updated_at = ? WHERE id = ?'
     );
-    $upd->execute([$now, $activityVal, $courseVal, $sectionVal, $now, (int)$user['id']]);
-    jsonResponse(200, ['ok' => true]);
+    $upd->execute([$now, $presenceState, $activityVal, $courseVal, $sectionVal, $now, (int)$user['id']]);
+    jsonResponse(200, ['ok' => true, 'presence_state' => $presenceState]);
 }
 
 if ($method === 'GET' && $path === '/api/v1/admin/dashboard') {
@@ -1500,14 +1522,14 @@ if ($method === 'GET' && $path === '/api/v1/admin/dashboard') {
     }
 
     $stmt = $pdo->query(
-        'SELECT id, nim, name, role, last_seen_at, current_activity, current_course, current_section, muted_until, is_blocked, block_reason
+        'SELECT id, nim, name, role, last_seen_at, presence_state, current_activity, current_course, current_section, muted_until, is_blocked, block_reason
          FROM chat_users
          ORDER BY last_seen_at DESC, id DESC
          LIMIT 200'
     );
     $rows = $stmt->fetchAll();
 
-    $onlineCutoff = gmdate('Y-m-d H:i:s', time() - 120);
+    $onlineCutoff = gmdate('Y-m-d H:i:s', time() - 90);
     $todayPrefix = gmdate('Y-m-d');
     $onlineCount = 0;
     $activeMentariCount = 0;
@@ -1517,7 +1539,9 @@ if ($method === 'GET' && $path === '/api/v1/admin/dashboard') {
         $r['id'] = (int)$r['id'];
         $r['is_blocked'] = (int)($r['is_blocked'] ?? 0) === 1;
         $lastSeen = $r['last_seen_at'] ?? null;
-        $isOnline = $lastSeen !== null && $lastSeen >= $onlineCutoff;
+        $state = (string)($r['presence_state'] ?? 'online');
+        $r['presence_state'] = $state;
+        $isOnline = $lastSeen !== null && $lastSeen >= $onlineCutoff && $state === 'online';
         $r['is_online'] = $isOnline;
         if ($isOnline) {
             $onlineCount++;

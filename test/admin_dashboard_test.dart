@@ -206,6 +206,7 @@ class _BlockedHeartbeatChatService extends ChatService {
     required String activity,
     String? course,
     String? section,
+    String status = 'online',
   }) async {
     throw const ChatApiException('USER_BLOCKED', 'Diblokir karena spam');
   }

@@ -519,6 +519,7 @@ class ChatService {
     required String activity,
     String? course,
     String? section,
+    String status = 'online',
   }) async {
     try {
       await _authorizedRequest<Map<String, dynamic>>(() async {
@@ -527,6 +528,7 @@ class ChatService {
           '/api/v1/presence/heartbeat',
           data: {
             'activity': activity,
+            'status': status,
             if (course != null && course.trim().isNotEmpty)
               'course': course.trim(),
             if (section != null && section.trim().isNotEmpty)

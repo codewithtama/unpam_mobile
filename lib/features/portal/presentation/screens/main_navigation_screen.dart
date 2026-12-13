@@ -105,7 +105,9 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
   final Set<int> _mountedTabs = {0};
   DateTime? _lastBackPressTime;
   bool _isUpdateDialogShowing = false;
-  bool _didScheduleChatInit = false;
+  String? _lastInitializedChatIdentity;
+  DateTime? _lastChatInitAttemptAt;
+  String? _fallbackNim;
   final UpdateCheckerService _updateChecker = UpdateCheckerService();
   Timer? _forumSyncTimer;
 
@@ -123,7 +125,34 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // Jangan refresh ulang saat layar terkunci / pindah sebentar (hanya saat cold start atau Pull-to-Refresh).
+    try {
+      final chat = context.read<ChatProvider>();
+      if (state == AppLifecycleState.resumed) {
+        chat.setAppForeground(true);
+      } else if (state == AppLifecycleState.paused ||
+          state == AppLifecycleState.hidden ||
+          state == AppLifecycleState.detached) {
+        chat.setAppForeground(false);
+      }
+    } on ProviderNotFoundException {
+      // Ignored in isolated widget tests without ChatProvider.
+    }
+  }
+
+  Future<void> _hydrateFallbackIdentity() async {
+    try {
+      final storage = await StorageService.getInstance();
+      final tokens = [
+        storage.getToken(),
+        storage.getMentariToken(),
+        storage.getMyUnpamToken(),
+      ];
+      final identity = MentariProvider.extractUserIdentityFromTokens(tokens);
+      final nim = identity.primaryNim.trim();
+      if (nim.isNotEmpty && mounted && _fallbackNim != nim) {
+        setState(() => _fallbackNim = nim);
+      }
+    } catch (_) {}
   }
 
   @override
@@ -175,6 +204,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      unawaited(_hydrateFallbackIdentity());
       unawaited(_showStartupDevelopmentDialog());
       final mentari = context.read<MentariProvider>();
       final schedule = context.read<ScheduleProvider>();
@@ -533,26 +563,52 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
       isBlockedFromApp = chat.isBlockedFromApp;
       blockReason = chat.blockReason;
       chatUnreadCount = chat.unreadRoomCount;
-      if (chat.session == null &&
-          !chat.isInitializing &&
-          !chat.isBlockedFromApp &&
-          !_didScheduleChatInit) {
+      if (!chat.isInitializing && !chat.isBlockedFromApp) {
+        String bioNim = '';
+        String bioName = '';
         try {
-          final portal = context.read<AcademicPortalProvider>();
-          final nim = (portal.biodata.data?.nim ?? '').trim();
-          final name =
-              (portal.biodata.data?.namaMahasiswa ?? 'Mahasiswa UNPAM').trim();
-          if (nim.isNotEmpty) {
-            _didScheduleChatInit = true;
+          final bioIdentity = context.select<AcademicPortalProvider,
+              ({String nim, String name})>(
+            (p) => (
+              nim: (p.biodata.data?.nim ?? '').trim(),
+              name: (p.biodata.data?.namaMahasiswa ?? '').trim(),
+            ),
+          );
+          bioNim = bioIdentity.nim;
+          bioName = bioIdentity.name;
+        } on ProviderNotFoundException {
+          // Ignored in isolated widget tests without AcademicPortalProvider.
+        }
+        final effectiveNim =
+            bioNim.isNotEmpty ? bioNim : (_fallbackNim ?? '');
+        final effectiveName =
+            bioName.isNotEmpty ? bioName : 'Mahasiswa UNPAM';
+        if (effectiveNim.isNotEmpty) {
+          final identityKey = '$effectiveNim|$effectiveName';
+          final needsInit = chat.session == null;
+          final needsNameUpgrade = chat.session != null &&
+              chat.session!.nim == effectiveNim &&
+              chat.session!.name == 'Mahasiswa UNPAM' &&
+              effectiveName != 'Mahasiswa UNPAM';
+          final cooldownPassed = _lastChatInitAttemptAt == null ||
+              DateTime.now().difference(_lastChatInitAttemptAt!) >=
+                  const Duration(seconds: 15);
+          if ((needsInit &&
+                  (_lastInitializedChatIdentity != identityKey ||
+                      cooldownPassed)) ||
+              (needsNameUpgrade &&
+                  _lastInitializedChatIdentity != identityKey)) {
+            _lastInitializedChatIdentity = identityKey;
+            _lastChatInitAttemptAt = DateTime.now();
             WidgetsBinding.instance.addPostFrameCallback((_) {
               if (!mounted) return;
               unawaited(
-                context.read<ChatProvider>().initialize(nim: nim, name: name),
+                context
+                    .read<ChatProvider>()
+                    .initialize(nim: effectiveNim, name: effectiveName),
               );
             });
           }
-        } on ProviderNotFoundException {
-          // Ignored in isolated widget tests without AcademicPortalProvider.
         }
       }
     } on ProviderNotFoundException {

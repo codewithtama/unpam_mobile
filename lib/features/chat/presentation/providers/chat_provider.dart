@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -30,8 +31,14 @@ class ChatProvider extends ChangeNotifier {
   String? _blockReason;
   String? _errorMessage;
   final bool _enableRoomsWatcher;
+  final bool _enablePresenceHeartbeat;
   Timer? _pollTimer;
   Timer? _roomsWatchTimer;
+  Timer? _presenceHeartbeatTimer;
+  bool _isAppForeground = true;
+  String _lastActivity = 'Beranda';
+  String? _lastCourse;
+  String? _lastSection;
   int? _activeRoomId;
   bool _isPollingDelta = false;
   int _pollTickCount = 0;
@@ -42,13 +49,21 @@ class ChatProvider extends ChangeNotifier {
   final Map<int, Map<int, ({String name, DateTime at})>> _typingUsersByRoom = {};
   Timer? _typingExpiryTimer;
   final Map<int, DateTime> _slowModeCooldownUntilByRoom = {};
+  final Map<int, Set<int>> _tombstonedMessageIdsByRoom = {};
+  final Map<int, Set<int>> _softDeletedMessageIdsByRoom = {};
+  final Map<int, Set<int>> _pendingDeleteMessageIdsByRoom = {};
+  final Map<int, int> _roomSyncEpoch = {};
+  final Map<int, int> _cacheWriteSeqByRoom = {};
 
   ChatProvider(
     this._service, {
     ChatE2eeService? e2ee,
     bool enableRoomsWatcher = true,
+    bool? enablePresenceHeartbeat,
   })  : _e2ee = e2ee ?? ChatE2eeService(),
-        _enableRoomsWatcher = enableRoomsWatcher;
+        _enableRoomsWatcher = enableRoomsWatcher,
+        _enablePresenceHeartbeat =
+            enablePresenceHeartbeat ?? enableRoomsWatcher;
 
   ChatUserSession? get session => _session;
   List<ChatRoomModel> get rooms => _rooms;
@@ -62,6 +77,9 @@ class ChatProvider extends ChangeNotifier {
   bool hasUnread(int roomId) => _unreadRoomIds.contains(roomId);
   int? get activeRoomId => _activeRoomId;
   bool get isPollingActiveRoom => _pollTimer != null && _pollTimer!.isActive;
+  bool get isAppForeground => _isAppForeground;
+  bool get isPresenceHeartbeatActive =>
+      _presenceHeartbeatTimer != null && _presenceHeartbeatTimer!.isActive;
 
   ChatRoomModel? get groupRoom {
     for (final r in _rooms) {
@@ -166,6 +184,7 @@ class ChatProvider extends ChangeNotifier {
     _blockReason = e.message;
     _session = null;
     stopPolling();
+    _stopPresenceHeartbeat();
     _roomsWatchTimer?.cancel();
     _roomsWatchTimer = null;
     _realtimeSub?.cancel();
@@ -226,6 +245,17 @@ class ChatProvider extends ChangeNotifier {
       _seedSeenRooms(_rooms);
       _startRoomsWatcherIfNeeded();
       _connectRealtime();
+      if (_isAppForeground) {
+        unawaited(
+          reportActivity(
+            activity: _lastActivity,
+            course: _lastCourse,
+            section: _lastSection,
+            status: 'online',
+          ),
+        );
+        _startPresenceHeartbeatIfNeeded();
+      }
       final grp = groupRoom;
       if (grp != null) {
         unawaited(loadMessages(grp.id));
@@ -387,13 +417,12 @@ class ChatProvider extends ChangeNotifier {
       if (raw == null || raw.isEmpty) return;
       final decoded = jsonDecode(raw);
       if (decoded is List) {
-        final isAdmin = _session?.isAdmin == true;
-        final cached = decoded
+        final parsed = decoded
             .whereType<Map>()
             .map((m) => ChatMessageModel.fromJson(m.cast<String, dynamic>()))
-            .where((m) => isAdmin || !m.isDeleted)
-            .toList();
-        if (cached.isNotEmpty) {
+            .toList(growable: false);
+        final cached = _applyDeletionGuards(roomId, parsed);
+        if (cached.isNotEmpty && !_messagesByRoom.containsKey(roomId)) {
           _messagesByRoom[roomId] = cached;
           notifyListeners();
         }
@@ -403,18 +432,52 @@ class ChatProvider extends ChangeNotifier {
 
   Future<void> _persistCachedMessages(int roomId) async {
     if (_findRoom(roomId)?.isDm == true) return;
+    final seq = (_cacheWriteSeqByRoom[roomId] ?? 0) + 1;
+    _cacheWriteSeqByRoom[roomId] = seq;
     try {
       final list = _messagesByRoom[roomId]
               ?.where((m) => m.id > 0 && m.sendStatus == ChatSendStatus.sent)
               .toList() ??
           const <ChatMessageModel>[];
       final tail = list.length > 50 ? list.sublist(list.length - 50) : list;
+      final encoded = jsonEncode(tail.map((m) => m.toJson()).toList());
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(
-        'thepams_chat_cache_room_$roomId',
-        jsonEncode(tail.map((m) => m.toJson()).toList()),
-      );
+      if (_cacheWriteSeqByRoom[roomId] != seq) return;
+      await prefs.setString('thepams_chat_cache_room_$roomId', encoded);
     } catch (_) {}
+  }
+
+  void _bumpRoomSyncEpoch(int roomId) {
+    _roomSyncEpoch[roomId] = (_roomSyncEpoch[roomId] ?? 0) + 1;
+  }
+
+  void _recordTombstone(int roomId, int messageId) {
+    _tombstonedMessageIdsByRoom.putIfAbsent(roomId, () => <int>{}).add(messageId);
+    _softDeletedMessageIdsByRoom[roomId]?.remove(messageId);
+    _pendingDeleteMessageIdsByRoom[roomId]?.remove(messageId);
+  }
+
+  List<ChatMessageModel> _applyDeletionGuards(
+    int roomId,
+    List<ChatMessageModel> list,
+  ) {
+    final tombstones = _tombstonedMessageIdsByRoom[roomId];
+    final pendingDeletes = _pendingDeleteMessageIdsByRoom[roomId];
+    final softDeleted = _softDeletedMessageIdsByRoom[roomId];
+    final isAdmin = _session?.isAdmin == true;
+
+    final out = <ChatMessageModel>[];
+    for (final m in list) {
+      if (tombstones != null && tombstones.contains(m.id)) continue;
+      if (pendingDeletes != null && pendingDeletes.contains(m.id)) continue;
+      if (!isAdmin && m.isDeleted) continue;
+      if (isAdmin && softDeleted != null && softDeleted.contains(m.id) && !m.isDeleted) {
+        out.add(m.copyWith(isDeleted: true));
+      } else {
+        out.add(m);
+      }
+    }
+    return out;
   }
 
   Future<void> loadMessages(int roomId, {bool loadOlder = false}) async {
@@ -425,34 +488,49 @@ class ChatProvider extends ChangeNotifier {
     _loadingRooms.add(roomId);
     notifyListeners();
 
+    final fetchEpoch = _roomSyncEpoch[roomId] ?? 0;
     try {
-      final existing = _messagesByRoom[roomId] ?? const <ChatMessageModel>[];
-      final serverOnly = existing.where((m) => m.id > 0).toList();
+      final preExisting = _messagesByRoom[roomId] ?? const <ChatMessageModel>[];
+      final preServerOnly = preExisting.where((m) => m.id > 0).toList();
       final beforeId =
-          loadOlder && serverOnly.isNotEmpty ? serverOnly.first.id : null;
+          loadOlder && preServerOnly.isNotEmpty ? preServerOnly.first.id : null;
       final rawFetched = await _service.fetchMessages(
         roomId,
         beforeId: beforeId,
         limit: 30,
       );
       final decrypted = await _decryptListIfNeeded(roomId, rawFetched);
-      final isAdmin = _session?.isAdmin == true;
-      final fetched = isAdmin
-          ? decrypted
-          : decrypted.where((m) => !m.isDeleted).toList(growable: false);
-      if (loadOlder && existing.isNotEmpty) {
+      final fetched = _applyDeletionGuards(roomId, decrypted);
+
+      final currentExisting = _applyDeletionGuards(
+        roomId,
+        _messagesByRoom[roomId] ?? const <ChatMessageModel>[],
+      );
+      final epochChanged = (_roomSyncEpoch[roomId] ?? 0) != fetchEpoch;
+
+      if (loadOlder && currentExisting.isNotEmpty) {
         final merged = <int, ChatMessageModel>{
           for (final m in fetched) m.id: m,
-          for (final m in existing) m.id: m,
+          for (final m in currentExisting) m.id: m,
         };
-        final sorted = merged.values.toList()
+        final sorted = _applyDeletionGuards(roomId, merged.values.toList())
           ..sort((a, b) => a.id.compareTo(b.id));
         _messagesByRoom[roomId] = sorted;
       } else {
-        final pending = existing.where((m) => m.id < 0).toList();
-        _messagesByRoom[roomId] = [...fetched, ...pending];
+        final pending = currentExisting.where((m) => m.id < 0);
+        final maxFetchedId = fetched.isNotEmpty ? fetched.last.id : 0;
+        final merged = <int, ChatMessageModel>{
+          for (final m in fetched) m.id: m,
+          if (epochChanged)
+            for (final m in currentExisting)
+              if (m.id > 0 && (fetched.isEmpty || m.id > maxFetchedId)) m.id: m,
+          for (final m in pending) m.id: m,
+        };
+        final sorted = _applyDeletionGuards(roomId, merged.values.toList())
+          ..sort((a, b) => a.id.compareTo(b.id));
+        _messagesByRoom[roomId] = sorted;
       }
-      _hasMoreOlderByRoom[roomId] = fetched.length >= 30;
+      _hasMoreOlderByRoom[roomId] = rawFetched.length >= 30;
       _isOffline = false;
       _errorMessage = null;
       unawaited(_persistCachedMessages(roomId));
@@ -567,7 +645,11 @@ class ChatProvider extends ChangeNotifier {
         }
       }
       if (roomId != null && _activeRoomId == roomId) {
-        unawaited(pollNow(roomId));
+        final forceFull = action == 'purged' ||
+            action == 'edited' ||
+            action == 'reaction' ||
+            action == 'read';
+        unawaited(pollNow(roomId, forceFullWindow: forceFull));
       }
       return;
     }
@@ -578,6 +660,12 @@ class ChatProvider extends ChangeNotifier {
           int.tryParse(evt.data['id']?.toString() ?? '');
       if (roomId == null || msgId == null) return;
       final hardDeleted = evt.data['hard_deleted'] == true;
+      _bumpRoomSyncEpoch(roomId);
+      if (hardDeleted || _session?.isAdmin != true) {
+        _recordTombstone(roomId, msgId);
+      } else {
+        _softDeletedMessageIdsByRoom.putIfAbsent(roomId, () => <int>{}).add(msgId);
+      }
       final list = _messagesByRoom[roomId];
       if (list == null) return;
       if (hardDeleted || _session?.isAdmin != true) {
@@ -598,13 +686,19 @@ class ChatProvider extends ChangeNotifier {
       if (rawMsg is! Map) return;
       var msg = ChatMessageModel.fromJson(rawMsg.cast<String, dynamic>());
       final roomId = msg.roomId;
+      if (_tombstonedMessageIdsByRoom[roomId]?.contains(msg.id) == true ||
+          _pendingDeleteMessageIdsByRoom[roomId]?.contains(msg.id) == true) {
+        return;
+      }
       final decrypted = await _decryptListIfNeeded(roomId, [msg]);
       msg = decrypted.first;
 
       final existing = _messagesByRoom[roomId] ?? const <ChatMessageModel>[];
       if (!existing.any((m) => m.id == msg.id)) {
-        final sorted = [...existing, msg]..sort((a, b) => a.id.compareTo(b.id));
+        final sorted = _applyDeletionGuards(roomId, [...existing, msg])
+          ..sort((a, b) => a.id.compareTo(b.id));
         _messagesByRoom[roomId] = sorted;
+        _bumpRoomSyncEpoch(roomId);
         unawaited(_persistCachedMessages(roomId));
       }
       final prevSeen = _lastSeenMessageIdByRoom[roomId] ?? 0;
@@ -679,7 +773,8 @@ class ChatProvider extends ChangeNotifier {
     _activeRoomId = null;
   }
 
-  Future<void> pollNow(int roomId) => _pollDelta(roomId);
+  Future<void> pollNow(int roomId, {bool forceFullWindow = false}) =>
+      _pollDelta(roomId, forceFullWindow: forceFullWindow);
 
   bool _messagesChanged(
     List<ChatMessageModel> prev,
@@ -703,17 +798,18 @@ class ChatProvider extends ChangeNotifier {
     return false;
   }
 
-  Future<void> _pollDelta(int roomId) async {
+  Future<void> _pollDelta(int roomId, {bool forceFullWindow = false}) async {
     if (_activeRoomId != roomId || _isPollingDelta) return;
     _isPollingDelta = true;
     _pollTickCount++;
     final prevOffline = _isOffline;
+    final fetchEpoch = _roomSyncEpoch[roomId] ?? 0;
     try {
-      final existing = _messagesByRoom[roomId] ?? const <ChatMessageModel>[];
-      final serverOnly = existing.where((m) => m.id > 0).toList();
-      final isFullWindowSync = _pollTickCount % 2 == 0;
-      final afterId = (!isFullWindowSync && serverOnly.isNotEmpty)
-          ? serverOnly.last.id
+      final preExisting = _messagesByRoom[roomId] ?? const <ChatMessageModel>[];
+      final preServerOnly = preExisting.where((m) => m.id > 0).toList();
+      final isFullWindowSync = forceFullWindow || _pollTickCount % 2 == 0;
+      final afterId = (!isFullWindowSync && preServerOnly.isNotEmpty)
+          ? preServerOnly.last.id
           : null;
       final rawDelta = await _service.fetchMessages(
         roomId,
@@ -721,38 +817,51 @@ class ChatProvider extends ChangeNotifier {
         limit: isFullWindowSync ? 30 : 50,
       );
       final decrypted = await _decryptListIfNeeded(roomId, rawDelta);
-      final isAdmin = _session?.isAdmin == true;
-      final delta = isAdmin
-          ? decrypted
-          : decrypted.where((m) => !m.isDeleted).toList(growable: false);
+      final delta = _applyDeletionGuards(roomId, decrypted);
+
+      final currentExisting = _messagesByRoom[roomId] ?? const <ChatMessageModel>[];
+      final guardedExisting = _applyDeletionGuards(roomId, currentExisting);
+      final hasOlderOnServer = rawDelta.length >= 30;
+      final epochChanged = (_roomSyncEpoch[roomId] ?? 0) != fetchEpoch;
+
       _isOffline = false;
       if (delta.isNotEmpty) {
         final minDeltaId = delta.first.id;
+        final maxDeltaId = delta.last.id;
         final deltaIds = {for (final m in delta) m.id};
         final merged = <int, ChatMessageModel>{
-          for (final m in existing)
+          for (final m in guardedExisting)
             if (!isFullWindowSync ||
                 m.id < 0 ||
-                m.id < minDeltaId ||
-                deltaIds.contains(m.id))
+                (hasOlderOnServer && m.id < minDeltaId) ||
+                deltaIds.contains(m.id) ||
+                (epochChanged && m.id > maxDeltaId))
               m.id: m,
           for (final m in delta) m.id: m,
         };
-        final sorted = merged.values.toList()
+        final sorted = _applyDeletionGuards(roomId, merged.values.toList())
           ..sort((a, b) => a.id.compareTo(b.id));
-        if (_messagesChanged(existing, sorted)) {
+        if (_messagesChanged(currentExisting, sorted)) {
           _messagesByRoom[roomId] = sorted;
           unawaited(_persistCachedMessages(roomId));
           notifyListeners();
           return;
         }
-      } else if (isFullWindowSync && serverOnly.isNotEmpty) {
-        final pendingOnly =
-            existing.where((m) => m.id < 0).toList(growable: false);
-        _messagesByRoom[roomId] = pendingOnly;
-        unawaited(_persistCachedMessages(roomId));
-        notifyListeners();
-        return;
+      } else if (isFullWindowSync) {
+        if (!epochChanged && guardedExisting.any((m) => m.id > 0)) {
+          final pendingOnly =
+              guardedExisting.where((m) => m.id < 0).toList(growable: false);
+          _messagesByRoom[roomId] = pendingOnly;
+          unawaited(_persistCachedMessages(roomId));
+          notifyListeners();
+          return;
+        }
+        if (_messagesChanged(currentExisting, guardedExisting)) {
+          _messagesByRoom[roomId] = guardedExisting;
+          unawaited(_persistCachedMessages(roomId));
+          notifyListeners();
+          return;
+        }
       }
       if (prevOffline != _isOffline) {
         notifyListeners();
@@ -808,6 +917,7 @@ class ChatProvider extends ChangeNotifier {
         isEncrypted: false,
       );
       _replaceMessage(roomId, tempId, serverMsg);
+      _bumpRoomSyncEpoch(roomId);
       _recordSlowModeCooldown(roomId);
       _isOffline = false;
       unawaited(_persistCachedMessages(roomId));
@@ -865,6 +975,7 @@ class ChatProvider extends ChangeNotifier {
         caption: caption,
       );
       _appendMessage(roomId, msg);
+      _bumpRoomSyncEpoch(roomId);
       _recordSlowModeCooldown(roomId);
       _isOffline = false;
       unawaited(_persistCachedMessages(roomId));
@@ -902,6 +1013,7 @@ class ChatProvider extends ChangeNotifier {
         metadata: payload.toJson(),
       );
       _appendMessage(roomId, msg);
+      _bumpRoomSyncEpoch(roomId);
       _recordSlowModeCooldown(roomId);
       _isOffline = false;
       unawaited(_persistCachedMessages(roomId));
@@ -925,17 +1037,45 @@ class ChatProvider extends ChangeNotifier {
       }
       return null;
     }
+
+    ChatMessageModel? previousMsg;
+    final list = _messagesByRoom[roomId];
+    if (list != null) {
+      for (final m in list) {
+        if (m.id == messageId) {
+          previousMsg = m;
+          break;
+        }
+      }
+      _messagesByRoom[roomId] =
+          list.where((m) => m.id != messageId).toList(growable: false);
+    }
+    _pendingDeleteMessageIdsByRoom.putIfAbsent(roomId, () => <int>{}).add(messageId);
+    _bumpRoomSyncEpoch(roomId);
+    notifyListeners();
+
     try {
       await _service.deleteMessage(messageId);
-      final list = _messagesByRoom[roomId];
-      if (list != null) {
-        _messagesByRoom[roomId] =
-            list.where((m) => m.id != messageId).toList(growable: false);
-        notifyListeners();
-        unawaited(_persistCachedMessages(roomId));
-      }
+      _recordTombstone(roomId, messageId);
+      unawaited(_persistCachedMessages(roomId));
       return null;
     } on ChatApiException catch (e) {
+      _pendingDeleteMessageIdsByRoom[roomId]?.remove(messageId);
+      if (e.code == 'MESSAGE_NOT_FOUND') {
+        _recordTombstone(roomId, messageId);
+        unawaited(_persistCachedMessages(roomId));
+        return null;
+      }
+      if (previousMsg != null &&
+          _tombstonedMessageIdsByRoom[roomId]?.contains(messageId) != true) {
+        final current = _messagesByRoom[roomId] ?? const <ChatMessageModel>[];
+        if (!current.any((m) => m.id == messageId)) {
+          final restored = [...current, previousMsg]
+            ..sort((a, b) => a.id.compareTo(b.id));
+          _messagesByRoom[roomId] = restored;
+        }
+        notifyListeners();
+      }
       return e.message;
     }
   }
@@ -952,8 +1092,14 @@ class ChatProvider extends ChangeNotifier {
   Future<String?> purgeUserMessages(int roomId, int userId) async {
     try {
       await _service.purgeUserMessages(roomId, userId);
+      _bumpRoomSyncEpoch(roomId);
       final list = _messagesByRoom[roomId];
       if (list != null) {
+        for (final m in list) {
+          if (m.senderId == userId && m.id > 0) {
+            _recordTombstone(roomId, m.id);
+          }
+        }
         _messagesByRoom[roomId] =
             list.where((m) => m.senderId != userId).toList(growable: false);
         notifyListeners();
@@ -1057,6 +1203,7 @@ class ChatProvider extends ChangeNotifier {
         options: options,
       );
       _appendMessage(roomId, msg);
+      _bumpRoomSyncEpoch(roomId);
       _recordSlowModeCooldown(roomId);
       _isOffline = false;
       unawaited(_persistCachedMessages(roomId));
@@ -1100,12 +1247,83 @@ class ChatProvider extends ChangeNotifier {
   }
 
   Future<void> consumeApiKeyMessage(int roomId, int messageId) async {
+    _recordTombstone(roomId, messageId);
+    _bumpRoomSyncEpoch(roomId);
     await _service.consumeApiKeyMessage(messageId);
     final list = _messagesByRoom[roomId];
     if (list != null) {
       _messagesByRoom[roomId] =
           list.where((m) => m.id != messageId).toList(growable: false);
       notifyListeners();
+      unawaited(_persistCachedMessages(roomId));
+    }
+  }
+
+  void _startPresenceHeartbeatIfNeeded() {
+    if (!_enablePresenceHeartbeat ||
+        !_isAppForeground ||
+        _session == null ||
+        _isBlockedFromApp ||
+        _presenceHeartbeatTimer != null) {
+      return;
+    }
+    final jitterSeconds = 35 + Random().nextInt(6);
+    _presenceHeartbeatTimer = Timer(Duration(seconds: jitterSeconds), () {
+      _presenceHeartbeatTimer = null;
+      if (!_isAppForeground || _session == null || _isBlockedFromApp) return;
+      unawaited(
+        reportActivity(
+          activity: _lastActivity,
+          course: _lastCourse,
+          section: _lastSection,
+          status: 'online',
+        ),
+      );
+      _startPresenceHeartbeatIfNeeded();
+    });
+  }
+
+  void _stopPresenceHeartbeat() {
+    _presenceHeartbeatTimer?.cancel();
+    _presenceHeartbeatTimer = null;
+  }
+
+  void setAppForeground(bool isForeground) {
+    if (_isAppForeground == isForeground) return;
+    _isAppForeground = isForeground;
+    if (isForeground) {
+      if (_session != null && !_isBlockedFromApp) {
+        _startRoomsWatcherIfNeeded();
+        _startPresenceHeartbeatIfNeeded();
+        unawaited(
+          reportActivity(
+            activity: _lastActivity,
+            course: _lastCourse,
+            section: _lastSection,
+            status: 'online',
+          ),
+        );
+      } else if (_session == null &&
+          !_isInitializing &&
+          !_isBlockedFromApp &&
+          _lastNim != null &&
+          _lastNim!.isNotEmpty) {
+        unawaited(retryInitialize());
+      }
+    } else {
+      _stopPresenceHeartbeat();
+      _roomsWatchTimer?.cancel();
+      _roomsWatchTimer = null;
+      if (_session != null && !_isBlockedFromApp) {
+        unawaited(
+          reportActivity(
+            activity: _lastActivity,
+            course: _lastCourse,
+            section: _lastSection,
+            status: 'offline',
+          ),
+        );
+      }
     }
   }
 
@@ -1113,13 +1331,18 @@ class ChatProvider extends ChangeNotifier {
     required String activity,
     String? course,
     String? section,
+    String status = 'online',
   }) async {
+    _lastActivity = activity;
+    _lastCourse = course;
+    _lastSection = section;
     if (_session == null) return;
     try {
       await _service.sendPresenceHeartbeat(
         activity: activity,
         course: course,
         section: section,
+        status: status,
       );
     } on ChatApiException catch (e) {
       if (_handleBlockedError(e)) {
@@ -1181,6 +1404,7 @@ class ChatProvider extends ChangeNotifier {
   @override
   void dispose() {
     stopPolling();
+    _stopPresenceHeartbeat();
     _typingExpiryTimer?.cancel();
     _typingExpiryTimer = null;
     _roomsWatchTimer?.cancel();
