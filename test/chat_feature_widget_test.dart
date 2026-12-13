@@ -157,7 +157,8 @@ void main() {
     await tester.pump();
     await tester.pump();
 
-    expect(find.text('Pesan dihapus (Anti-Delete)'), findsOneWidget);
+    expect(find.text('Pesan dihapus (Anti-Delete)'), findsNothing);
+    expect(find.byIcon(Icons.block_rounded), findsOneWidget);
     expect(find.text('Pesan rahasia yang dihapus'), findsOneWidget);
     expect(find.text('dihapus • '), findsOneWidget);
 

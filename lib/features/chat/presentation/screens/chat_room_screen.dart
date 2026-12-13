@@ -1154,37 +1154,6 @@ class _ChatBubble extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (message.isDeleted)
-                Container(
-                  margin: const EdgeInsets.only(bottom: 6),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Color.lerp(colors.surface, AppTheme.dangerRed, 0.14)!,
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.block_rounded,
-                        size: 12,
-                        color: AppTheme.dangerRed,
-                      ),
-                      SizedBox(width: 4),
-                      Text(
-                        'Pesan dihapus (Anti-Delete)',
-                        style: TextStyle(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w700,
-                          color: AppTheme.dangerRed,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
               if (!isMine)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 4),
