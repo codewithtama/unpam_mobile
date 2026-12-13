@@ -131,11 +131,6 @@ class _ChatHubScreenState extends State<ChatHubScreen> {
         ),
         actions: [
           IconButton(
-            tooltip: 'Mode Admin',
-            onPressed: _showAdminPassphraseDialog,
-            icon: const Icon(Icons.admin_panel_settings_outlined),
-          ),
-          IconButton(
             tooltip: 'Muat ulang',
             onPressed: () =>
                 chat.session == null ? _initChatSession() : chat.refreshRooms(),
