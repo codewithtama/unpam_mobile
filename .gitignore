@@ -22,6 +22,19 @@ migrate_working_dir/
 .env
 .env.*
 *.env
+secrets.*
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+key.properties
+**/google-services.json
+**/GoogleService-Info.plist
+
+# Local agent instructions
+AGENTS.md
 
 # VS Code
 .vscode/
