@@ -317,7 +317,7 @@ class ChatService {
       final out = <String, int>{};
       if (raw is Map) {
         raw.forEach((k, v) {
-          final cnt = (v as num?)?.toInt() ?? 0;
+          final cnt = v is num ? v.toInt() : (int.tryParse(v.toString()) ?? 0);
           if (cnt > 0) out[k.toString()] = cnt;
         });
       }

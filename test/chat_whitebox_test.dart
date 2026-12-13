@@ -306,5 +306,46 @@ void main() {
         'AIzaTestWhiteboxKey999',
       );
     });
+
+    test('Chat models parse stringified PDO numbers and booleans safely', () {
+      final session = ChatUserSession.fromJson({
+        'id': '12',
+        'nim': '241011750001',
+        'name': 'Budi',
+        'role': 'user',
+      });
+      expect(session.userId, 12);
+
+      final room = ChatRoomModel.fromJson({
+        'id': '1',
+        'type': 'group',
+        'pinned_message_id': '5',
+        'disappear_seconds': '3600',
+        'title': 'Grup Komunitas',
+      });
+      expect(room.id, 1);
+      expect(room.pinnedMessageId, 5);
+      expect(room.disappearSeconds, 3600);
+
+      final msg = ChatMessageModel.fromJson({
+        'id': '99',
+        'room_id': '1',
+        'sender_id': '12',
+        'reply_to_id': '50',
+        'content': 'Halo',
+        'message_type': 'text',
+        'is_encrypted': '1',
+        'is_deleted': '0',
+        'reactions': {'👍': '3'},
+        'created_at': '2026-12-13 03:30:00',
+      });
+      expect(msg.id, 99);
+      expect(msg.roomId, 1);
+      expect(msg.senderId, 12);
+      expect(msg.replyToId, 50);
+      expect(msg.isEncrypted, isTrue);
+      expect(msg.isDeleted, isFalse);
+      expect(msg.reactions['👍'], 3);
+    });
   });
 }

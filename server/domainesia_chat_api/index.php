@@ -123,6 +123,7 @@ function connectDb(array $config): PDO {
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
         PDO::ATTR_EMULATE_PREPARES => false,
+        PDO::ATTR_STRINGIFY_FETCHES => false,
     ]);
 }
 
@@ -642,13 +643,18 @@ if ($method === 'GET' && $path === '/api/v1/rooms') {
         ");
         $stmt->execute([$user['nim']]);
         $rooms = $stmt->fetchAll();
-        foreach ($rooms as &$r) {
-            if ($r['type'] === 'dm') {
-                $r['peer_public_key'] = $adminInfo['public_key'];
-                $r['peer_last_seen_at'] = $adminInfo['last_seen_at'];
-            }
+    }
+
+    foreach ($rooms as &$r) {
+        $r['id'] = (int)$r['id'];
+        $r['pinned_message_id'] = $r['pinned_message_id'] !== null ? (int)$r['pinned_message_id'] : null;
+        $r['disappear_seconds'] = $r['disappear_seconds'] !== null ? (int)$r['disappear_seconds'] : null;
+        if ($user['role'] !== 'admin' && $r['type'] === 'dm') {
+            $r['peer_public_key'] = $adminInfo['public_key'];
+            $r['peer_last_seen_at'] = $adminInfo['last_seen_at'];
         }
     }
+    unset($r);
 
     jsonResponse(200, ['rooms' => $rooms]);
 }
@@ -713,6 +719,15 @@ if (preg_match('#^/api/v1/rooms/(\d+)/messages$#', $path, $m)) {
         }
 
         $rows = attachReactionsToMessages($pdo, $rows);
+        foreach ($rows as &$row) {
+            $row['id'] = (int)$row['id'];
+            $row['room_id'] = (int)$row['room_id'];
+            $row['sender_id'] = (int)$row['sender_id'];
+            $row['reply_to_id'] = $row['reply_to_id'] !== null ? (int)$row['reply_to_id'] : null;
+            $row['is_encrypted'] = (int)$row['is_encrypted'];
+            $row['is_deleted'] = (int)$row['is_deleted'];
+        }
+        unset($row);
 
         $cutoffTyping = gmdate('Y-m-d H:i:s', time() - 6);
         $tStmt = $pdo->prepare(

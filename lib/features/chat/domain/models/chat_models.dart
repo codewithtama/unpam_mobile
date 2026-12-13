@@ -19,7 +19,7 @@ class ChatUserSession {
 
   factory ChatUserSession.fromJson(Map<String, dynamic> json) {
     return ChatUserSession(
-      userId: (json['id'] as num?)?.toInt() ?? 0,
+      userId: _parseInt(json['id']) ?? 0,
       nim: (json['nim'] ?? '').toString(),
       name: (json['name'] ?? '').toString(),
       role: (json['role'] ?? 'user').toString(),
@@ -61,15 +61,15 @@ class ChatRoomModel {
 
   factory ChatRoomModel.fromJson(Map<String, dynamic> json) {
     return ChatRoomModel(
-      id: (json['id'] as num?)?.toInt() ?? 0,
+      id: _parseInt(json['id']) ?? 0,
       type: (json['type'] ?? 'dm').toString(),
       ownerNim: json['owner_nim']?.toString(),
       ownerName: json['owner_name']?.toString(),
       peerPublicKey: json['peer_public_key']?.toString(),
       peerLastSeenAt: _parseUtcDate(json['peer_last_seen_at']),
-      pinnedMessageId: (json['pinned_message_id'] as num?)?.toInt(),
+      pinnedMessageId: _parseInt(json['pinned_message_id']),
       pinnedMessageContent: json['pinned_message_content']?.toString(),
-      disappearSeconds: (json['disappear_seconds'] as num?)?.toInt(),
+      disappearSeconds: _parseInt(json['disappear_seconds']),
       title: (json['title'] ?? '').toString(),
       lastMessagePreview: json['last_message_preview']?.toString(),
       lastMessageAt: _parseUtcDate(json['last_message_at']),
@@ -274,34 +274,48 @@ class ChatMessageModel {
     final parsedReactions = <String, int>{};
     if (json['reactions'] is Map) {
       (json['reactions'] as Map).forEach((k, v) {
-        final cnt = (v as num?)?.toInt() ?? 0;
+        final cnt = _parseInt(v) ?? 0;
         if (cnt > 0) parsedReactions[k.toString()] = cnt;
       });
     }
 
     return ChatMessageModel(
-      id: (json['id'] as num?)?.toInt() ?? 0,
-      roomId: (json['room_id'] as num?)?.toInt() ?? 0,
-      senderId: (json['sender_id'] as num?)?.toInt() ?? 0,
+      id: _parseInt(json['id']) ?? 0,
+      roomId: _parseInt(json['room_id']) ?? 0,
+      senderId: _parseInt(json['sender_id']) ?? 0,
       senderNim: (json['sender_nim'] ?? '').toString(),
       senderName: (json['sender_name'] ?? '').toString(),
       senderRole: (json['sender_role'] ?? 'user').toString(),
-      replyToId: (json['reply_to_id'] as num?)?.toInt(),
+      replyToId: _parseInt(json['reply_to_id']),
       replyToContent: json['reply_to_content']?.toString(),
       replyToSenderName: json['reply_to_sender_name']?.toString(),
       content: (json['content'] ?? '').toString(),
       messageType: msgType,
       apiKeyGrant: grant,
       imagePayload: image,
-      isEncrypted: (json['is_encrypted'] == 1 || json['is_encrypted'] == true),
+      isEncrypted: _parseBool(json['is_encrypted']),
       editedAt: _parseUtcDate(json['edited_at']),
       expiresAt: _parseUtcDate(json['expires_at']),
       readAt: _parseUtcDate(json['read_at']),
       reactions: parsedReactions,
-      isDeleted: (json['is_deleted'] == 1 || json['is_deleted'] == true),
+      isDeleted: _parseBool(json['is_deleted']),
       createdAt: _parseUtcDate(json['created_at']) ?? DateTime.now(),
     );
   }
+}
+
+int? _parseInt(dynamic raw) {
+  if (raw == null) return null;
+  if (raw is int) return raw;
+  if (raw is num) return raw.toInt();
+  return int.tryParse(raw.toString().trim());
+}
+
+bool _parseBool(dynamic raw) {
+  if (raw is bool) return raw;
+  if (raw is num) return raw != 0;
+  final s = raw?.toString().trim().toLowerCase();
+  return s == '1' || s == 'true';
 }
 
 DateTime? _parseUtcDate(dynamic raw) {
