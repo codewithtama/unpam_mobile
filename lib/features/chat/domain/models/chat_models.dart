@@ -77,6 +77,27 @@ class ChatRoomModel {
   bool get isGroup => type == 'group';
   bool get isDm => type == 'dm';
 
+  ChatRoomModel copyWith({String? lastMessagePreview}) {
+    return ChatRoomModel(
+      id: id,
+      type: type,
+      ownerNim: ownerNim,
+      ownerName: ownerName,
+      peerPublicKey: peerPublicKey,
+      peerLastSeenAt: peerLastSeenAt,
+      pinnedMessageId: pinnedMessageId,
+      pinnedMessageContent: pinnedMessageContent,
+      disappearSeconds: disappearSeconds,
+      title: title,
+      lastMessagePreview: lastMessagePreview ?? this.lastMessagePreview,
+      lastMessageAt: lastMessageAt,
+      lastMessageId: lastMessageId,
+      lastSenderId: lastSenderId,
+      lastSenderName: lastSenderName,
+      lastMessageType: lastMessageType,
+    );
+  }
+
   factory ChatRoomModel.fromJson(Map<String, dynamic> json) {
     return ChatRoomModel(
       id: _parseInt(json['id']) ?? 0,

@@ -361,9 +361,13 @@ class _AdminInboxList extends StatelessWidget {
                 ),
               ),
               subtitle: Text(
-                room.lastMessagePreview?.trim().isNotEmpty == true
-                    ? room.lastMessagePreview!
-                    : 'NIM ${room.ownerNim ?? '-'}',
+                room.lastMessageType == 'image'
+                    ? '📷 Gambar'
+                    : (room.lastMessagePreview?.trim().isNotEmpty == true
+                        ? (room.lastMessagePreview!.startsWith('e2ee_v1:')
+                            ? '🔒 Pesan terenkripsi'
+                            : room.lastMessagePreview!)
+                        : 'NIM ${room.ownerNim ?? '-'}'),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(color: colors.textMuted, fontSize: 12),

@@ -141,6 +141,33 @@ class ChatProvider extends ChangeNotifier {
     return true;
   }
 
+  Future<List<ChatRoomModel>> _decryptRoomPreviews(
+    List<ChatRoomModel> rooms,
+  ) async {
+    final out = <ChatRoomModel>[];
+    for (final r in rooms) {
+      final preview = r.lastMessagePreview;
+      if (preview != null && preview.startsWith('e2ee_v1:')) {
+        String? clear;
+        if (r.peerPublicKey != null && r.peerPublicKey!.isNotEmpty) {
+          try {
+            clear = await _e2ee.decryptFromPeer(preview, r.peerPublicKey!);
+          } catch (_) {}
+        }
+        out.add(
+          r.copyWith(
+            lastMessagePreview: (clear != null && clear.isNotEmpty)
+                ? clear
+                : '🔒 Pesan terenkripsi',
+          ),
+        );
+      } else {
+        out.add(r);
+      }
+    }
+    return out;
+  }
+
   Future<void> initialize({
     required String nim,
     required String name,
@@ -162,7 +189,7 @@ class ChatProvider extends ChangeNotifier {
         name: name,
         publicKey: pubKey,
       );
-      _rooms = await _service.fetchRooms();
+      _rooms = await _decryptRoomPreviews(await _service.fetchRooms());
       _seedSeenRooms(_rooms);
       _startRoomsWatcherIfNeeded();
       _connectRealtime();
@@ -200,7 +227,7 @@ class ChatProvider extends ChangeNotifier {
     final prevOffline = _isOffline;
     final prevErr = _errorMessage;
     try {
-      _rooms = await _service.fetchRooms();
+      _rooms = await _decryptRoomPreviews(await _service.fetchRooms());
       await _checkAndNotifyNewRoomMessages(_rooms);
       _isOffline = false;
       _errorMessage = null;
@@ -304,7 +331,7 @@ class ChatProvider extends ChangeNotifier {
   Future<String?> elevateAdmin(String passphrase) async {
     try {
       _session = await _service.elevateAdmin(passphrase);
-      _rooms = await _service.fetchRooms();
+      _rooms = await _decryptRoomPreviews(await _service.fetchRooms());
       _connectRealtime();
       _isOffline = false;
       notifyListeners();
