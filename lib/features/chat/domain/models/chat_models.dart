@@ -47,6 +47,8 @@ class ChatRoomModel {
   final int? pinnedMessageId;
   final String? pinnedMessageContent;
   final int? disappearSeconds;
+  final int slowModeSeconds;
+  final bool announcementsOnly;
   final String title;
   final String? lastMessagePreview;
   final DateTime? lastMessageAt;
@@ -65,6 +67,8 @@ class ChatRoomModel {
     this.pinnedMessageId,
     this.pinnedMessageContent,
     this.disappearSeconds,
+    this.slowModeSeconds = 0,
+    this.announcementsOnly = false,
     required this.title,
     this.lastMessagePreview,
     this.lastMessageAt,
@@ -77,7 +81,11 @@ class ChatRoomModel {
   bool get isGroup => type == 'group';
   bool get isDm => type == 'dm';
 
-  ChatRoomModel copyWith({String? lastMessagePreview}) {
+  ChatRoomModel copyWith({
+    String? lastMessagePreview,
+    int? slowModeSeconds,
+    bool? announcementsOnly,
+  }) {
     return ChatRoomModel(
       id: id,
       type: type,
@@ -88,6 +96,8 @@ class ChatRoomModel {
       pinnedMessageId: pinnedMessageId,
       pinnedMessageContent: pinnedMessageContent,
       disappearSeconds: disappearSeconds,
+      slowModeSeconds: slowModeSeconds ?? this.slowModeSeconds,
+      announcementsOnly: announcementsOnly ?? this.announcementsOnly,
       title: title,
       lastMessagePreview: lastMessagePreview ?? this.lastMessagePreview,
       lastMessageAt: lastMessageAt,
@@ -109,6 +119,8 @@ class ChatRoomModel {
       pinnedMessageId: _parseInt(json['pinned_message_id']),
       pinnedMessageContent: json['pinned_message_content']?.toString(),
       disappearSeconds: _parseInt(json['disappear_seconds']),
+      slowModeSeconds: _parseInt(json['slow_mode_seconds']) ?? 0,
+      announcementsOnly: _parseBool(json['announcements_only']),
       title: (json['title'] ?? '').toString(),
       lastMessagePreview: json['last_message_preview']?.toString(),
       lastMessageAt: _parseUtcDate(json['last_message_at']),
@@ -177,6 +189,60 @@ class ChatImagePayload {
   }
 }
 
+class ChatPollPayload {
+  final String question;
+  final List<String> options;
+  final List<int> counts;
+  final int? myVote;
+
+  const ChatPollPayload({
+    required this.question,
+    required this.options,
+    required this.counts,
+    this.myVote,
+  });
+
+  int get totalVotes => counts.fold(0, (sum, c) => sum + c);
+
+  ChatPollPayload copyWith({
+    List<int>? counts,
+    int? myVote,
+    bool clearMyVote = false,
+  }) {
+    return ChatPollPayload(
+      question: question,
+      options: options,
+      counts: counts ?? this.counts,
+      myVote: clearMyVote ? null : (myVote ?? this.myVote),
+    );
+  }
+
+  factory ChatPollPayload.fromJson(
+    Map<String, dynamic> meta,
+    Map<String, dynamic>? pollVotes,
+  ) {
+    final rawOpts = meta['options'] is List ? meta['options'] as List : const [];
+    final opts = rawOpts
+        .map((e) => e.toString().trim())
+        .where((e) => e.isNotEmpty)
+        .toList(growable: false);
+    final rawCounts = pollVotes?['counts'] is List
+        ? pollVotes!['counts'] as List
+        : const [];
+    final counts = List<int>.generate(
+      opts.length,
+      (i) => i < rawCounts.length ? (_parseInt(rawCounts[i]) ?? 0) : 0,
+      growable: false,
+    );
+    return ChatPollPayload(
+      question: (meta['question'] ?? '').toString(),
+      options: opts,
+      counts: counts,
+      myVote: _parseInt(pollVotes?['my_vote']),
+    );
+  }
+}
+
 enum ChatSendStatus { sent, sending, failed }
 
 class ChatMessageModel {
@@ -193,6 +259,7 @@ class ChatMessageModel {
   final String messageType;
   final ApiKeyGrantPayload? apiKeyGrant;
   final ChatImagePayload? imagePayload;
+  final ChatPollPayload? pollPayload;
   final bool isEncrypted;
   final DateTime? editedAt;
   final DateTime? expiresAt;
@@ -216,6 +283,7 @@ class ChatMessageModel {
     required this.messageType,
     this.apiKeyGrant,
     this.imagePayload,
+    this.pollPayload,
     this.isEncrypted = false,
     this.editedAt,
     this.expiresAt,
@@ -232,10 +300,12 @@ class ChatMessageModel {
       messageType == 'image' &&
       imagePayload != null &&
       imagePayload!.filename.isNotEmpty;
+  bool get isPollMessage => messageType == 'poll' && pollPayload != null;
 
   ChatMessageModel copyWith({
     int? id,
     String? content,
+    ChatPollPayload? pollPayload,
     DateTime? editedAt,
     DateTime? readAt,
     Map<String, int>? reactions,
@@ -256,6 +326,7 @@ class ChatMessageModel {
       messageType: messageType,
       apiKeyGrant: apiKeyGrant,
       imagePayload: imagePayload,
+      pollPayload: pollPayload ?? this.pollPayload,
       isEncrypted: isEncrypted,
       editedAt: editedAt ?? this.editedAt,
       expiresAt: expiresAt,
@@ -307,11 +378,17 @@ class ChatMessageModel {
 
     ApiKeyGrantPayload? grant;
     ChatImagePayload? image;
+    ChatPollPayload? poll;
     if (metaMap != null) {
       if (msgType == 'api_key_grant') {
         grant = ApiKeyGrantPayload.fromJson(metaMap);
       } else if (msgType == 'image') {
         image = ChatImagePayload.fromJson(metaMap);
+      } else if (msgType == 'poll') {
+        final rawVotes = json['poll_votes'] is Map
+            ? (json['poll_votes'] as Map).cast<String, dynamic>()
+            : null;
+        poll = ChatPollPayload.fromJson(metaMap, rawVotes);
       }
     }
 
@@ -337,6 +414,7 @@ class ChatMessageModel {
       messageType: msgType,
       apiKeyGrant: grant,
       imagePayload: image,
+      pollPayload: poll,
       isEncrypted: _parseBool(json['is_encrypted']),
       editedAt: _parseUtcDate(json['edited_at']),
       expiresAt: _parseUtcDate(json['expires_at']),

@@ -423,6 +423,81 @@ class ChatService {
     }
   }
 
+  Future<void> updateRoomSettings(
+    int roomId, {
+    int? slowModeSeconds,
+    bool? announcementsOnly,
+  }) async {
+    try {
+      await _authorizedRequest<Map<String, dynamic>>(() async {
+        final token = await _secureStorage.read(key: _accessTokenKey);
+        return _dio.post<Map<String, dynamic>>(
+          '/api/v1/rooms/$roomId/settings',
+          data: {
+            if (slowModeSeconds != null) 'slow_mode_seconds': slowModeSeconds,
+            if (announcementsOnly != null)
+              'announcements_only': announcementsOnly,
+          },
+          options: Options(headers: {'Authorization': 'Bearer $token'}),
+        );
+      });
+    } on DioException catch (e) {
+      throw _mapDioError(e);
+    }
+  }
+
+  Future<ChatMessageModel> sendPollMessage(
+    int roomId, {
+    required String question,
+    required List<String> options,
+  }) {
+    return sendMessage(
+      roomId,
+      content: question,
+      messageType: 'poll',
+      metadata: {
+        'question': question,
+        'options': options,
+      },
+    );
+  }
+
+  Future<({List<int> counts, int? myVote})> votePoll(
+    int messageId,
+    int optionIndex,
+  ) async {
+    try {
+      final res = await _authorizedRequest<Map<String, dynamic>>(() async {
+        final token = await _secureStorage.read(key: _accessTokenKey);
+        return _dio.post<Map<String, dynamic>>(
+          '/api/v1/messages/$messageId/vote',
+          data: {'option_index': optionIndex},
+          options: Options(headers: {'Authorization': 'Bearer $token'}),
+        );
+      });
+      final pv = res.data?['poll_votes'];
+      final counts = <int>[];
+      int? myVote;
+      if (pv is Map) {
+        final rawCounts = pv['counts'];
+        if (rawCounts is List) {
+          for (final c in rawCounts) {
+            counts.add(c is num ? c.toInt() : (int.tryParse(c.toString()) ?? 0));
+          }
+        }
+        final rawMy = pv['my_vote'];
+        if (rawMy is num) {
+          myVote = rawMy.toInt();
+        } else if (rawMy != null) {
+          myVote = int.tryParse(rawMy.toString());
+        }
+      }
+      return (counts: counts, myVote: myVote);
+    } on DioException catch (e) {
+      throw _mapDioError(e);
+    }
+  }
+
   Future<void> consumeApiKeyMessage(int messageId) async {
     try {
       await _authorizedRequest<Map<String, dynamic>>(() async {

@@ -167,6 +167,8 @@ function ensureSchema(PDO $pdo): void {
             title VARCHAR(160) NOT NULL,
             pinned_message_id BIGINT NULL,
             disappear_seconds INT NULL,
+            slow_mode_seconds INT NOT NULL DEFAULT 0,
+            announcements_only TINYINT(1) NOT NULL DEFAULT 0,
             last_message_at DATETIME NULL,
             created_at DATETIME NOT NULL,
             updated_at DATETIME NOT NULL
@@ -179,7 +181,7 @@ function ensureSchema(PDO $pdo): void {
             sender_id BIGINT NOT NULL,
             reply_to_id BIGINT NULL,
             content TEXT NOT NULL,
-            message_type ENUM('text','api_key_grant','image') NOT NULL DEFAULT 'text',
+            message_type ENUM('text','api_key_grant','image','poll') NOT NULL DEFAULT 'text',
             metadata_json TEXT NULL,
             is_encrypted TINYINT(1) NOT NULL DEFAULT 0,
             edited_at DATETIME NULL,
@@ -218,6 +220,17 @@ function ensureSchema(PDO $pdo): void {
             reset_at DATETIME NOT NULL
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     ");
+    $pdo->exec("
+        CREATE TABLE IF NOT EXISTS chat_poll_votes (
+            id BIGINT AUTO_INCREMENT PRIMARY KEY,
+            message_id BIGINT NOT NULL,
+            user_id BIGINT NOT NULL,
+            option_index INT NOT NULL,
+            created_at DATETIME NOT NULL,
+            UNIQUE KEY uniq_poll_user (message_id, user_id),
+            INDEX idx_poll_msg (message_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    ");
 
     foreach ([
         "ALTER TABLE chat_users ADD COLUMN muted_until DATETIME NULL AFTER device_secret_hash",
@@ -230,12 +243,14 @@ function ensureSchema(PDO $pdo): void {
         "ALTER TABLE chat_users ADD COLUMN current_section VARCHAR(120) NULL AFTER current_course",
         "ALTER TABLE chat_rooms ADD COLUMN pinned_message_id BIGINT NULL AFTER title",
         "ALTER TABLE chat_rooms ADD COLUMN disappear_seconds INT NULL AFTER pinned_message_id",
+        "ALTER TABLE chat_rooms ADD COLUMN slow_mode_seconds INT NOT NULL DEFAULT 0 AFTER disappear_seconds",
+        "ALTER TABLE chat_rooms ADD COLUMN announcements_only TINYINT(1) NOT NULL DEFAULT 0 AFTER slow_mode_seconds",
         "ALTER TABLE chat_messages ADD COLUMN reply_to_id BIGINT NULL AFTER sender_id",
         "ALTER TABLE chat_messages ADD COLUMN is_encrypted TINYINT(1) NOT NULL DEFAULT 0 AFTER metadata_json",
         "ALTER TABLE chat_messages ADD COLUMN edited_at DATETIME NULL AFTER is_encrypted",
         "ALTER TABLE chat_messages ADD COLUMN expires_at DATETIME NULL AFTER edited_at",
         "ALTER TABLE chat_messages ADD COLUMN read_at DATETIME NULL AFTER expires_at",
-        "ALTER TABLE chat_messages MODIFY COLUMN message_type ENUM('text','api_key_grant','image') NOT NULL DEFAULT 'text'",
+        "ALTER TABLE chat_messages MODIFY COLUMN message_type ENUM('text','api_key_grant','image','poll') NOT NULL DEFAULT 'text'",
     ] as $sql) {
         try {
             $pdo->exec($sql);
@@ -554,6 +569,74 @@ function attachReactionsToMessages(PDO $pdo, array $rows): array {
     return $rows;
 }
 
+function attachPollVotesToMessages(PDO $pdo, array $rows, int $currentUserId): array {
+    $pollIds = [];
+    foreach ($rows as $row) {
+        if (($row['message_type'] ?? '') === 'poll') {
+            $pollIds[] = (int)$row['id'];
+        }
+    }
+    if (empty($pollIds)) {
+        return $rows;
+    }
+    $placeholders = implode(',', array_fill(0, count($pollIds), '?'));
+    $stmt = $pdo->prepare(
+        "SELECT message_id, option_index, user_id FROM chat_poll_votes WHERE message_id IN ($placeholders)"
+    );
+    $stmt->execute($pollIds);
+    $votesByMsg = [];
+    foreach ($stmt->fetchAll() as $v) {
+        $votesByMsg[(int)$v['message_id']][] = $v;
+    }
+    foreach ($rows as &$row) {
+        if (($row['message_type'] ?? '') !== 'poll') {
+            continue;
+        }
+        $mid = (int)$row['id'];
+        $meta = is_string($row['metadata_json'] ?? null)
+            ? json_decode($row['metadata_json'], true)
+            : null;
+        $optCount = is_array($meta['options'] ?? null) ? count($meta['options']) : 0;
+        $counts = $optCount > 0 ? array_fill(0, $optCount, 0) : [];
+        $myVote = null;
+        foreach ($votesByMsg[$mid] ?? [] as $v) {
+            $idx = (int)$v['option_index'];
+            if ($idx >= 0 && $idx < $optCount) {
+                $counts[$idx]++;
+            }
+            if ((int)$v['user_id'] === $currentUserId) {
+                $myVote = $idx;
+            }
+        }
+        $row['poll_votes'] = ['counts' => $counts, 'my_vote' => $myVote];
+    }
+    return $rows;
+}
+
+function enforceRoomSendPolicy(PDO $pdo, array $room, array $user): void {
+    if (($user['role'] ?? 'user') === 'admin') {
+        return;
+    }
+    if ((int)($room['announcements_only'] ?? 0) === 1) {
+        jsonError(403, 'ANNOUNCEMENTS_ONLY', 'Hanya Admin yang dapat mengirim pesan saat Mode Pengumuman aktif.');
+    }
+    $slowSeconds = (int)($room['slow_mode_seconds'] ?? 0);
+    if ($slowSeconds > 0) {
+        $stmt = $pdo->prepare(
+            'SELECT created_at FROM chat_messages WHERE room_id = ? AND sender_id = ? AND is_deleted = 0 ORDER BY id DESC LIMIT 1'
+        );
+        $stmt->execute([(int)$room['id'], (int)$user['id']]);
+        $lastCreatedAt = $stmt->fetchColumn();
+        if (is_string($lastCreatedAt) && $lastCreatedAt !== '') {
+            $elapsed = time() - strtotime($lastCreatedAt . ' UTC');
+            if ($elapsed < $slowSeconds) {
+                $retryAfter = $slowSeconds - $elapsed;
+                jsonError(429, 'SLOW_MODE', "Slow Mode aktif. Tunggu {$retryAfter} detik lagi.", ['retry_after' => $retryAfter]);
+            }
+        }
+    }
+}
+
 try {
     $pdo = connectDb($config);
     ensureSchema($pdo);
@@ -717,7 +800,7 @@ if ($method === 'GET' && $path === '/api/v1/rooms') {
 
     if ($user['role'] === 'admin') {
         $stmt = $pdo->query("
-            SELECT r.id, r.type, r.owner_nim, r.title, r.pinned_message_id, r.disappear_seconds, r.last_message_at,
+            SELECT r.id, r.type, r.owner_nim, r.title, r.pinned_message_id, r.disappear_seconds, r.slow_mode_seconds, r.announcements_only, r.last_message_at,
                    u.name AS owner_name, u.public_key AS peer_public_key, u.last_seen_at AS peer_last_seen_at,
                    pm.content AS pinned_message_content,
                    (SELECT m.content FROM chat_messages m
@@ -744,7 +827,7 @@ if ($method === 'GET' && $path === '/api/v1/rooms') {
         $rooms = $stmt->fetchAll();
     } else {
         $stmt = $pdo->prepare("
-            SELECT r.id, r.type, r.owner_nim, r.title, r.pinned_message_id, r.disappear_seconds, r.last_message_at,
+            SELECT r.id, r.type, r.owner_nim, r.title, r.pinned_message_id, r.disappear_seconds, r.slow_mode_seconds, r.announcements_only, r.last_message_at,
                    u.name AS owner_name,
                    pm.content AS pinned_message_content,
                    (SELECT m.content FROM chat_messages m
@@ -777,6 +860,8 @@ if ($method === 'GET' && $path === '/api/v1/rooms') {
         $r['id'] = (int)$r['id'];
         $r['pinned_message_id'] = $r['pinned_message_id'] !== null ? (int)$r['pinned_message_id'] : null;
         $r['disappear_seconds'] = $r['disappear_seconds'] !== null ? (int)$r['disappear_seconds'] : null;
+        $r['slow_mode_seconds'] = (int)($r['slow_mode_seconds'] ?? 0);
+        $r['announcements_only'] = (bool)((int)($r['announcements_only'] ?? 0));
         $r['last_message_id'] = $r['last_message_id'] !== null ? (int)$r['last_message_id'] : null;
         $r['last_sender_id'] = $r['last_sender_id'] !== null ? (int)$r['last_sender_id'] : null;
         if ($user['role'] !== 'admin' && $r['type'] === 'dm') {
@@ -789,11 +874,49 @@ if ($method === 'GET' && $path === '/api/v1/rooms') {
     jsonResponse(200, ['rooms' => $rooms]);
 }
 
+if ($method === 'POST' && preg_match('#^/api/v1/rooms/(\d+)/settings$#', $path, $m)) {
+    $roomId = (int)$m[1];
+    $user = requireAuth($pdo, $config['jwt_secret']);
+    if ($user['role'] !== 'admin') {
+        jsonError(403, 'FORBIDDEN', 'Hanya Admin yang dapat mengubah pengaturan grup.');
+    }
+    $rStmt = $pdo->prepare('SELECT id, slow_mode_seconds, announcements_only FROM chat_rooms WHERE id = ? LIMIT 1');
+    $rStmt->execute([$roomId]);
+    $room = $rStmt->fetch();
+    if (!$room) {
+        jsonError(404, 'ROOM_NOT_FOUND', 'Chat room not found.');
+    }
+    $body = getJsonBody();
+    $slow = array_key_exists('slow_mode_seconds', $body)
+        ? (int)$body['slow_mode_seconds']
+        : (int)($room['slow_mode_seconds'] ?? 0);
+    if (!in_array($slow, [0, 5, 15, 30, 60], true)) {
+        $slow = 0;
+    }
+    $ann = array_key_exists('announcements_only', $body)
+        ? (!empty($body['announcements_only']) ? 1 : 0)
+        : (int)($room['announcements_only'] ?? 0);
+
+    $upd = $pdo->prepare('UPDATE chat_rooms SET slow_mode_seconds = ?, announcements_only = ?, updated_at = ? WHERE id = ?');
+    $upd->execute([$slow, $ann, gmdate('Y-m-d H:i:s'), $roomId]);
+    pusherTrigger($config, "private-room-$roomId", 'room.updated', [
+        'action' => 'settings',
+        'room_id' => $roomId,
+        'slow_mode_seconds' => $slow,
+        'announcements_only' => (bool)$ann,
+    ]);
+    jsonResponse(200, [
+        'room_id' => $roomId,
+        'slow_mode_seconds' => $slow,
+        'announcements_only' => (bool)$ann,
+    ]);
+}
+
 if (preg_match('#^/api/v1/rooms/(\d+)/messages$#', $path, $m)) {
     $roomId = (int)$m[1];
     $user = requireAuth($pdo, $config['jwt_secret']);
 
-    $rStmt = $pdo->prepare('SELECT id, type, owner_nim, disappear_seconds FROM chat_rooms WHERE id = ? LIMIT 1');
+    $rStmt = $pdo->prepare('SELECT id, type, owner_nim, disappear_seconds, slow_mode_seconds, announcements_only FROM chat_rooms WHERE id = ? LIMIT 1');
     $rStmt->execute([$roomId]);
     $room = $rStmt->fetch();
     if (!$room) {
@@ -853,6 +976,7 @@ if (preg_match('#^/api/v1/rooms/(\d+)/messages$#', $path, $m)) {
         }
 
         $rows = attachReactionsToMessages($pdo, $rows);
+        $rows = attachPollVotesToMessages($pdo, $rows, (int)$user['id']);
         foreach ($rows as &$row) {
             $row['id'] = (int)$row['id'];
             $row['room_id'] = (int)$row['room_id'];
@@ -875,6 +999,7 @@ if (preg_match('#^/api/v1/rooms/(\d+)/messages$#', $path, $m)) {
 
     if ($method === 'POST') {
         ensureNotMuted($user);
+        enforceRoomSendPolicy($pdo, $room, $user);
         checkRateLimit($pdo, 'msg_text_' . $user['id'], 5, 10);
 
         $body = getJsonBody();
@@ -885,11 +1010,26 @@ if (preg_match('#^/api/v1/rooms/(\d+)/messages$#', $path, $m)) {
         $isEncrypted = !empty($body['is_encrypted']) ? 1 : 0;
         $ttlSeconds = isset($body['ttl_seconds']) ? (int)$body['ttl_seconds'] : ($room['disappear_seconds'] !== null ? (int)$room['disappear_seconds'] : 0);
 
-        if ($content === '' || strlen($content) > 6000) {
-            jsonError(400, 'INVALID_CONTENT', 'Message content must be 1-6000 characters.');
-        }
-        if (!in_array($messageType, ['text', 'api_key_grant'], true)) {
+        if (!in_array($messageType, ['text', 'api_key_grant', 'poll'], true)) {
             jsonError(400, 'INVALID_TYPE', 'Unsupported message_type.');
+        }
+        if ($messageType === 'poll') {
+            $q = is_array($metadata) ? trim((string)($metadata['question'] ?? '')) : '';
+            $rawOpts = is_array($metadata) && is_array($metadata['options'] ?? null) ? $metadata['options'] : [];
+            $opts = [];
+            foreach ($rawOpts as $o) {
+                $t = trim((string)$o);
+                if ($t !== '') {
+                    $opts[] = substr($t, 0, 80);
+                }
+            }
+            if ($q === '' || strlen($q) > 200 || count($opts) < 2 || count($opts) > 5) {
+                jsonError(400, 'INVALID_POLL', 'Pertanyaan (1-200 karakter) dan 2-5 opsi wajib diisi.');
+            }
+            $metadata = ['question' => $q, 'options' => $opts];
+            $content = $q;
+        } elseif ($content === '' || strlen($content) > 6000) {
+            jsonError(400, 'INVALID_CONTENT', 'Message content must be 1-6000 characters.');
         }
         if ($messageType === 'api_key_grant') {
             if ($user['role'] !== 'admin' || $room['type'] !== 'dm') {
@@ -961,6 +1101,12 @@ if (preg_match('#^/api/v1/rooms/(\d+)/messages$#', $path, $m)) {
             'is_deleted' => 0,
             'created_at' => $now,
         ];
+        if ($messageType === 'poll' && is_array($metadata)) {
+            $msgPayload['poll_votes'] = [
+                'counts' => array_fill(0, count($metadata['options']), 0),
+                'my_vote' => null,
+            ];
+        }
         pusherTrigger($config, "private-room-$roomId", 'room.message', ['message' => $msgPayload]);
         if ($room['type'] === 'dm') {
             pusherTrigger($config, 'private-inbox-admin', 'inbox.updated', ['room_id' => $roomId]);
@@ -976,7 +1122,7 @@ if ($method === 'POST' && preg_match('#^/api/v1/rooms/(\d+)/images$#', $path, $m
     ensureNotMuted($user);
     checkRateLimit($pdo, 'msg_img_' . $user['id'], 2, 5);
 
-    $rStmt = $pdo->prepare('SELECT id, type, owner_nim FROM chat_rooms WHERE id = ? LIMIT 1');
+    $rStmt = $pdo->prepare('SELECT id, type, owner_nim, slow_mode_seconds, announcements_only FROM chat_rooms WHERE id = ? LIMIT 1');
     $rStmt->execute([$roomId]);
     $room = $rStmt->fetch();
     if (!$room) {
@@ -985,6 +1131,7 @@ if ($method === 'POST' && preg_match('#^/api/v1/rooms/(\d+)/images$#', $path, $m
     if ($room['type'] === 'dm' && $room['owner_nim'] !== $user['nim'] && $user['role'] !== 'admin') {
         jsonError(403, 'FORBIDDEN', 'You do not have access to this room.');
     }
+    enforceRoomSendPolicy($pdo, $room, $user);
 
     if (!isset($_FILES['image']) || !is_array($_FILES['image']) || ($_FILES['image']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
         jsonError(400, 'INVALID_IMAGE', 'Image file upload is required.');
@@ -1152,6 +1299,73 @@ if ($method === 'POST' && preg_match('#^/api/v1/messages/(\d+)/reactions$#', $pa
     jsonResponse(200, ['message_id' => $msgId, 'reactions' => (object)$reactions]);
 }
 
+if ($method === 'POST' && preg_match('#^/api/v1/messages/(\d+)/vote$#', $path, $m)) {
+    $msgId = (int)$m[1];
+    $user = requireAuth($pdo, $config['jwt_secret']);
+    $body = getJsonBody();
+    $optionIndex = isset($body['option_index']) ? (int)$body['option_index'] : -1;
+
+    $stmt = $pdo->prepare('SELECT id, room_id, message_type, metadata_json, is_deleted FROM chat_messages WHERE id = ? LIMIT 1');
+    $stmt->execute([$msgId]);
+    $msg = $stmt->fetch();
+    if (!$msg || (int)$msg['is_deleted'] === 1 || $msg['message_type'] !== 'poll') {
+        jsonError(404, 'POLL_NOT_FOUND', 'Polling tidak ditemukan.');
+    }
+    $roomId = (int)$msg['room_id'];
+    $rStmt = $pdo->prepare('SELECT id, type, owner_nim FROM chat_rooms WHERE id = ? LIMIT 1');
+    $rStmt->execute([$roomId]);
+    $room = $rStmt->fetch();
+    if (!$room || ($room['type'] === 'dm' && $room['owner_nim'] !== $user['nim'] && $user['role'] !== 'admin')) {
+        jsonError(403, 'FORBIDDEN', 'You do not have access to this poll.');
+    }
+
+    $meta = is_string($msg['metadata_json'] ?? null) ? json_decode($msg['metadata_json'], true) : null;
+    $options = is_array($meta['options'] ?? null) ? $meta['options'] : [];
+    if ($optionIndex < 0 || $optionIndex >= count($options)) {
+        jsonError(400, 'INVALID_OPTION', 'Opsi polling tidak valid.');
+    }
+
+    $chk = $pdo->prepare('SELECT id, option_index FROM chat_poll_votes WHERE message_id = ? AND user_id = ? LIMIT 1');
+    $chk->execute([$msgId, (int)$user['id']]);
+    $existing = $chk->fetch();
+    $now = gmdate('Y-m-d H:i:s');
+    $myVote = null;
+    if ($existing) {
+        if ((int)$existing['option_index'] === $optionIndex) {
+            $pdo->prepare('DELETE FROM chat_poll_votes WHERE id = ?')->execute([(int)$existing['id']]);
+        } else {
+            $pdo->prepare('UPDATE chat_poll_votes SET option_index = ?, created_at = ? WHERE id = ?')
+                ->execute([$optionIndex, $now, (int)$existing['id']]);
+            $myVote = $optionIndex;
+        }
+    } else {
+        $pdo->prepare('INSERT INTO chat_poll_votes (message_id, user_id, option_index, created_at) VALUES (?, ?, ?, ?)')
+            ->execute([$msgId, (int)$user['id'], $optionIndex, $now]);
+        $myVote = $optionIndex;
+    }
+
+    $counts = array_fill(0, count($options), 0);
+    $vStmt = $pdo->prepare('SELECT option_index, COUNT(*) AS cnt FROM chat_poll_votes WHERE message_id = ? GROUP BY option_index');
+    $vStmt->execute([$msgId]);
+    foreach ($vStmt->fetchAll() as $v) {
+        $idx = (int)$v['option_index'];
+        if ($idx >= 0 && $idx < count($options)) {
+            $counts[$idx] = (int)$v['cnt'];
+        }
+    }
+
+    pusherTrigger($config, "private-room-$roomId", 'room.updated', [
+        'action' => 'poll_vote',
+        'id' => $msgId,
+        'room_id' => $roomId,
+        'counts' => $counts,
+    ]);
+    jsonResponse(200, [
+        'message_id' => $msgId,
+        'poll_votes' => ['counts' => $counts, 'my_vote' => $myVote],
+    ]);
+}
+
 if ($method === 'POST' && preg_match('#^/api/v1/rooms/(\d+)/read$#', $path, $m)) {
     $roomId = (int)$m[1];
     $user = requireAuth($pdo, $config['jwt_secret']);
@@ -1169,6 +1383,11 @@ if ($method === 'POST' && preg_match('#^/api/v1/rooms/(\d+)/typing$#', $path, $m
     $user = requireAuth($pdo, $config['jwt_secret']);
     $upd = $pdo->prepare('REPLACE INTO chat_typing (room_id, user_id, user_name, updated_at) VALUES (?, ?, ?, ?)');
     $upd->execute([$roomId, (int)$user['id'], $user['name'], gmdate('Y-m-d H:i:s')]);
+    pusherTrigger($config, "private-room-$roomId", 'room.typing', [
+        'room_id' => $roomId,
+        'user_id' => (int)$user['id'],
+        'user_name' => $user['name'],
+    ]);
     jsonResponse(200, ['ok' => true]);
 }
 
@@ -1234,6 +1453,7 @@ if ($method === 'DELETE' && preg_match('#^/api/v1/messages/(\d+)$#', $path, $m))
         $pdo->prepare('UPDATE chat_rooms SET pinned_message_id = NULL WHERE id = ? AND pinned_message_id = ?')
             ->execute([(int)$msg['room_id'], $msgId]);
         $pdo->prepare('DELETE FROM chat_reactions WHERE message_id = ?')->execute([$msgId]);
+        $pdo->prepare('DELETE FROM chat_poll_votes WHERE message_id = ?')->execute([$msgId]);
         $pdo->prepare('DELETE FROM chat_messages WHERE id = ?')->execute([$msgId]);
         pusherTrigger($config, 'private-room-' . (int)$msg['room_id'], 'room.deleted', [
             'id' => $msgId,

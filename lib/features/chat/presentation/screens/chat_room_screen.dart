@@ -70,6 +70,12 @@ class _ChatRoomViewState extends State<ChatRoomView>
   bool _showScrollToBottom = false;
   bool _isSearching = false;
   List<ChatMessageModel>? _searchResults;
+  final Map<int, GlobalKey> _messageKeys = {};
+  int? _highlightedMessageId;
+  Timer? _highlightTimer;
+  Timer? _slowModeTicker;
+  DateTime? _lastTypingSentAt;
+  String? _mentionQuery;
 
   @override
   void initState() {
@@ -77,6 +83,7 @@ class _ChatRoomViewState extends State<ChatRoomView>
     _chatProvider = context.read<ChatProvider>();
     WidgetsBinding.instance.addObserver(this);
     _scrollController.addListener(_onScroll);
+    _msgController.addListener(_onComposerChanged);
     if (widget.room.isDm) {
       ScreenPrivacyService.setSecureScreen(true);
     }
@@ -122,6 +129,9 @@ class _ChatRoomViewState extends State<ChatRoomView>
       ScreenPrivacyService.setSecureScreen(false);
     }
     _chatProvider.stopPolling(forRoomId: widget.room.id);
+    _highlightTimer?.cancel();
+    _slowModeTicker?.cancel();
+    _msgController.removeListener(_onComposerChanged);
     _scrollController.removeListener(_onScroll);
     _msgController.dispose();
     _searchController.dispose();
@@ -155,6 +165,95 @@ class _ChatRoomViewState extends State<ChatRoomView>
     });
   }
 
+  void _onComposerChanged() {
+    final text = _msgController.text;
+    if (text.trim().isNotEmpty) {
+      final now = DateTime.now();
+      if (_lastTypingSentAt == null ||
+          now.difference(_lastTypingSentAt!).inSeconds >= 3) {
+        _lastTypingSentAt = now;
+        unawaited(_chatProvider.notifyTyping(widget.room.id));
+      }
+    }
+
+    if (!widget.room.isGroup) {
+      if (_mentionQuery != null) {
+        setState(() => _mentionQuery = null);
+      }
+      return;
+    }
+
+    final sel = _msgController.selection;
+    final offset = sel.isValid ? sel.baseOffset : text.length;
+    final prefix = text.substring(0, offset.clamp(0, text.length));
+    final match = RegExp(r'(?:^|\s)@([^\s@]*)$').firstMatch(prefix);
+    final nextQuery = match?.group(1);
+    if (nextQuery != _mentionQuery) {
+      setState(() => _mentionQuery = nextQuery);
+    }
+  }
+
+  void _insertMention(String name) {
+    final text = _msgController.text;
+    final sel = _msgController.selection;
+    final offset = sel.isValid ? sel.baseOffset : text.length;
+    final safeOffset = offset.clamp(0, text.length);
+    final prefix = text.substring(0, safeOffset);
+    final suffix = text.substring(safeOffset);
+    final match = RegExp(r'(?:^|\s)@([^\s@]*)$').firstMatch(prefix);
+    if (match == null) return;
+    final atIndex = prefix.lastIndexOf('@');
+    if (atIndex < 0) return;
+    final inserted = '@$name ';
+    final updated = '${prefix.substring(0, atIndex)}$inserted$suffix';
+    final newCursor = atIndex + inserted.length;
+    _msgController.value = TextEditingValue(
+      text: updated,
+      selection: TextSelection.collapsed(offset: newCursor),
+    );
+    setState(() => _mentionQuery = null);
+  }
+
+  void _jumpToMessage(int targetId) {
+    final key = _messageKeys[targetId];
+    final ctx = key?.currentContext;
+    if (ctx == null) {
+      ThePamsToast.info(
+        context,
+        'Pesan asli belum dimuat (gulir ke atas untuk memuat riwayat).',
+      );
+      return;
+    }
+    Scrollable.ensureVisible(
+      ctx,
+      duration: const Duration(milliseconds: 260),
+      curve: Curves.easeOut,
+      alignment: 0.35,
+    );
+    _highlightTimer?.cancel();
+    setState(() => _highlightedMessageId = targetId);
+    _highlightTimer = Timer(const Duration(milliseconds: 1200), () {
+      if (mounted) {
+        setState(() => _highlightedMessageId = null);
+      }
+    });
+  }
+
+  void _startSlowModeTickerIfNeeded() {
+    if (_chatProvider.slowModeRemainingSeconds(widget.room.id) <= 0) return;
+    _slowModeTicker?.cancel();
+    _slowModeTicker = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (!mounted) {
+        t.cancel();
+        return;
+      }
+      if (_chatProvider.slowModeRemainingSeconds(widget.room.id) <= 0) {
+        t.cancel();
+      }
+      setState(() {});
+    });
+  }
+
   Future<void> _sendText() async {
     final text = _msgController.text.trim();
     if (text.isEmpty) return;
@@ -171,6 +270,8 @@ class _ChatRoomViewState extends State<ChatRoomView>
     if (!mounted) return;
     if (err != null) {
       ThePamsToast.error(context, err);
+    } else {
+      _startSlowModeTickerIfNeeded();
     }
   }
 
@@ -458,6 +559,8 @@ class _ChatRoomViewState extends State<ChatRoomView>
     if (!mounted) return;
     if (err != null) {
       ThePamsToast.error(context, err);
+    } else {
+      _startSlowModeTickerIfNeeded();
     }
   }
 
@@ -633,6 +736,8 @@ class _ChatRoomViewState extends State<ChatRoomView>
     if (!mounted) return;
     if (err != null) {
       ThePamsToast.error(context, err);
+    } else {
+      _startSlowModeTickerIfNeeded();
     }
   }
 
@@ -649,10 +754,212 @@ class _ChatRoomViewState extends State<ChatRoomView>
   bool _isSameDay(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month && a.day == b.day;
 
+  Future<void> _openGroupSettingsSheet(ChatRoomModel room) async {
+    final colors = context.appColors;
+    var slow = room.slowModeSeconds;
+    var ann = room.announcementsOnly;
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: colors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Pengaturan Grup Komunitas',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      color: colors.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Mode Pengumuman'),
+                    subtitle: const Text(
+                      'Hanya Admin yang dapat mengirim pesan',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                    value: ann,
+                    onChanged: (v) async {
+                      setSheetState(() => ann = v);
+                      final err = await _chatProvider.updateRoomSettings(
+                        room.id,
+                        announcementsOnly: v,
+                      );
+                      if (err != null && ctx.mounted) {
+                        ThePamsToast.error(ctx, err);
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Slow Mode (jeda antar pesan)',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: colors.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    children: [0, 5, 15, 30].map((sec) {
+                      final selected = slow == sec;
+                      return ChoiceChip(
+                        label: Text(sec == 0 ? 'Mati' : '${sec}d'),
+                        selected: selected,
+                        onSelected: (_) async {
+                          setSheetState(() => slow = sec);
+                          final err = await _chatProvider.updateRoomSettings(
+                            room.id,
+                            slowModeSeconds: sec,
+                          );
+                          if (err != null && ctx.mounted) {
+                            ThePamsToast.error(ctx, err);
+                          }
+                        },
+                      );
+                    }).toList(),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Future<void> _openCreatePollDialog() async {
+    final questionCtrl = TextEditingController();
+    final optionCtrls = [
+      TextEditingController(),
+      TextEditingController(),
+    ];
+    final created = await showDialog<bool>(
+      context: context,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            return AlertDialog(
+              title: const Text('Buat Polling'),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    TextField(
+                      controller: questionCtrl,
+                      maxLength: 200,
+                      decoration: const InputDecoration(
+                        labelText: 'Pertanyaan',
+                        hintText: 'Mis. Kapan jadwal kumpul?',
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    for (var i = 0; i < optionCtrls.length; i++)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                controller: optionCtrls[i],
+                                maxLength: 80,
+                                decoration: InputDecoration(
+                                  labelText: 'Opsi ${i + 1}',
+                                  counterText: '',
+                                ),
+                              ),
+                            ),
+                            if (optionCtrls.length > 2)
+                              IconButton(
+                                onPressed: () {
+                                  setDialogState(() {
+                                    final removed = optionCtrls.removeAt(i);
+                                    removed.dispose();
+                                  });
+                                },
+                                icon: const Icon(Icons.close_rounded, size: 18),
+                              ),
+                          ],
+                        ),
+                      ),
+                    if (optionCtrls.length < 5)
+                      TextButton(
+                        onPressed: () {
+                          setDialogState(() {
+                            optionCtrls.add(TextEditingController());
+                          });
+                        },
+                        child: const Text('+ Tambah Opsi'),
+                      ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx, false),
+                  child: const Text('Batal'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: const Text('Kirim Polling'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    final question = questionCtrl.text.trim();
+    final options = optionCtrls
+        .map((c) => c.text.trim())
+        .where((s) => s.isNotEmpty)
+        .toList(growable: false);
+    questionCtrl.dispose();
+    for (final c in optionCtrls) {
+      c.dispose();
+    }
+
+    if (created != true || !mounted) return;
+    if (question.isEmpty || options.length < 2) {
+      ThePamsToast.error(context, 'Isi pertanyaan dan minimal 2 opsi.');
+      return;
+    }
+    final err = await _chatProvider.sendPoll(
+      widget.room.id,
+      question: question,
+      options: options,
+    );
+    if (!mounted) return;
+    if (err != null) {
+      ThePamsToast.error(context, err);
+    } else {
+      _startSlowModeTickerIfNeeded();
+      _scrollToBottom();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
     final provider = context.watch<ChatProvider>();
+    final activeRoom = provider.rooms
+            .where((r) => r.id == widget.room.id)
+            .firstOrNull ??
+        widget.room;
     if (provider.activeRoomId != widget.room.id ||
         !provider.isPollingActiveRoom) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -662,7 +969,25 @@ class _ChatRoomViewState extends State<ChatRoomView>
       });
     }
     final session = provider.session;
+    final isAdmin = session?.isAdmin ?? false;
+    final announcementsLocked = activeRoom.announcementsOnly && !isAdmin;
+    final slowRemaining = provider.slowModeRemainingSeconds(widget.room.id);
+    final typingUsers = provider.typingUsersFor(widget.room.id);
     final messages = _searchResults ?? provider.messagesFor(widget.room.id);
+    final mentionCandidates = (_mentionQuery == null || !activeRoom.isGroup)
+        ? const <String>[]
+        : <String>{
+            'Admin',
+            ...messages
+                .where((m) =>
+                    m.senderId != session?.userId &&
+                    m.senderName.trim().isNotEmpty)
+                .map((m) => m.senderName.trim()),
+          }
+            .where((n) =>
+                n.toLowerCase().contains(_mentionQuery!.toLowerCase()))
+            .take(5)
+            .toList(growable: false);
     final isLoading = provider.isLoadingRoom(widget.room.id);
     final showLoadOlder = _searchResults == null &&
         messages.length >= 30 &&
@@ -765,6 +1090,32 @@ class _ChatRoomViewState extends State<ChatRoomView>
                     ),
                   ),
                 const Spacer(),
+                if (activeRoom.isGroup && !announcementsLocked)
+                  TextButton(
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    onPressed: _openCreatePollDialog,
+                    child: Text(
+                      'Poll',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: colors.accent,
+                      ),
+                    ),
+                  ),
+                if (activeRoom.isGroup && isAdmin)
+                  IconButton(
+                    tooltip: 'Pengaturan Grup',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => _openGroupSettingsSheet(activeRoom),
+                    icon: Icon(
+                      Icons.tune_rounded,
+                      size: 18,
+                      color: colors.textMuted,
+                    ),
+                  ),
                 TextButton.icon(
                   style: TextButton.styleFrom(
                     visualDensity: VisualDensity.compact,
@@ -783,8 +1134,39 @@ class _ChatRoomViewState extends State<ChatRoomView>
               ],
             ),
           ),
-        if (widget.room.pinnedMessageContent != null &&
-            widget.room.pinnedMessageContent!.trim().isNotEmpty)
+        if (activeRoom.isGroup &&
+            (activeRoom.announcementsOnly || activeRoom.slowModeSeconds > 0))
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            decoration: BoxDecoration(
+              color: colors.accentMuted,
+              border: Border(bottom: BorderSide(color: colors.border)),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.lock_rounded, size: 14, color: colors.accent),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    [
+                      if (activeRoom.announcementsOnly)
+                        'Mode Pengumuman (hanya Admin)',
+                      if (activeRoom.slowModeSeconds > 0)
+                        'Slow Mode ${activeRoom.slowModeSeconds}d',
+                    ].join(' • '),
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: colors.textPrimary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        if (activeRoom.pinnedMessageContent != null &&
+            activeRoom.pinnedMessageContent!.trim().isNotEmpty)
           Container(
             width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -922,83 +1304,113 @@ class _ChatRoomViewState extends State<ChatRoomView>
                                 );
                             final isMine =
                                 session != null && msg.senderId == session.userId;
+                            final itemKey = _messageKeys.putIfAbsent(
+                              msg.id,
+                              () => GlobalKey(),
+                            );
+                            final isHighlighted = _highlightedMessageId == msg.id;
 
                             return RepaintBoundary(
                               key: ValueKey(msg.id),
-                              child: Column(
-                                children: [
-                                if (showDate)
-                                  Padding(
-                                    padding:
-                                        const EdgeInsets.symmetric(vertical: 8),
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 10,
-                                        vertical: 4,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: colors.surfaceAlt,
-                                        borderRadius:
-                                            BorderRadius.circular(999),
-                                        border:
-                                            Border.all(color: colors.border),
-                                      ),
-                                      child: Text(
-                                        _dateLabel(msg.createdAt),
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w600,
-                                          color: colors.textMuted,
+                              child: Container(
+                                key: itemKey,
+                                color: isHighlighted
+                                    ? colors.accentMuted
+                                    : null,
+                                child: Column(
+                                  children: [
+                                  if (showDate)
+                                    Padding(
+                                      padding:
+                                          const EdgeInsets.symmetric(vertical: 8),
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 4,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: colors.surfaceAlt,
+                                          borderRadius:
+                                              BorderRadius.circular(999),
+                                          border:
+                                              Border.all(color: colors.border),
+                                        ),
+                                        child: Text(
+                                          _dateLabel(msg.createdAt),
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w600,
+                                            color: colors.textMuted,
+                                          ),
                                         ),
                                       ),
                                     ),
+                                  _SwipeToReplyWrapper(
+                                    enabled: !msg.isDeleted && !announcementsLocked,
+                                    onReply: () => setState(() => _replyingTo = msg),
+                                    child: _ChatBubble(
+                                      message: msg,
+                                      isMine: isMine,
+                                      imageUrl: msg.isImageMessage
+                                          ? provider.mediaUrl(
+                                              msg.imagePayload!.filename,
+                                              widget.room.id,
+                                            )
+                                          : null,
+                                      authToken: _accessToken,
+                                      onLongPress: () => _showMessageActions(
+                                        msg,
+                                        isMine: isMine,
+                                        isAdmin: session?.isAdmin ?? false,
+                                      ),
+                                      onTapReply: msg.replyToId != null
+                                          ? () => _jumpToMessage(msg.replyToId!)
+                                          : null,
+                                      onVotePoll: msg.isPollMessage
+                                          ? (optIdx) async {
+                                              final err = await provider.votePoll(
+                                                widget.room.id,
+                                                msg.id,
+                                                optIdx,
+                                              );
+                                              if (err != null && context.mounted) {
+                                                ThePamsToast.error(context, err);
+                                              }
+                                            }
+                                          : null,
+                                      onRetry: msg.sendStatus == ChatSendStatus.failed
+                                          ? () => provider.retryMessage(
+                                                widget.room.id,
+                                                msg,
+                                              )
+                                          : null,
+                                      onApplyApiKey: msg.isApiKeyGrant
+                                          ? () async {
+                                              final storage =
+                                                  context.read<StorageService>();
+                                              final ok =
+                                                  await provider.applyApiKeyGrant(
+                                                msg.apiKeyGrant!,
+                                                storage,
+                                              );
+                                              if (!context.mounted) return;
+                                              if (ok) {
+                                                ThePamsToast.success(
+                                                  context,
+                                                  'API Key ${msg.apiKeyGrant!.providerId.toUpperCase()} berhasil dipasang!',
+                                                );
+                                              } else {
+                                                ThePamsToast.error(
+                                                  context,
+                                                  'Provider API Key tidak dikenali.',
+                                                );
+                                              }
+                                            }
+                                          : null,
+                                    ),
                                   ),
-                                _ChatBubble(
-                                  message: msg,
-                                  isMine: isMine,
-                                  imageUrl: msg.isImageMessage
-                                      ? provider.mediaUrl(
-                                          msg.imagePayload!.filename,
-                                          widget.room.id,
-                                        )
-                                      : null,
-                                  authToken: _accessToken,
-                                  onLongPress: () => _showMessageActions(
-                                    msg,
-                                    isMine: isMine,
-                                    isAdmin: session?.isAdmin ?? false,
-                                  ),
-                                  onRetry: msg.sendStatus == ChatSendStatus.failed
-                                      ? () => provider.retryMessage(
-                                            widget.room.id,
-                                            msg,
-                                          )
-                                      : null,
-                                  onApplyApiKey: msg.isApiKeyGrant
-                                      ? () async {
-                                          final storage =
-                                              context.read<StorageService>();
-                                          final ok =
-                                              await provider.applyApiKeyGrant(
-                                            msg.apiKeyGrant!,
-                                            storage,
-                                          );
-                                          if (!context.mounted) return;
-                                          if (ok) {
-                                            ThePamsToast.success(
-                                              context,
-                                              'API Key ${msg.apiKeyGrant!.providerId.toUpperCase()} berhasil dipasang!',
-                                            );
-                                          } else {
-                                            ThePamsToast.error(
-                                              context,
-                                              'Provider API Key tidak dikenali.',
-                                            );
-                                          }
-                                        }
-                                      : null,
+                                ],
                                 ),
-                              ],
                               ),
                             );
                           },
@@ -1065,69 +1477,239 @@ class _ChatRoomViewState extends State<ChatRoomView>
               ],
             ),
           ),
-        Container(
-          padding: const EdgeInsets.fromLTRB(8, 8, 10, 10),
-          decoration: BoxDecoration(
-            color: colors.surface,
-            border: Border(top: BorderSide(color: colors.border)),
-          ),
-          child: Row(
-            children: [
-              IconButton(
-                tooltip: 'Kirim Gambar',
-                onPressed: provider.isSending ? null : _pickAndSendImage,
-                icon: Icon(Icons.image_outlined, color: colors.textMuted),
+        if (typingUsers.isNotEmpty)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+            decoration: BoxDecoration(
+              color: colors.surfaceAlt,
+              border: Border(top: BorderSide(color: colors.border)),
+            ),
+            child: Text(
+              typingUsers.length == 1
+                  ? '${typingUsers.first} sedang mengetik...'
+                  : '${typingUsers.first} dan ${typingUsers.length - 1} lainnya sedang mengetik...',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontStyle: FontStyle.italic,
+                color: colors.textMuted,
               ),
-              if ((session?.isAdmin ?? false) && widget.room.isDm)
-                IconButton(
-                  tooltip: 'Kirim API Key',
-                  onPressed: _openSendApiKeySheet,
-                  icon: Icon(Icons.vpn_key_rounded, color: colors.accent),
-                ),
-              Expanded(
-                child: TextField(
-                  controller: _msgController,
-                  minLines: 1,
-                  maxLines: 4,
-                  textInputAction: TextInputAction.send,
-                  onSubmitted: (_) => _sendText(),
-                  decoration: InputDecoration(
-                    hintText: 'Tulis pesan...',
-                    filled: true,
-                    fillColor: colors.surfaceAlt,
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 10,
+            ),
+          ),
+        if (mentionCandidates.isNotEmpty && !announcementsLocked)
+          Container(
+            width: double.infinity,
+            height: 42,
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: colors.surface,
+              border: Border(top: BorderSide(color: colors.border)),
+            ),
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: mentionCandidates.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 6),
+              itemBuilder: (_, idx) {
+                final candidate = mentionCandidates[idx];
+                return ActionChip(
+                  label: Text(
+                    '@$candidate',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: colors.accent,
                     ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(20),
-                      borderSide: BorderSide.none,
+                  ),
+                  backgroundColor: colors.accentMuted,
+                  side: BorderSide(color: colors.border),
+                  onPressed: () => _insertMention(candidate),
+                );
+              },
+            ),
+          ),
+        if (announcementsLocked)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+            decoration: BoxDecoration(
+              color: colors.surfaceAlt,
+              border: Border(top: BorderSide(color: colors.border)),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.lock_rounded, size: 16, color: colors.textMuted),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    'Mode Pengumuman aktif — hanya Admin yang dapat mengirim pesan.',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: colors.textMuted,
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              IconButton.filled(
-                onPressed: provider.isSending ? null : _sendText,
-                style: IconButton.styleFrom(
-                  backgroundColor: colors.accent,
-                  foregroundColor: Colors.white,
+              ],
+            ),
+          )
+        else
+          Container(
+            padding: const EdgeInsets.fromLTRB(8, 8, 10, 10),
+            decoration: BoxDecoration(
+              color: colors.surface,
+              border: Border(top: BorderSide(color: colors.border)),
+            ),
+            child: Row(
+              children: [
+                IconButton(
+                  tooltip: 'Kirim Gambar',
+                  onPressed: (provider.isSending || slowRemaining > 0)
+                      ? null
+                      : _pickAndSendImage,
+                  icon: Icon(Icons.image_outlined, color: colors.textMuted),
                 ),
-                icon: provider.isSending
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : const Icon(Icons.send_rounded, size: 18),
-              ),
-            ],
+                if ((session?.isAdmin ?? false) && widget.room.isDm)
+                  IconButton(
+                    tooltip: 'Kirim API Key',
+                    onPressed: _openSendApiKeySheet,
+                    icon: Icon(Icons.vpn_key_rounded, color: colors.accent),
+                  ),
+                Expanded(
+                  child: TextField(
+                    controller: _msgController,
+                    minLines: 1,
+                    maxLines: 4,
+                    textInputAction: TextInputAction.send,
+                    onSubmitted: (_) => slowRemaining > 0 ? null : _sendText(),
+                    decoration: InputDecoration(
+                      hintText: slowRemaining > 0
+                          ? 'Slow Mode: tunggu ${slowRemaining}d...'
+                          : 'Tulis pesan...',
+                      filled: true,
+                      fillColor: colors.surfaceAlt,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(20),
+                        borderSide: BorderSide.none,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                if (slowRemaining > 0)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: colors.surfaceAlt,
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: colors.border),
+                    ),
+                    child: Text(
+                      '${slowRemaining}d',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        color: colors.textMuted,
+                      ),
+                    ),
+                  )
+                else
+                  IconButton.filled(
+                    onPressed: provider.isSending ? null : _sendText,
+                    style: IconButton.styleFrom(
+                      backgroundColor: colors.accent,
+                      foregroundColor: Colors.white,
+                    ),
+                    icon: provider.isSending
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(Icons.send_rounded, size: 18),
+                  ),
+              ],
+            ),
           ),
-        ),
       ],
+    );
+  }
+}
+
+class _SwipeToReplyWrapper extends StatefulWidget {
+  final bool enabled;
+  final VoidCallback onReply;
+  final Widget child;
+
+  const _SwipeToReplyWrapper({
+    required this.enabled,
+    required this.onReply,
+    required this.child,
+  });
+
+  @override
+  State<_SwipeToReplyWrapper> createState() => _SwipeToReplyWrapperState();
+}
+
+class _SwipeToReplyWrapperState extends State<_SwipeToReplyWrapper> {
+  double _dragOffset = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.enabled) return widget.child;
+    final colors = context.appColors;
+    return GestureDetector(
+      onHorizontalDragUpdate: (details) {
+        if (details.delta.dx > 0 || _dragOffset > 0) {
+          setState(() {
+            _dragOffset = (_dragOffset + details.delta.dx).clamp(0.0, 56.0);
+          });
+        }
+      },
+      onHorizontalDragEnd: (_) {
+        if (_dragOffset >= 36.0) {
+          HapticFeedback.lightImpact();
+          widget.onReply();
+        }
+        if (_dragOffset != 0) {
+          setState(() => _dragOffset = 0);
+        }
+      },
+      onHorizontalDragCancel: () {
+        if (_dragOffset != 0) {
+          setState(() => _dragOffset = 0);
+        }
+      },
+      child: Stack(
+        alignment: Alignment.centerLeft,
+        children: [
+          if (_dragOffset > 6)
+            Padding(
+              padding: const EdgeInsets.only(left: 12),
+              child: Icon(
+                Icons.reply_rounded,
+                size: 20,
+                color: colors.accent,
+              ),
+            ),
+          Transform.translate(
+            offset: Offset(_dragOffset, 0),
+            child: widget.child,
+          ),
+        ],
+      ),
     );
   }
 }
@@ -1138,6 +1720,8 @@ class _ChatBubble extends StatelessWidget {
   final String? imageUrl;
   final String? authToken;
   final VoidCallback? onLongPress;
+  final VoidCallback? onTapReply;
+  final ValueChanged<int>? onVotePoll;
   final VoidCallback? onRetry;
   final VoidCallback? onApplyApiKey;
 
@@ -1147,6 +1731,8 @@ class _ChatBubble extends StatelessWidget {
     this.imageUrl,
     this.authToken,
     this.onLongPress,
+    this.onTapReply,
+    this.onVotePoll,
     this.onRetry,
     this.onApplyApiKey,
   });
@@ -1230,38 +1816,41 @@ class _ChatBubble extends StatelessWidget {
                 ),
               if (message.replyToId != null &&
                   message.replyToContent != null) ...[
-                Container(
-                  width: double.infinity,
-                  margin: const EdgeInsets.only(bottom: 6),
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: colors.surfaceAlt,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border(
-                      left: BorderSide(color: colors.accent, width: 3),
+                GestureDetector(
+                  onTap: onTapReply,
+                  child: Container(
+                    width: double.infinity,
+                    margin: const EdgeInsets.only(bottom: 6),
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: colors.surfaceAlt,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border(
+                        left: BorderSide(color: colors.accent, width: 3),
+                      ),
                     ),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        message.replyToSenderName ?? 'Pengguna',
-                        style: TextStyle(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w800,
-                          color: colors.accent,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          message.replyToSenderName ?? 'Pengguna',
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w800,
+                            color: colors.accent,
+                          ),
                         ),
-                      ),
-                      Text(
-                        message.replyToContent!,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          color: colors.textMuted,
+                        Text(
+                          message.replyToContent!,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: colors.textMuted,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ],
@@ -1269,6 +1858,11 @@ class _ChatBubble extends StatelessWidget {
                 _ApiKeyGrantCard(
                   grant: message.apiKeyGrant!,
                   onApply: onApplyApiKey,
+                )
+              else if (message.isPollMessage && message.pollPayload != null)
+                _PollMessageCard(
+                  poll: message.pollPayload!,
+                  onVote: onVotePoll,
                 )
               else if (message.isImageMessage && imageUrl != null)
                 _ChatImageBubble(
@@ -1392,16 +1986,34 @@ class _ExpandableMessageTextState extends State<_ExpandableMessageText> {
         ? widget.text
         : '${widget.text.substring(0, 320)}...';
 
+    final baseStyle = TextStyle(
+      fontSize: 13.5,
+      color: colors.textPrimary,
+      height: 1.4,
+    );
+    final mentionStyle = baseStyle.copyWith(
+      fontWeight: FontWeight.w800,
+      color: colors.accent,
+    );
+    final spans = <InlineSpan>[];
+    final mentionRegex = RegExp(r'@\S+');
+    var lastEnd = 0;
+    for (final m in mentionRegex.allMatches(displayed)) {
+      if (m.start > lastEnd) {
+        spans.add(TextSpan(text: displayed.substring(lastEnd, m.start)));
+      }
+      spans.add(TextSpan(text: m.group(0), style: mentionStyle));
+      lastEnd = m.end;
+    }
+    if (lastEnd < displayed.length) {
+      spans.add(TextSpan(text: displayed.substring(lastEnd)));
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          displayed,
-          style: TextStyle(
-            fontSize: 13.5,
-            color: colors.textPrimary,
-            height: 1.4,
-          ),
+        Text.rich(
+          TextSpan(style: baseStyle, children: spans),
         ),
         if (isLong) ...[
           const SizedBox(height: 4),
@@ -1565,6 +2177,155 @@ class _ApiKeyGrantCard extends StatelessWidget {
               ),
               icon: const Icon(Icons.download_done_rounded, size: 16),
               label: const Text('Pasang API Key'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PollMessageCard extends StatelessWidget {
+  final ChatPollPayload poll;
+  final ValueChanged<int>? onVote;
+
+  const _PollMessageCard({
+    required this.poll,
+    this.onVote,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final total = poll.totalVotes;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: colors.surfaceAlt,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: colors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+            decoration: BoxDecoration(
+              color: colors.accentMuted,
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: Text(
+              'POLLING',
+              style: TextStyle(
+                fontSize: 9.5,
+                fontWeight: FontWeight.w800,
+                color: colors.accent,
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            poll.question,
+            style: TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w800,
+              color: colors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 8),
+          for (var i = 0; i < poll.options.length; i++) ...[
+            Builder(
+              builder: (context) {
+                final count = i < poll.counts.length ? poll.counts[i] : 0;
+                final ratio = total > 0 ? (count / total).clamp(0.0, 1.0) : 0.0;
+                final pct = total > 0 ? (ratio * 100).round() : 0;
+                final selected = poll.myVote == i;
+                final fillBg = selected
+                    ? Color.lerp(colors.surface, colors.accent, 0.22)!
+                    : Color.lerp(colors.surface, colors.accent, 0.10)!;
+
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: InkWell(
+                    onTap: onVote == null ? null : () => onVote!(i),
+                    borderRadius: BorderRadius.circular(10),
+                    child: Container(
+                      constraints: const BoxConstraints(minHeight: 44),
+                      decoration: BoxDecoration(
+                        color: colors.surface,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: selected ? colors.accent : colors.border,
+                          width: selected ? 1.5 : 1.0,
+                        ),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: Stack(
+                        children: [
+                          Positioned.fill(
+                            child: FractionallySizedBox(
+                              alignment: Alignment.centerLeft,
+                              widthFactor: ratio,
+                              child: ColoredBox(color: fillBg),
+                            ),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 10,
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  selected
+                                      ? Icons.check_circle_rounded
+                                      : Icons.radio_button_unchecked_rounded,
+                                  size: 16,
+                                  color: selected
+                                      ? colors.accent
+                                      : colors.textMuted,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    poll.options[i],
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: selected
+                                          ? FontWeight.w700
+                                          : FontWeight.w500,
+                                      color: colors.textPrimary,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  '$pct% ($count)',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: colors.textMuted,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ],
+          const SizedBox(height: 2),
+          Text(
+            '$total suara • Ketuk opsi untuk memilih',
+            style: TextStyle(
+              fontSize: 11,
+              color: colors.textMuted,
             ),
           ),
         ],

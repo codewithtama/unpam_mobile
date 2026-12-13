@@ -39,6 +39,9 @@ class ChatProvider extends ChangeNotifier {
   final Map<int, int> _lastSeenMessageIdByRoom = {};
   final Set<int> _unreadRoomIds = {};
   bool _roomsSeeded = false;
+  final Map<int, Map<int, ({String name, DateTime at})>> _typingUsersByRoom = {};
+  Timer? _typingExpiryTimer;
+  final Map<int, DateTime> _slowModeCooldownUntilByRoom = {};
 
   ChatProvider(
     this._service, {
@@ -80,6 +83,36 @@ class ChatProvider extends ChangeNotifier {
 
   List<ChatMessageModel> messagesFor(int roomId) =>
       _messagesByRoom[roomId] ?? const [];
+
+  List<String> typingUsersFor(int roomId) {
+    final map = _typingUsersByRoom[roomId];
+    if (map == null || map.isEmpty) return const [];
+    final cutoff = DateTime.now().subtract(const Duration(seconds: 4));
+    final names = <String>[];
+    map.forEach((uid, entry) {
+      if (uid != _session?.userId && entry.at.isAfter(cutoff)) {
+        names.add(entry.name);
+      }
+    });
+    return names;
+  }
+
+  int slowModeRemainingSeconds(int roomId) {
+    if (_session?.isAdmin == true) return 0;
+    final until = _slowModeCooldownUntilByRoom[roomId];
+    if (until == null) return 0;
+    final diff = until.difference(DateTime.now()).inSeconds;
+    return diff > 0 ? diff : 0;
+  }
+
+  void _recordSlowModeCooldown(int roomId) {
+    if (_session?.isAdmin == true) return;
+    final slow = _findRoom(roomId)?.slowModeSeconds ?? 0;
+    if (slow > 0) {
+      _slowModeCooldownUntilByRoom[roomId] =
+          DateTime.now().add(Duration(seconds: slow));
+    }
+  }
 
   bool isLoadingRoom(int roomId) => _loadingRooms.contains(roomId);
   bool hasMoreOlder(int roomId) => _hasMoreOlderByRoom[roomId] ?? false;
@@ -216,7 +249,7 @@ class ChatProvider extends ChangeNotifier {
     return list
         .map(
           (r) =>
-              '${r.id}:${r.lastMessageId}:${r.lastMessageAt?.millisecondsSinceEpoch}:${r.pinnedMessageId}:${r.disappearSeconds}',
+              '${r.id}:${r.lastMessageId}:${r.lastMessageAt?.millisecondsSinceEpoch}:${r.pinnedMessageId}:${r.disappearSeconds}:${r.slowModeSeconds}:${r.announcementsOnly}',
         )
         .join('|');
   }
@@ -290,6 +323,8 @@ class ChatProvider extends ChangeNotifier {
         preview = '📷 Mengirim gambar';
       } else if (room.lastMessageType == 'api_key_grant') {
         preview = '🔑 Mengirim API Key';
+      } else if (room.lastMessageType == 'poll') {
+        preview = '📊 Polling: ${room.lastMessagePreview ?? ''}';
       } else if ((room.lastMessagePreview ?? '').startsWith('e2ee_v1:')) {
         final peerPub = room.peerPublicKey;
         if (peerPub != null && peerPub.isNotEmpty) {
@@ -479,8 +514,58 @@ class ChatProvider extends ChangeNotifier {
       return;
     }
 
+    if (evt.event == 'room.typing') {
+      final roomId = _parseRoomId(evt);
+      final userId = (evt.data['user_id'] as num?)?.toInt() ??
+          int.tryParse(evt.data['user_id']?.toString() ?? '');
+      final userName = (evt.data['user_name'] ?? '').toString().trim();
+      if (roomId == null ||
+          userId == null ||
+          userName.isEmpty ||
+          userId == _session?.userId) {
+        return;
+      }
+      final roomTyping = _typingUsersByRoom.putIfAbsent(roomId, () => {});
+      roomTyping[userId] = (name: userName, at: DateTime.now());
+      _typingExpiryTimer?.cancel();
+      _typingExpiryTimer = Timer(const Duration(seconds: 4), () {
+        final cutoff = DateTime.now().subtract(const Duration(seconds: 4));
+        var changed = false;
+        _typingUsersByRoom.forEach((_, map) {
+          final before = map.length;
+          map.removeWhere((_, v) => !v.at.isAfter(cutoff));
+          if (map.length != before) changed = true;
+        });
+        if (changed) notifyListeners();
+      });
+      notifyListeners();
+      return;
+    }
+
     if (evt.event == 'room.updated') {
       final roomId = _parseRoomId(evt);
+      final action = evt.data['action']?.toString();
+      if (action == 'settings') {
+        unawaited(refreshRooms());
+      } else if (action == 'poll_vote' && roomId != null) {
+        final msgId = (evt.data['id'] as num?)?.toInt() ??
+            int.tryParse(evt.data['id']?.toString() ?? '');
+        final rawCounts = evt.data['counts'];
+        if (msgId != null && rawCounts is List) {
+          final counts = rawCounts
+              .map((c) => c is num ? c.toInt() : (int.tryParse(c.toString()) ?? 0))
+              .toList(growable: false);
+          final list = _messagesByRoom[roomId];
+          if (list != null) {
+            _messagesByRoom[roomId] = list
+                .map((m) => (m.id == msgId && m.pollPayload != null)
+                    ? m.copyWith(pollPayload: m.pollPayload!.copyWith(counts: counts))
+                    : m)
+                .toList(growable: false);
+            notifyListeners();
+          }
+        }
+      }
       if (roomId != null && _activeRoomId == roomId) {
         unawaited(pollNow(roomId));
       }
@@ -532,7 +617,11 @@ class ChatProvider extends ChangeNotifier {
         final room = _findRoom(roomId);
         final preview = msg.isImageMessage
             ? '📷 Mengirim gambar'
-            : (msg.isApiKeyGrant ? '🔑 Mengirim API Key' : msg.content);
+            : (msg.isApiKeyGrant
+                ? '🔑 Mengirim API Key'
+                : (msg.isPollMessage
+                    ? '📊 Polling: ${msg.content}'
+                    : msg.content));
         final title = (room?.isDm == true)
             ? msg.senderName
             : (room?.title.isNotEmpty == true ? room!.title : 'Grup Komunitas');
@@ -605,7 +694,9 @@ class ChatProvider extends ChangeNotifier {
           a.content != b.content ||
           a.editedAt != b.editedAt ||
           a.readAt != b.readAt ||
-          a.reactions.length != b.reactions.length) {
+          a.reactions.length != b.reactions.length ||
+          a.pollPayload?.totalVotes != b.pollPayload?.totalVotes ||
+          a.pollPayload?.myVote != b.pollPayload?.myVote) {
         return true;
       }
     }
@@ -717,6 +808,7 @@ class ChatProvider extends ChangeNotifier {
         isEncrypted: false,
       );
       _replaceMessage(roomId, tempId, serverMsg);
+      _recordSlowModeCooldown(roomId);
       _isOffline = false;
       unawaited(_persistCachedMessages(roomId));
       return null;
@@ -773,6 +865,7 @@ class ChatProvider extends ChangeNotifier {
         caption: caption,
       );
       _appendMessage(roomId, msg);
+      _recordSlowModeCooldown(roomId);
       _isOffline = false;
       unawaited(_persistCachedMessages(roomId));
       return null;
@@ -809,6 +902,7 @@ class ChatProvider extends ChangeNotifier {
         metadata: payload.toJson(),
       );
       _appendMessage(roomId, msg);
+      _recordSlowModeCooldown(roomId);
       _isOffline = false;
       unawaited(_persistCachedMessages(roomId));
       return null;
@@ -930,6 +1024,81 @@ class ChatProvider extends ChangeNotifier {
     }
   }
 
+  Future<String?> updateRoomSettings(
+    int roomId, {
+    int? slowModeSeconds,
+    bool? announcementsOnly,
+  }) async {
+    try {
+      await _service.updateRoomSettings(
+        roomId,
+        slowModeSeconds: slowModeSeconds,
+        announcementsOnly: announcementsOnly,
+      );
+      await refreshRooms();
+      return null;
+    } on ChatApiException catch (e) {
+      return e.message;
+    }
+  }
+
+  Future<String?> sendPoll(
+    int roomId, {
+    required String question,
+    required List<String> options,
+  }) async {
+    if (_isSending) return null;
+    _isSending = true;
+    notifyListeners();
+    try {
+      final msg = await _service.sendPollMessage(
+        roomId,
+        question: question,
+        options: options,
+      );
+      _appendMessage(roomId, msg);
+      _recordSlowModeCooldown(roomId);
+      _isOffline = false;
+      unawaited(_persistCachedMessages(roomId));
+      return null;
+    } on ChatApiException catch (e) {
+      _isOffline = e.code == 'NETWORK_ERROR';
+      return e.message;
+    } finally {
+      _isSending = false;
+      notifyListeners();
+    }
+  }
+
+  Future<String?> votePoll(
+    int roomId,
+    int messageId,
+    int optionIndex,
+  ) async {
+    try {
+      final res = await _service.votePoll(messageId, optionIndex);
+      final list = _messagesByRoom[roomId];
+      if (list != null) {
+        _messagesByRoom[roomId] = list
+            .map((m) => (m.id == messageId && m.pollPayload != null)
+                ? m.copyWith(
+                    pollPayload: m.pollPayload!.copyWith(
+                      counts: res.counts,
+                      myVote: res.myVote,
+                      clearMyVote: res.myVote == null,
+                    ),
+                  )
+                : m)
+            .toList(growable: false);
+        notifyListeners();
+        unawaited(_persistCachedMessages(roomId));
+      }
+      return null;
+    } on ChatApiException catch (e) {
+      return e.message;
+    }
+  }
+
   Future<void> consumeApiKeyMessage(int roomId, int messageId) async {
     await _service.consumeApiKeyMessage(messageId);
     final list = _messagesByRoom[roomId];
@@ -1012,6 +1181,8 @@ class ChatProvider extends ChangeNotifier {
   @override
   void dispose() {
     stopPolling();
+    _typingExpiryTimer?.cancel();
+    _typingExpiryTimer = null;
     _roomsWatchTimer?.cancel();
     _roomsWatchTimer = null;
     _realtimeSub?.cancel();
