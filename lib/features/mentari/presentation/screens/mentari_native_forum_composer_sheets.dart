@@ -179,9 +179,20 @@ extension _MentariForumComposerSheets on _MentariNativeForumScreenState {
       provider.markModuleCompleted(widget.module.id);
 
       if (!mounted) return;
+      final repliedRootId = _replyTargetPost?.id;
+      final previousIds = _posts.map((p) => p.id).toSet();
       _updateState(() {
         _thread = refreshed;
         _posts = refreshed.replies;
+        if (repliedRootId != null && repliedRootId.isNotEmpty) {
+          _expandedPostIds.add(repliedRootId);
+        } else {
+          for (final p in refreshed.replies) {
+            if (!previousIds.contains(p.id) && p.replyLevel < 2) {
+              _expandedPostIds.add(p.id);
+            }
+          }
+        }
         _replyController.clear();
         _selectedAttachments.clear();
         _replyTargetPost = null;

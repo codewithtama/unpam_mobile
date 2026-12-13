@@ -534,3 +534,491 @@ class ForumTopicPickerSheet extends StatelessWidget {
     );
   }
 }
+
+extension _MentariForumThreadCards on _MentariNativeForumScreenState {
+  Widget _buildCollapsibleThreadCard(
+    BuildContext context, {
+    required ForumThreadGroup group,
+    required AppColorTokens colors,
+  }) {
+    final root = group.root;
+    final children = group.children;
+    final isExpanded = _expandedPostIds.contains(root.id);
+    final isRootHighlighted =
+        _activeHighlightReplyId != null && root.id == _activeHighlightReplyId;
+    final hasHighlightedChild = _activeHighlightReplyId != null &&
+        children.any((c) => c.id == _activeHighlightReplyId);
+    final hasLecturerReply = children.any((c) => c.isLecturer);
+    final cardTone = PastelCardTone.of(context, root.id.hashCode.abs());
+
+    final portalForRoot = context.read<AcademicPortalProvider>();
+    final isRootMine = MentariNativeForumScreen.isOwnForumPost(
+      post: root,
+      currentNim: portalForRoot.biodata.data?.nim,
+      currentName: portalForRoot.biodata.data?.namaMahasiswa,
+    );
+
+    final card = Container(
+      key: isRootHighlighted ? _highlightCardKey : null,
+      margin: (isRootHighlighted || hasHighlightedChild)
+          ? EdgeInsets.zero
+          : const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        color: cardTone.background,
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          InkWell(
+            onTap: () {
+              _updateState(() {
+                if (isExpanded) {
+                  _expandedPostIds.remove(root.id);
+                } else {
+                  _expandedPostIds.add(root.id);
+                }
+              });
+            },
+            borderRadius: BorderRadius.circular(18),
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (isRootHighlighted)
+                    _buildHighlightedPill(colors, label: 'Balasan untuk Anda'),
+                  Row(
+                    children: [
+                      _buildPostAvatar(
+                        post: root,
+                        isMine: isRootMine,
+                        colors: colors,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _buildAuthorNameRow(post: root, colors: colors),
+                            const SizedBox(height: 2),
+                            Text(
+                              DateFormat(
+                                'EEEE, dd MMMM yyyy - HH:mm',
+                                'id_ID',
+                              ).format(root.createdAt),
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                color: colors.textMuted,
+                              ),
+                            ),
+                            if (children.isNotEmpty) ...[
+                              const SizedBox(height: 5),
+                              Row(
+                                children: [
+                                  Icon(
+                                    Icons.forum_outlined,
+                                    size: 13,
+                                    color: hasLecturerReply
+                                        ? Colors.teal
+                                        : cardTone.accent,
+                                  ),
+                                  const SizedBox(width: 5),
+                                  Flexible(
+                                    child: Text(
+                                      hasLecturerReply
+                                          ? '${children.length} balasan • Dosen menanggapi'
+                                          : '${children.length} balasan mahasiswa',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: hasLecturerReply
+                                            ? Colors.teal
+                                            : cardTone.accent,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Icon(
+                        isExpanded
+                            ? Icons.arrow_upward_rounded
+                            : Icons.arrow_downward_rounded,
+                        size: 18,
+                        color: colors.textMuted,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (isExpanded) ...[
+            Divider(height: 1, color: colors.border),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildPostBodyAndAttachments(post: root, colors: colors),
+                  if (MentariNativeForumScreen.canReplyToPost(root) ||
+                      isRootMine) ...[
+                    const SizedBox(height: 10),
+                    _buildPostActionsRow(
+                      post: root,
+                      isNested: false,
+                      isMine: isRootMine,
+                      colors: colors,
+                    ),
+                  ],
+                  if (children.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Divider(height: 1, color: colors.border),
+                    const SizedBox(height: 10),
+                    Text(
+                      'Balasan (${children.length})',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w800,
+                        color: colors.textMuted,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    for (var i = 0; i < children.length; i++)
+                      _buildNestedReplyCard(
+                        context,
+                        post: children[i],
+                        colors: colors,
+                        isLast: i == children.length - 1,
+                      ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+
+    if (!isRootHighlighted && !hasHighlightedChild) return card;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(19),
+        border: Border.all(color: colors.accent, width: 2),
+        color: colors.accentMuted,
+      ),
+      child: card,
+    );
+  }
+
+  Widget _buildNestedReplyCard(
+    BuildContext context, {
+    required MentariForumPostModel post,
+    required AppColorTokens colors,
+    required bool isLast,
+  }) {
+    final isHighlightedTarget =
+        _activeHighlightReplyId != null && post.id == _activeHighlightReplyId;
+    final portalForPost = context.read<AcademicPortalProvider>();
+    final isMine = MentariNativeForumScreen.isOwnForumPost(
+      post: post,
+      currentNim: portalForPost.biodata.data?.nim,
+      currentName: portalForPost.biodata.data?.namaMahasiswa,
+    );
+
+    return Container(
+      key: isHighlightedTarget ? _highlightCardKey : null,
+      margin: EdgeInsets.only(bottom: isLast ? 0 : 8),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: isHighlightedTarget ? colors.accentMuted : colors.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: isHighlightedTarget ? colors.accent : colors.border,
+          width: isHighlightedTarget ? 1.5 : 1,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (isHighlightedTarget)
+            _buildHighlightedPill(colors, label: 'Balasan untuk Anda'),
+          Row(
+            children: [
+              _buildPostAvatar(post: post, isMine: isMine, colors: colors),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _buildAuthorNameRow(post: post, colors: colors),
+                    Text(
+                      DateFormat(
+                        'EEEE, dd MMMM yyyy - HH:mm',
+                        'id_ID',
+                      ).format(post.createdAt),
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        color: colors.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (isMine) ...[
+                const SizedBox(width: 4),
+                _ForumPostActionIcon(
+                  icon: Icons.edit_rounded,
+                  tooltip: 'Sunting Komentar',
+                  color: AppTheme.accentGold,
+                  onTap: () => _showEditPostSheet(post),
+                ),
+                const SizedBox(width: 6),
+                _ForumPostActionIcon(
+                  icon: Icons.delete_outline_rounded,
+                  tooltip: 'Hapus Komentar',
+                  color: AppTheme.dangerRed,
+                  onTap: () => _confirmDeletePost(post),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 8),
+          _buildPostBodyAndAttachments(post: post, colors: colors),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHighlightedPill(
+    AppColorTokens colors, {
+    required String label,
+  }) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: colors.accentMuted,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            Icons.mark_chat_unread_rounded,
+            size: 12,
+            color: colors.accent,
+          ),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w800,
+              color: colors.accent,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPostAvatar({
+    required MentariForumPostModel post,
+    required bool isMine,
+    required AppColorTokens colors,
+  }) {
+    return Builder(
+      builder: (ctx) {
+        final myPhoto = isMine
+            ? ctx.watch<AcademicPortalProvider>().studentPhotoBytes
+            : null;
+        return CircleAvatar(
+          radius: 16,
+          backgroundColor: colors.accentMuted,
+          backgroundImage: myPhoto != null ? MemoryImage(myPhoto) : null,
+          child: myPhoto != null
+              ? null
+              : Text(
+                  post.authorName.isNotEmpty
+                      ? post.authorName[0].toUpperCase()
+                      : 'M',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                    color: colors.accent,
+                  ),
+                ),
+        );
+      },
+    );
+  }
+
+  Widget _buildAuthorNameRow({
+    required MentariForumPostModel post,
+    required AppColorTokens colors,
+  }) {
+    return Row(
+      children: [
+        Flexible(
+          child: Text(
+            post.authorName,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.bold,
+              color: colors.textPrimary,
+            ),
+          ),
+        ),
+        if (post.isLecturer) ...[
+          const SizedBox(width: 6),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+            decoration: BoxDecoration(
+              color: Color.lerp(colors.surface, Colors.teal, 0.14)!,
+              borderRadius: BorderRadius.circular(5),
+            ),
+            child: const Text(
+              'Dosen',
+              style: TextStyle(
+                fontSize: 9.5,
+                fontWeight: FontWeight.w700,
+                color: Colors.teal,
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildPostBodyAndAttachments({
+    required MentariForumPostModel post,
+    required AppColorTokens colors,
+  }) {
+    final allImages = <String>[
+      ...post.inlineImageUrls,
+      for (final u in post.attachmentUrls)
+        if (u.startsWith('http') && !post.inlineImageUrls.contains(u)) u,
+    ];
+    final headers = allImages.isNotEmpty ? _buildMentariImageHeaders() : null;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          post.content,
+          style: TextStyle(
+            fontSize: 13.5,
+            color: colors.textPrimary,
+            height: 1.45,
+          ),
+        ),
+        if (post.attachmentUrls.isNotEmpty)
+          _buildAttachmentChips(post.attachmentUrls, colors),
+        if (allImages.isNotEmpty && headers != null)
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (var imgIdx = 0; imgIdx < allImages.length; imgIdx++)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: GestureDetector(
+                    onTap: () => _openImageGallery(allImages, imgIdx),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: Image.network(
+                        allImages[imgIdx],
+                        headers: headers,
+                        cacheWidth: 960,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+      ],
+    );
+  }
+
+  Widget _buildPostActionsRow({
+    required MentariForumPostModel post,
+    required bool isNested,
+    required bool isMine,
+    required AppColorTokens colors,
+  }) {
+    final isReplyingThisPeer = _replyingPeerId == post.id;
+    return Row(
+      children: [
+        if (!isNested && MentariNativeForumScreen.canReplyToPost(post))
+          TextButton.icon(
+            style: TextButton.styleFrom(
+              visualDensity: VisualDensity.compact,
+              foregroundColor:
+                  post.isLecturer ? Colors.teal : AppTheme.primaryLight,
+            ),
+            onPressed: (isReplyingThisPeer || _isDraftingAi)
+                ? null
+                : () {
+                    if (post.isLecturer) {
+                      _updateState(() => _replyTargetPost = post);
+                      _generateAiDraft(
+                        lecturerQuestionOverride: post.content,
+                        lecturerNameOverride: post.authorName,
+                      );
+                    } else {
+                      _replyToPeerPost(post);
+                    }
+                  },
+            icon: isReplyingThisPeer
+                ? const SizedBox(
+                    width: 13,
+                    height: 13,
+                    child: ThePamsMiniLoader(
+                      size: 36,
+                      assetPath: ThePamsLottieAssets.runRex,
+                    ),
+                  )
+                : const Icon(Icons.reply_rounded, size: 16),
+            label: Text(
+              isReplyingThisPeer
+                  ? 'Menyusun...'
+                  : (post.isLecturer ? 'Jawab Dosen' : 'Tanggapi Pendapat'),
+              style: const TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        const Spacer(),
+        if (isMine) ...[
+          _ForumPostActionIcon(
+            icon: Icons.edit_rounded,
+            tooltip: 'Sunting Komentar',
+            color: AppTheme.accentGold,
+            onTap: () => _showEditPostSheet(post),
+          ),
+          const SizedBox(width: 6),
+          _ForumPostActionIcon(
+            icon: Icons.delete_outline_rounded,
+            tooltip: 'Hapus Komentar',
+            color: AppTheme.dangerRed,
+            onTap: () => _confirmDeletePost(post),
+          ),
+        ],
+      ],
+    );
+  }
+}

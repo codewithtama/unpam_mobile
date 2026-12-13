@@ -30,10 +30,43 @@ part 'mentari_native_forum_ai_sheets.dart';
 part 'mentari_native_forum_composer_sheets.dart';
 part 'mentari_native_forum_widgets.dart';
 
+typedef ForumThreadGroup = ({
+  MentariForumPostModel root,
+  List<MentariForumPostModel> children,
+});
+
 class MentariNativeForumScreen extends StatefulWidget {
   /// Aturan Mentari: hanya komentar utama (`replyLevel < 2`) yang dapat ditanggapi;
   /// balasan atas komentar lain (`replyLevel >= 2`) tidak dapat dibalas lagi.
   static bool canReplyToPost(MentariForumPostModel post) => post.replyLevel < 2;
+
+  /// Mengelompokkan daftar balasan menjadi kiriman utama (`root`) beserta
+  /// seluruh tanggapan level 2 (`children`) yang membalasnya.
+  static List<ForumThreadGroup> groupPosts(List<MentariForumPostModel> posts) {
+    final byId = <String, MentariForumPostModel>{
+      for (final p in posts) p.id: p,
+    };
+    final childrenByParent = <String, List<MentariForumPostModel>>{};
+    final roots = <MentariForumPostModel>[];
+
+    for (final p in posts) {
+      final hasParentInList =
+          p.replyLevel >= 2 && p.parentId.isNotEmpty && byId.containsKey(p.parentId);
+      if (hasParentInList) {
+        childrenByParent.putIfAbsent(p.parentId, () => []).add(p);
+      } else {
+        roots.add(p);
+      }
+    }
+
+    return [
+      for (final root in roots)
+        (
+          root: root,
+          children: childrenByParent[root.id] ?? const <MentariForumPostModel>[],
+        ),
+    ];
+  }
 
   final MentariModuleModel module;
   final String courseTitle;
@@ -132,6 +165,7 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
   int _maxBuiltPostIndex = -1;
   MentariForumThreadBundle? _thread;
   List<MentariForumPostModel> _posts = [];
+  final Set<String> _expandedPostIds = {};
   List<String> _generatedQuestions = [];
   bool _isLoading = true;
   bool _isDraftingAi = false;
@@ -204,14 +238,32 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
     _loadForumThread();
   }
 
+  void _autoExpandHighlightedPost(List<ForumThreadGroup> groups) {
+    final targetId = _activeHighlightReplyId;
+    if (targetId == null || targetId.isEmpty) return;
+    for (final g in groups) {
+      if (g.root.id == targetId || g.children.any((c) => c.id == targetId)) {
+        _expandedPostIds.add(g.root.id);
+        break;
+      }
+    }
+  }
+
   void _scrollToHighlightedReply({bool force = false}) {
     if (!mounted || (_didScrollToHighlight && !force)) return;
     final targetId = _activeHighlightReplyId;
     if (targetId == null || targetId.isEmpty) return;
 
-    final ordered = _buildOrderedPosts();
-    final idx = ordered.indexWhere((e) => e.post.id == targetId);
+    final groups = _buildGroupedPosts();
+    final idx = groups.indexWhere(
+      (g) => g.root.id == targetId || g.children.any((c) => c.id == targetId),
+    );
     if (idx < 0) return;
+
+    final targetRootId = groups[idx].root.id;
+    if (!_expandedPostIds.contains(targetRootId)) {
+      setState(() => _expandedPostIds.add(targetRootId));
+    }
 
     _didScrollToHighlight = true;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -221,8 +273,8 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
         final pos = _scrollController.position;
         final step = (pos.viewportDimension * 0.85).clamp(220.0, 1000.0);
         final initialMax = pos.maxScrollExtent;
-        if (initialMax > 0 && ordered.isNotEmpty) {
-          final ratio = (idx / ordered.length).clamp(0.0, 1.0);
+        if (initialMax > 0 && groups.isNotEmpty) {
+          final ratio = (idx / groups.length).clamp(0.0, 1.0);
           _minBuiltPostIndex = 999999;
           _maxBuiltPostIndex = -1;
           _scrollController.jumpTo((initialMax * ratio).clamp(0.0, initialMax));
@@ -322,7 +374,9 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
           _replyTargetPost = null;
           _similarityReport = null;
           _generatedQuestions = [];
+          _expandedPostIds.clear();
         }
+        _autoExpandHighlightedPost(_buildGroupedPosts());
       });
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _onScrollChanged();
@@ -473,36 +527,9 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
     }
   }
 
-  /// Susun daftar balasan agar balasan level 2 (`reply_level >= 2`) tampil tepat di bawah induknya (`id_parent`).
-  List<({MentariForumPostModel post, bool isNested})> _buildOrderedPosts() {
-    final byId = <String, MentariForumPostModel>{
-      for (final p in _posts) p.id: p,
-    };
-    final childrenByParent = <String, List<MentariForumPostModel>>{};
-    final roots = <MentariForumPostModel>[];
-
-    for (final p in _posts) {
-      final hasParentInList =
-          p.replyLevel >= 2 && p.parentId.isNotEmpty && byId.containsKey(p.parentId);
-      if (hasParentInList) {
-        childrenByParent.putIfAbsent(p.parentId, () => []).add(p);
-      } else {
-        roots.add(p);
-      }
-    }
-
-    final ordered = <({MentariForumPostModel post, bool isNested})>[];
-    for (final root in roots) {
-      ordered.add((post: root, isNested: root.replyLevel >= 2));
-      final children = childrenByParent[root.id];
-      if (children != null) {
-        for (final child in children) {
-          ordered.add((post: child, isNested: true));
-        }
-      }
-    }
-    return ordered;
-  }
+  /// Susun daftar balasan menjadi grup kiriman utama beserta tanggapan anak-anaknya.
+  List<ForumThreadGroup> _buildGroupedPosts() =>
+      MentariNativeForumScreen.groupPosts(_posts);
 
   void _showTopicPickerSheet() {
     final thread = _thread;
@@ -571,10 +598,12 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    final orderedPosts =
+    final groupedPosts =
         (!_isLoading && _errorMessage == null && _posts.isNotEmpty)
-            ? _buildOrderedPosts()
-            : const <({MentariForumPostModel post, bool isNested})>[];
+            ? _buildGroupedPosts()
+            : const <ForumThreadGroup>[];
+    final allExpanded = groupedPosts.isNotEmpty &&
+        groupedPosts.every((g) => _expandedPostIds.contains(g.root.id));
     return LiquidGlassScaffold(
       appBar: AppBar(
         title: Column(
@@ -955,13 +984,45 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
                   ),
                   const SizedBox(height: 16),
 
-                  Text(
-                    'Tanggapan Diskusi (${_posts.length})',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.bold,
-                      color: colors.textPrimary,
-                    ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Tanggapan Diskusi (${_posts.length})',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                            color: colors.textPrimary,
+                          ),
+                        ),
+                      ),
+                      if (groupedPosts.isNotEmpty)
+                        TextButton(
+                          style: TextButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                          ),
+                          onPressed: () {
+                            setState(() {
+                              if (allExpanded) {
+                                _expandedPostIds.clear();
+                              } else {
+                                _expandedPostIds.addAll(
+                                  groupedPosts.map((g) => g.root.id),
+                                );
+                              }
+                            });
+                          },
+                          child: Text(
+                            allExpanded ? 'Tutup Semua' : 'Buka Semua',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: colors.accent,
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                   const SizedBox(height: 8),
 
@@ -1031,8 +1092,8 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
                             ),
                           ),
                           if (_activeHighlightReplyId != null &&
-                              orderedPosts.any(
-                                (e) => e.post.id == _activeHighlightReplyId,
+                              _posts.any(
+                                (p) => p.id == _activeHighlightReplyId,
                               ))
                             SliverToBoxAdapter(
                               child: Padding(
@@ -1096,11 +1157,11 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
                                 ),
                               ),
                             ),
-                          if (orderedPosts.isNotEmpty)
+                          if (groupedPosts.isNotEmpty)
                             SliverPadding(
                               padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                               sliver: SliverList.builder(
-                                itemCount: orderedPosts.length,
+                                itemCount: groupedPosts.length,
                                 itemBuilder: (ctx, index) {
                                   if (index < _minBuiltPostIndex) {
                                     _minBuiltPostIndex = index;
@@ -1108,310 +1169,11 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
                                   if (index > _maxBuiltPostIndex) {
                                     _maxBuiltPostIndex = index;
                                   }
-                                  final entry = orderedPosts[index];
-                                  final post = entry.post;
-                                  final isNested = entry.isNested;
-                                  final isHighlightedTarget =
-                                      _activeHighlightReplyId != null &&
-                                          post.id == _activeHighlightReplyId;
-                                  final isReplyingThisPeer =
-                                      _replyingPeerId == post.id;
-                                  final portalForPost =
-                                      context.read<AcademicPortalProvider>();
-                                  final isMine =
-                                      MentariNativeForumScreen.isOwnForumPost(
-                                    post: post,
-                                    currentNim:
-                                        portalForPost.biodata.data?.nim,
-                                    currentName: portalForPost
-                                        .biodata.data?.namaMahasiswa,
-                                  );
-                                  final cardTone = PastelCardTone.of(
+                                  final group = groupedPosts[index];
+                                  return _buildCollapsibleThreadCard(
                                     context,
-                                    post.id.hashCode.abs(),
-                                  );
-                                  final card = Container(
-                        key: isHighlightedTarget ? _highlightCardKey : null,
-                        margin: isHighlightedTarget
-                            ? EdgeInsets.zero
-                            : EdgeInsets.only(
-                                left: isNested ? 22 : 0,
-                                bottom: 10,
-                              ),
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: cardTone.background,
-                          borderRadius: BorderRadius.circular(18),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            if (isHighlightedTarget) ...[
-                              Container(
-                                margin: const EdgeInsets.only(bottom: 8),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 3,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: colors.accentMuted,
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      Icons.mark_chat_unread_rounded,
-                                      size: 12,
-                                      color: colors.accent,
-                                    ),
-                                    const SizedBox(width: 4),
-                                    Text(
-                                      'Balasan untuk Anda',
-                                      style: TextStyle(
-                                        fontSize: 10.5,
-                                        fontWeight: FontWeight.w800,
-                                        color: colors.accent,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                            Row(
-                              children: [
-                                Builder(
-                                  builder: (ctx) {
-                                    final myPhoto = isMine
-                                        ? ctx
-                                            .watch<AcademicPortalProvider>()
-                                            .studentPhotoBytes
-                                        : null;
-                                    return CircleAvatar(
-                                      radius: 16,
-                                      backgroundColor: colors.accentMuted,
-                                      backgroundImage: myPhoto != null
-                                          ? MemoryImage(myPhoto)
-                                          : null,
-                                      child: myPhoto != null
-                                          ? null
-                                          : Text(
-                                              post.authorName.isNotEmpty
-                                                  ? post.authorName[0]
-                                                      .toUpperCase()
-                                                  : 'M',
-                                              style: TextStyle(
-                                                fontSize: 12,
-                                                fontWeight: FontWeight.bold,
-                                                color: colors.accent,
-                                              ),
-                                            ),
-                                    );
-                                  },
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Row(
-                                        children: [
-                                          Flexible(
-                                            child: Text(
-                                              post.authorName,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
-                                                fontSize: 12.5,
-                                                fontWeight: FontWeight.bold,
-                                                color: colors.textPrimary,
-                                              ),
-                                            ),
-                                          ),
-                                          if (post.isLecturer) ...[
-                                            const SizedBox(width: 6),
-                                            Container(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                horizontal: 6,
-                                                vertical: 1.5,
-                                              ),
-                                              decoration: BoxDecoration(
-                                                color: Color.lerp(
-                                                  colors.surface,
-                                                  Colors.teal,
-                                                  0.14,
-                                                )!,
-                                                borderRadius:
-                                                    BorderRadius.circular(5),
-                                              ),
-                                              child: const Text(
-                                                'Dosen',
-                                                style: TextStyle(
-                                                  fontSize: 9.5,
-                                                  fontWeight: FontWeight.w700,
-                                                  color: Colors.teal,
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        ],
-                                      ),
-                                      Text(
-                                        DateFormat(
-                                          'EEEE, dd MMMM yyyy - HH:mm',
-                                          'id_ID',
-                                        ).format(post.createdAt),
-                                        style: TextStyle(
-                                          fontSize: 10.5,
-                                          color: colors.textMuted,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                if (!isNested &&
-                                    MentariNativeForumScreen.canReplyToPost(post))
-                                  TextButton.icon(
-                                  style: TextButton.styleFrom(
-                                    visualDensity: VisualDensity.compact,
-                                    foregroundColor: post.isLecturer
-                                        ? Colors.teal
-                                        : AppTheme.primaryLight,
-                                  ),
-                                  onPressed: (isReplyingThisPeer ||
-                                          _isDraftingAi)
-                                      ? null
-                                      : () {
-                                          if (post.isLecturer) {
-                                            setState(() => _replyTargetPost = post);
-                                            _generateAiDraft(
-                                              lecturerQuestionOverride:
-                                                  post.content,
-                                              lecturerNameOverride:
-                                                  post.authorName,
-                                            );
-                                          } else {
-                                            _replyToPeerPost(post);
-                                          }
-                                        },
-                                  icon: isReplyingThisPeer
-                                      ? const SizedBox(
-                                          width: 13,
-                                          height: 13,
-                                          child: ThePamsMiniLoader(size: 36, assetPath: ThePamsLottieAssets.runRex),
-                                        )
-                                      : const Icon(
-                                          Icons.reply_rounded,
-                                          size: 16,
-                                        ),
-                                  label: Text(
-                                    isReplyingThisPeer
-                                        ? 'Menyusun...'
-                                        : (post.isLecturer
-                                            ? 'Jawab Dosen'
-                                            : 'Tanggapi Pendapat'),
-                                    style: const TextStyle(
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ),
-                                if (isMine) ...[
-                                  const SizedBox(width: 4),
-                                  _ForumPostActionIcon(
-                                    icon: Icons.edit_rounded,
-                                    tooltip: 'Sunting Komentar',
-                                    color: AppTheme.accentGold,
-                                    onTap: () => _showEditPostSheet(post),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  _ForumPostActionIcon(
-                                    icon: Icons.delete_outline_rounded,
-                                    tooltip: 'Hapus Komentar',
-                                    color: AppTheme.dangerRed,
-                                    onTap: () => _confirmDeletePost(post),
-                                  ),
-                                ],
-                              ],
-                            ),
-                            const SizedBox(height: 10),
-                            Text(
-                              post.content,
-                              style: TextStyle(
-                                fontSize: 13.5,
-                                color: colors.textPrimary,
-                                height: 1.45,
-                              ),
-                            ),
-                            if (post.attachmentUrls.isNotEmpty)
-                              _buildAttachmentChips(
-                                post.attachmentUrls,
-                                colors,
-                              ),
-                            Builder(
-                              builder: (_) {
-                                final allImages = <String>[
-                                  ...post.inlineImageUrls,
-                                  for (final u in post.attachmentUrls)
-                                    if (u.startsWith('http') &&
-                                        !post.inlineImageUrls.contains(u))
-                                      u,
-                                ];
-                                if (allImages.isEmpty) {
-                                  return const SizedBox.shrink();
-                                }
-                                final headers = _buildMentariImageHeaders();
-                                return Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    for (var imgIdx = 0;
-                                        imgIdx < allImages.length;
-                                        imgIdx++)
-                                      Padding(
-                                        padding: const EdgeInsets.only(top: 8),
-                                        child: GestureDetector(
-                                          onTap: () => _openImageGallery(
-                                            allImages,
-                                            imgIdx,
-                                          ),
-                                          child: ClipRRect(
-                                            borderRadius:
-                                                BorderRadius.circular(12),
-                                            child: Image.network(
-                                              allImages[imgIdx],
-                                              headers: headers,
-                                              cacheWidth: 960,
-                                              fit: BoxFit.cover,
-                                              errorBuilder: (_, __, ___) =>
-                                                  const SizedBox.shrink(),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                  ],
-                                );
-                              },
-                            ),
-                          ],
-                        ),
-                      );
-                                  if (!isHighlightedTarget) return card;
-                                  return Container(
-                                    margin: EdgeInsets.only(
-                                      left: isNested ? 22 : 0,
-                                      bottom: 10,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      borderRadius: BorderRadius.circular(19),
-                                      border: Border.all(
-                                        color: colors.accent,
-                                        width: 2,
-                                      ),
-                                      color: colors.accentMuted,
-                                    ),
-                                    child: card,
+                                    group: group,
+                                    colors: colors,
                                   );
                                 },
                               ),

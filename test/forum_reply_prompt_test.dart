@@ -58,4 +58,59 @@ void main() {
       expect(MentariNativeForumScreen.canReplyToPost(nestedReply), isFalse);
     },
   );
+
+  test(
+    'MentariNativeForumScreen.groupPosts groups nested student and lecturer replies under their root post',
+    () {
+      final root1 = MentariForumPostModel(
+        id: 'p1',
+        authorName: 'Mahasiswa A',
+        authorNim: '241011750001',
+        content: 'Jawaban diskusi Mahasiswa A',
+        createdAt: DateTime(2026, 12, 6, 10, 0),
+        replyLevel: 1,
+      );
+      final child1 = MentariForumPostModel(
+        id: 'p2',
+        authorName: 'Mahasiswa B',
+        authorNim: '241011750002',
+        content: 'Setuju dengan Mahasiswa A',
+        createdAt: DateTime(2026, 12, 6, 10, 5),
+        parentId: 'p1',
+        replyLevel: 2,
+      );
+      final lecturerReply = MentariForumPostModel(
+        id: 'p3',
+        authorName: 'Dosen Pengampu',
+        authorNim: '',
+        content: 'Penjelasan sudah tepat.',
+        createdAt: DateTime(2026, 12, 6, 10, 10),
+        parentId: 'p1',
+        replyLevel: 2,
+        isLecturer: true,
+      );
+      final root2 = MentariForumPostModel(
+        id: 'p4',
+        authorName: 'Mahasiswa C',
+        authorNim: '241011750003',
+        content: 'Jawaban diskusi Mahasiswa C',
+        createdAt: DateTime(2026, 12, 6, 10, 15),
+        replyLevel: 1,
+      );
+
+      final groups = MentariNativeForumScreen.groupPosts([
+        root1,
+        child1,
+        lecturerReply,
+        root2,
+      ]);
+
+      expect(groups.length, 2);
+      expect(groups[0].root.id, 'p1');
+      expect(groups[0].children.map((c) => c.id).toList(), ['p2', 'p3']);
+      expect(groups[0].children.any((c) => c.isLecturer), isTrue);
+      expect(groups[1].root.id, 'p4');
+      expect(groups[1].children, isEmpty);
+    },
+  );
 }
