@@ -31,6 +31,7 @@ class ChatProvider extends ChangeNotifier {
   Timer? _roomsWatchTimer;
   int? _activeRoomId;
   bool _isPollingDelta = false;
+  int _pollTickCount = 0;
   int _tempIdCounter = -1;
   final Map<int, int> _lastSeenMessageIdByRoom = {};
   final Set<int> _unreadRoomIds = {};
@@ -394,6 +395,7 @@ class ChatProvider extends ChangeNotifier {
     if (_activeRoomId == roomId && _pollTimer != null) return;
     stopPolling();
     _activeRoomId = roomId;
+    _pollTickCount = 0;
     _markRoomSeenLocally(roomId, notify: true);
     unawaited(loadMessages(roomId));
     _pollTimer = Timer.periodic(
@@ -419,18 +421,43 @@ class ChatProvider extends ChangeNotifier {
     _activeRoomId = null;
   }
 
+  bool _messagesChanged(
+    List<ChatMessageModel> prev,
+    List<ChatMessageModel> next,
+  ) {
+    if (prev.length != next.length) return true;
+    for (var i = 0; i < prev.length; i++) {
+      final a = prev[i];
+      final b = next[i];
+      if (a.id != b.id ||
+          a.isDeleted != b.isDeleted ||
+          a.content != b.content ||
+          a.editedAt != b.editedAt ||
+          a.readAt != b.readAt ||
+          a.reactions.length != b.reactions.length) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   Future<void> _pollDelta(int roomId) async {
     if (_activeRoomId != roomId || _isPollingDelta) return;
     _isPollingDelta = true;
+    _pollTickCount++;
     final prevOffline = _isOffline;
     try {
       final existing = _messagesByRoom[roomId] ?? const <ChatMessageModel>[];
       final serverOnly = existing.where((m) => m.id > 0).toList();
-      final afterId = serverOnly.isNotEmpty ? serverOnly.last.id : null;
+      final isAdminFullSync =
+          _session?.isAdmin == true && _pollTickCount % 2 == 0;
+      final afterId = (!isAdminFullSync && serverOnly.isNotEmpty)
+          ? serverOnly.last.id
+          : null;
       final rawDelta = await _service.fetchMessages(
         roomId,
         afterId: afterId,
-        limit: 50,
+        limit: isAdminFullSync ? 30 : 50,
       );
       final delta = await _decryptListIfNeeded(roomId, rawDelta);
       _isOffline = false;
@@ -441,10 +468,14 @@ class ChatProvider extends ChangeNotifier {
         };
         final sorted = merged.values.toList()
           ..sort((a, b) => a.id.compareTo(b.id));
-        _messagesByRoom[roomId] = sorted;
-        unawaited(_persistCachedMessages(roomId));
-        notifyListeners();
-      } else if (prevOffline != _isOffline) {
+        if (_messagesChanged(existing, sorted)) {
+          _messagesByRoom[roomId] = sorted;
+          unawaited(_persistCachedMessages(roomId));
+          notifyListeners();
+          return;
+        }
+      }
+      if (prevOffline != _isOffline) {
         notifyListeners();
       }
     } on ChatApiException catch (e) {

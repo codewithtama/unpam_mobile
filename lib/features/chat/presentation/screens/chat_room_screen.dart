@@ -1123,7 +1123,10 @@ class _ChatBubble extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    final bubbleBg = isMine ? colors.accentMuted : colors.surface;
+    final baseBubbleBg = isMine ? colors.accentMuted : colors.surface;
+    final bubbleBg = message.isDeleted
+        ? Color.lerp(baseBubbleBg, AppTheme.dangerRed, 0.10)!
+        : baseBubbleBg;
     final dt = message.createdAt;
     final timeStr =
         '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
@@ -1145,6 +1148,7 @@ class _ChatBubble extends StatelessWidget {
               color: message.isDeleted
                   ? AppTheme.dangerRed
                   : (isMine ? colors.accent : colors.border),
+              width: message.isDeleted ? 1.5 : 1.0,
             ),
           ),
           child: Column(
@@ -1165,7 +1169,7 @@ class _ChatBubble extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(
-                        Icons.delete_outline_rounded,
+                        Icons.block_rounded,
                         size: 12,
                         color: AppTheme.dangerRed,
                       ),
@@ -1306,6 +1310,12 @@ class _ChatBubble extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
                   if (message.isDeleted) ...[
+                    const Icon(
+                      Icons.block_rounded,
+                      size: 11,
+                      color: AppTheme.dangerRed,
+                    ),
+                    const SizedBox(width: 3),
                     const Text(
                       'dihapus • ',
                       style: TextStyle(
