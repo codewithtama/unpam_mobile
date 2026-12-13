@@ -167,4 +167,46 @@ void main() {
     expect(user.isBlocked, isTrue);
     expect(user.blockReason, 'Spam chat');
   });
+
+  test('ChatProvider.reportActivity sets isBlockedFromApp when USER_BLOCKED',
+      () async {
+    final service = _BlockedHeartbeatChatService();
+    final provider = ChatProvider(service);
+    await provider.initialize(nim: '20240001', name: 'Budi');
+    expect(provider.session, isNotNull);
+    expect(provider.isBlockedFromApp, isFalse);
+
+    await provider.reportActivity(activity: 'Beranda');
+    expect(provider.isBlockedFromApp, isTrue);
+    expect(provider.blockReason, 'Diblokir karena spam');
+    expect(provider.session, isNull);
+  });
+}
+
+class _BlockedHeartbeatChatService extends ChatService {
+  @override
+  Future<ChatUserSession> ensureSession({
+    required String nim,
+    required String name,
+    String? publicKey,
+  }) async {
+    return const ChatUserSession(
+      userId: 10,
+      nim: '20240001',
+      name: 'Budi',
+      role: 'user',
+    );
+  }
+
+  @override
+  Future<List<ChatRoomModel>> fetchRooms() async => const <ChatRoomModel>[];
+
+  @override
+  Future<void> sendPresenceHeartbeat({
+    required String activity,
+    String? course,
+    String? section,
+  }) async {
+    throw const ChatApiException('USER_BLOCKED', 'Diblokir karena spam');
+  }
 }

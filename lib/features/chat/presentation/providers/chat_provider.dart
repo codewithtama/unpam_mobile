@@ -108,6 +108,15 @@ class ChatProvider extends ChangeNotifier {
     await initialize(nim: nim, name: _lastName ?? 'Mahasiswa UNPAM');
   }
 
+  bool _handleBlockedError(ChatApiException e) {
+    if (e.code != 'USER_BLOCKED') return false;
+    _isBlockedFromApp = true;
+    _blockReason = e.message;
+    _session = null;
+    stopPolling();
+    return true;
+  }
+
   Future<void> initialize({
     required String nim,
     required String name,
@@ -134,11 +143,7 @@ class ChatProvider extends ChangeNotifier {
       _blockReason = null;
       _isOffline = false;
     } on ChatApiException catch (e) {
-      if (e.code == 'USER_BLOCKED') {
-        _isBlockedFromApp = true;
-        _blockReason = e.message;
-        stopPolling();
-      }
+      _handleBlockedError(e);
       _errorMessage = e.message;
       _isOffline = e.code == 'NETWORK_ERROR';
     } catch (e) {
@@ -156,6 +161,7 @@ class ChatProvider extends ChangeNotifier {
       _errorMessage = null;
       notifyListeners();
     } on ChatApiException catch (e) {
+      _handleBlockedError(e);
       _isOffline = e.code == 'NETWORK_ERROR';
       _errorMessage = e.message;
       notifyListeners();
@@ -249,6 +255,7 @@ class ChatProvider extends ChangeNotifier {
       _errorMessage = null;
       unawaited(_persistCachedMessages(roomId));
     } on ChatApiException catch (e) {
+      _handleBlockedError(e);
       _isOffline = e.code == 'NETWORK_ERROR';
       _errorMessage = e.message;
     } finally {
@@ -585,11 +592,17 @@ class ChatProvider extends ChangeNotifier {
     String? section,
   }) async {
     if (_session == null) return;
-    await _service.sendPresenceHeartbeat(
-      activity: activity,
-      course: course,
-      section: section,
-    );
+    try {
+      await _service.sendPresenceHeartbeat(
+        activity: activity,
+        course: course,
+        section: section,
+      );
+    } on ChatApiException catch (e) {
+      if (_handleBlockedError(e)) {
+        notifyListeners();
+      }
+    }
   }
 
   Future<AdminDashboardData> fetchAdminDashboard() =>

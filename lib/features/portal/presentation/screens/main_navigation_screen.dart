@@ -12,6 +12,7 @@ import '../../../../core/services/storage_service.dart';
 import '../../../../core/widgets/liquid_glass.dart';
 import '../../../../core/widgets/responsive_layout.dart';
 import '../../../../theme/app_theme.dart';
+import '../../../academic/presentation/providers/academic_portal_provider.dart';
 import '../../../academic/presentation/screens/academic_hub_screen.dart';
 import '../../../academic/presentation/screens/attendance_screen.dart';
 import '../../../ai_assistant/presentation/providers/ai_provider.dart';
@@ -104,6 +105,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
   final Set<int> _mountedTabs = {0};
   DateTime? _lastBackPressTime;
   bool _isUpdateDialogShowing = false;
+  bool _didScheduleChatInit = false;
   final UpdateCheckerService _updateChecker = UpdateCheckerService();
   Timer? _forumSyncTimer;
 
@@ -525,6 +527,28 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
       final chat = context.watch<ChatProvider>();
       isBlockedFromApp = chat.isBlockedFromApp;
       blockReason = chat.blockReason;
+      if (chat.session == null &&
+          !chat.isInitializing &&
+          !chat.isBlockedFromApp &&
+          !_didScheduleChatInit) {
+        try {
+          final portal = context.read<AcademicPortalProvider>();
+          final nim = (portal.biodata.data?.nim ?? '').trim();
+          final name =
+              (portal.biodata.data?.namaMahasiswa ?? 'Mahasiswa UNPAM').trim();
+          if (nim.isNotEmpty) {
+            _didScheduleChatInit = true;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (!mounted) return;
+              unawaited(
+                context.read<ChatProvider>().initialize(nim: nim, name: name),
+              );
+            });
+          }
+        } on ProviderNotFoundException {
+          // Ignored in isolated widget tests without AcademicPortalProvider.
+        }
+      }
     } on ProviderNotFoundException {
       isBlockedFromApp = false;
     }

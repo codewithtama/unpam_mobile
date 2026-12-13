@@ -336,6 +336,11 @@ class ChatService {
           options: Options(headers: {'Authorization': 'Bearer $token'}),
         );
       });
+    } on DioException catch (e) {
+      final mapped = _mapDioError(e);
+      if (mapped.code == 'USER_BLOCKED') {
+        throw mapped;
+      }
     } catch (_) {}
   }
 
@@ -348,6 +353,11 @@ class ChatService {
           options: Options(headers: {'Authorization': 'Bearer $token'}),
         );
       });
+    } on DioException catch (e) {
+      final mapped = _mapDioError(e);
+      if (mapped.code == 'USER_BLOCKED') {
+        throw mapped;
+      }
     } catch (_) {}
   }
 
@@ -390,6 +400,11 @@ class ChatService {
           options: Options(headers: {'Authorization': 'Bearer $token'}),
         );
       });
+    } on DioException catch (e) {
+      final mapped = _mapDioError(e);
+      if (mapped.code == 'USER_BLOCKED') {
+        throw mapped;
+      }
     } catch (_) {}
   }
 
@@ -413,6 +428,11 @@ class ChatService {
           options: Options(headers: {'Authorization': 'Bearer $token'}),
         );
       });
+    } on DioException catch (e) {
+      final mapped = _mapDioError(e);
+      if (mapped.code == 'USER_BLOCKED') {
+        throw mapped;
+      }
     } catch (_) {}
   }
 
