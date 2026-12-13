@@ -269,6 +269,26 @@ void main() {
 
     provider.dispose();
   });
+
+  test('stopPolling(forRoomId) only stops polling for matching active room',
+      () async {
+    final service = _PreloadAndFilterChatService();
+    final provider = ChatProvider(service, enableRoomsWatcher: false);
+    provider.startPollingRoom(2);
+    expect(provider.activeRoomId, 2);
+    expect(provider.isPollingActiveRoom, isTrue);
+
+    provider.stopPolling(forRoomId: 1);
+    expect(provider.activeRoomId, 2);
+    expect(provider.isPollingActiveRoom, isTrue);
+
+    provider.stopPolling(forRoomId: 2);
+    expect(provider.activeRoomId, isNull);
+    expect(provider.isPollingActiveRoom, isFalse);
+
+    await Future<void>.delayed(Duration.zero);
+    provider.dispose();
+  });
 }
 
 class _AntiDeleteChatService extends ChatService {

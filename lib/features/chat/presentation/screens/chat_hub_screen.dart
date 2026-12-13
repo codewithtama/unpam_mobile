@@ -132,8 +132,17 @@ class _ChatHubScreenState extends State<ChatHubScreen> {
         actions: [
           IconButton(
             tooltip: 'Muat ulang',
-            onPressed: () =>
-                chat.session == null ? _initChatSession() : chat.refreshRooms(),
+            onPressed: () {
+              if (chat.session == null) {
+                _initChatSession();
+              } else {
+                chat.refreshRooms();
+                final activeId = chat.activeRoomId;
+                if (activeId != null) {
+                  chat.pollNow(activeId);
+                }
+              }
+            },
             icon: const Icon(Icons.refresh_rounded),
           ),
         ],
@@ -227,12 +236,20 @@ class _ChatHubScreenState extends State<ChatHubScreen> {
                         Expanded(
                           child: _selectedSubTab == 0
                               ? (chat.groupRoom != null
-                                  ? ChatRoomView(room: chat.groupRoom!)
+                                  ? ChatRoomView(
+                                      key: ValueKey('room_${chat.groupRoom!.id}'),
+                                      room: chat.groupRoom!,
+                                    )
                                   : const SizedBox.shrink())
                               : isAdmin
                                   ? _AdminInboxList(chat: chat)
                                   : (chat.personalDmRoom != null
-                                      ? ChatRoomView(room: chat.personalDmRoom!)
+                                      ? ChatRoomView(
+                                          key: ValueKey(
+                                            'room_${chat.personalDmRoom!.id}',
+                                          ),
+                                          room: chat.personalDmRoom!,
+                                        )
                                       : const SizedBox.shrink()),
                         ),
                       ],

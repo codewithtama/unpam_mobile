@@ -54,6 +54,8 @@ class ChatProvider extends ChangeNotifier {
   String? get errorMessage => _errorMessage;
   int get unreadRoomCount => _unreadRoomIds.length;
   bool hasUnread(int roomId) => _unreadRoomIds.contains(roomId);
+  int? get activeRoomId => _activeRoomId;
+  bool get isPollingActiveRoom => _pollTimer != null && _pollTimer!.isActive;
 
   ChatRoomModel? get groupRoom {
     for (final r in _rooms) {
@@ -223,7 +225,7 @@ class ChatProvider extends ChangeNotifier {
   void _startRoomsWatcherIfNeeded() {
     if (!_enableRoomsWatcher || _roomsWatchTimer != null) return;
     _roomsWatchTimer = Timer.periodic(
-      const Duration(seconds: 12),
+      const Duration(seconds: 5),
       (_) => unawaited(refreshRooms()),
     );
   }
@@ -425,11 +427,14 @@ class ChatProvider extends ChangeNotifier {
     }
   }
 
-  void stopPolling() {
+  void stopPolling({int? forRoomId}) {
+    if (forRoomId != null && _activeRoomId != forRoomId) return;
     _pollTimer?.cancel();
     _pollTimer = null;
     _activeRoomId = null;
   }
+
+  Future<void> pollNow(int roomId) => _pollDelta(roomId);
 
   bool _messagesChanged(
     List<ChatMessageModel> prev,
@@ -506,6 +511,10 @@ class ChatProvider extends ChangeNotifier {
         notifyListeners();
       }
     } on ChatApiException catch (e) {
+      if (_handleBlockedError(e)) {
+        notifyListeners();
+        return;
+      }
       if (e.code == 'NETWORK_ERROR' && !_isOffline) {
         _isOffline = true;
         notifyListeners();

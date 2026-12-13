@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
@@ -56,7 +58,8 @@ class ChatRoomView extends StatefulWidget {
   State<ChatRoomView> createState() => _ChatRoomViewState();
 }
 
-class _ChatRoomViewState extends State<ChatRoomView> {
+class _ChatRoomViewState extends State<ChatRoomView>
+    with WidgetsBindingObserver {
   final TextEditingController _msgController = TextEditingController();
   final TextEditingController _searchController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
@@ -72,6 +75,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
   void initState() {
     super.initState();
     _chatProvider = context.read<ChatProvider>();
+    WidgetsBinding.instance.addObserver(this);
     _scrollController.addListener(_onScroll);
     if (widget.room.isDm) {
       ScreenPrivacyService.setSecureScreen(true);
@@ -100,11 +104,23 @@ class _ChatRoomViewState extends State<ChatRoomView> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      unawaited(_chatProvider.pollNow(widget.room.id));
+      unawaited(_chatProvider.refreshRooms());
+      if (!_chatProvider.isPollingActiveRoom) {
+        _chatProvider.startPollingRoom(widget.room.id);
+      }
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     if (widget.room.isDm) {
       ScreenPrivacyService.setSecureScreen(false);
     }
-    _chatProvider.stopPolling();
+    _chatProvider.stopPolling(forRoomId: widget.room.id);
     _scrollController.removeListener(_onScroll);
     _msgController.dispose();
     _searchController.dispose();
@@ -636,6 +652,14 @@ class _ChatRoomViewState extends State<ChatRoomView> {
   Widget build(BuildContext context) {
     final colors = context.appColors;
     final provider = context.watch<ChatProvider>();
+    if (provider.activeRoomId != widget.room.id ||
+        !provider.isPollingActiveRoom) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _chatProvider.startPollingRoom(widget.room.id);
+        }
+      });
+    }
     final session = provider.session;
     final messages = _searchResults ?? provider.messagesFor(widget.room.id);
     final isLoading = provider.isLoadingRoom(widget.room.id);
