@@ -6,6 +6,7 @@ import 'package:unpam_mobile/core/services/storage_service.dart';
 import 'package:unpam_mobile/features/academic/data/academic_portal_service.dart';
 import 'package:unpam_mobile/features/academic/data/my_unpam_session.dart';
 import 'package:unpam_mobile/features/academic/presentation/providers/academic_portal_provider.dart';
+import 'package:unpam_mobile/features/chat/data/chat_e2ee_service.dart';
 import 'package:unpam_mobile/features/chat/data/chat_service.dart';
 import 'package:unpam_mobile/features/chat/domain/models/chat_models.dart';
 import 'package:unpam_mobile/features/chat/presentation/providers/chat_provider.dart';
@@ -13,6 +14,11 @@ import 'package:unpam_mobile/features/chat/presentation/screens/chat_hub_screen.
 import 'package:unpam_mobile/features/chat/presentation/screens/chat_room_screen.dart';
 import 'package:unpam_mobile/features/portal/presentation/widgets/portal_bottom_nav.dart';
 import 'package:unpam_mobile/theme/app_theme.dart';
+
+class _FakeChatE2eeService extends ChatE2eeService {
+  @override
+  Future<String> getPublicKeyBase64() async => '';
+}
 
 class _WidgetTestChatService extends ChatService {
   final List<ChatMessageModel> messages;
@@ -133,9 +139,10 @@ void main() {
 
     final provider = ChatProvider(
       _WidgetTestChatService(messages: [deletedMsg]),
+      e2ee: _FakeChatE2eeService(),
       enableRoomsWatcher: false,
     );
-    await provider.loadMessages(1);
+    await provider.initialize(nim: '00000001', name: 'Admin');
 
     await tester.pumpWidget(
       ChangeNotifierProvider<ChatProvider>.value(

@@ -157,6 +157,10 @@ class ChatProvider extends ChangeNotifier {
       _rooms = await _service.fetchRooms();
       _seedSeenRooms(_rooms);
       _startRoomsWatcherIfNeeded();
+      final grp = groupRoom;
+      if (grp != null) {
+        unawaited(loadMessages(grp.id));
+      }
       _isBlockedFromApp = false;
       _blockReason = null;
       _isOffline = false;
@@ -311,9 +315,11 @@ class ChatProvider extends ChangeNotifier {
       if (raw == null || raw.isEmpty) return;
       final decoded = jsonDecode(raw);
       if (decoded is List) {
+        final isAdmin = _session?.isAdmin == true;
         final cached = decoded
             .whereType<Map>()
             .map((m) => ChatMessageModel.fromJson(m.cast<String, dynamic>()))
+            .where((m) => isAdmin || !m.isDeleted)
             .toList();
         if (cached.isNotEmpty) {
           _messagesByRoom[roomId] = cached;
@@ -341,7 +347,7 @@ class ChatProvider extends ChangeNotifier {
 
   Future<void> loadMessages(int roomId, {bool loadOlder = false}) async {
     if (_loadingRooms.contains(roomId)) return;
-    if (!loadOlder) {
+    if (!loadOlder && (_messagesByRoom[roomId]?.isEmpty ?? true)) {
       await _restoreCachedMessages(roomId);
     }
     _loadingRooms.add(roomId);
@@ -357,7 +363,11 @@ class ChatProvider extends ChangeNotifier {
         beforeId: beforeId,
         limit: 30,
       );
-      final fetched = await _decryptListIfNeeded(roomId, rawFetched);
+      final decrypted = await _decryptListIfNeeded(roomId, rawFetched);
+      final isAdmin = _session?.isAdmin == true;
+      final fetched = isAdmin
+          ? decrypted
+          : decrypted.where((m) => !m.isDeleted).toList(growable: false);
       if (loadOlder && existing.isNotEmpty) {
         final merged = <int, ChatMessageModel>{
           for (final m in fetched) m.id: m,
@@ -449,24 +459,27 @@ class ChatProvider extends ChangeNotifier {
     try {
       final existing = _messagesByRoom[roomId] ?? const <ChatMessageModel>[];
       final serverOnly = existing.where((m) => m.id > 0).toList();
-      final isAdminFullSync =
-          _session?.isAdmin == true && _pollTickCount % 2 == 0;
-      final afterId = (!isAdminFullSync && serverOnly.isNotEmpty)
+      final isFullWindowSync = _pollTickCount % 2 == 0;
+      final afterId = (!isFullWindowSync && serverOnly.isNotEmpty)
           ? serverOnly.last.id
           : null;
       final rawDelta = await _service.fetchMessages(
         roomId,
         afterId: afterId,
-        limit: isAdminFullSync ? 30 : 50,
+        limit: isFullWindowSync ? 30 : 50,
       );
-      final delta = await _decryptListIfNeeded(roomId, rawDelta);
+      final decrypted = await _decryptListIfNeeded(roomId, rawDelta);
+      final isAdmin = _session?.isAdmin == true;
+      final delta = isAdmin
+          ? decrypted
+          : decrypted.where((m) => !m.isDeleted).toList(growable: false);
       _isOffline = false;
       if (delta.isNotEmpty) {
         final minDeltaId = delta.first.id;
         final deltaIds = {for (final m in delta) m.id};
         final merged = <int, ChatMessageModel>{
           for (final m in existing)
-            if (!isAdminFullSync ||
+            if (!isFullWindowSync ||
                 m.id < 0 ||
                 m.id < minDeltaId ||
                 deltaIds.contains(m.id))
@@ -481,6 +494,13 @@ class ChatProvider extends ChangeNotifier {
           notifyListeners();
           return;
         }
+      } else if (isFullWindowSync && serverOnly.isNotEmpty) {
+        final pendingOnly =
+            existing.where((m) => m.id < 0).toList(growable: false);
+        _messagesByRoom[roomId] = pendingOnly;
+        unawaited(_persistCachedMessages(roomId));
+        notifyListeners();
+        return;
       }
       if (prevOffline != _isOffline) {
         notifyListeners();

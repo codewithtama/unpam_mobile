@@ -254,6 +254,21 @@ void main() {
 
     provider.dispose();
   });
+
+  test('initialize preloads group room and filters deleted messages for users',
+      () async {
+    final service = _PreloadAndFilterChatService();
+    final provider = ChatProvider(service, enableRoomsWatcher: false);
+    await provider.initialize(nim: '20240001', name: 'User');
+    await Future<void>.delayed(Duration.zero);
+
+    final msgs = provider.messagesFor(1);
+    expect(msgs.length, 1);
+    expect(msgs.first.id, 101);
+    expect(msgs.first.content, 'Pesan aktif');
+
+    provider.dispose();
+  });
 }
 
 class _AntiDeleteChatService extends ChatService {
@@ -303,4 +318,60 @@ class _AntiDeleteChatService extends ChatService {
 
   @override
   Future<void> deleteMessage(int messageId) async {}
+}
+
+class _PreloadAndFilterChatService extends ChatService {
+  @override
+  Future<ChatUserSession> ensureSession({
+    required String nim,
+    required String name,
+    String? publicKey,
+  }) async {
+    return const ChatUserSession(
+      userId: 1,
+      nim: '20240001',
+      name: 'User',
+      role: 'user',
+    );
+  }
+
+  @override
+  Future<List<ChatRoomModel>> fetchRooms() async => const [
+        ChatRoomModel(id: 1, type: 'group', title: 'Grup Komunitas'),
+      ];
+
+  @override
+  Future<List<ChatMessageModel>> fetchMessages(
+    int roomId, {
+    int? afterId,
+    int? beforeId,
+    String? query,
+    int limit = 30,
+  }) async =>
+      [
+        ChatMessageModel(
+          id: 100,
+          roomId: 1,
+          senderId: 2,
+          senderNim: '20240002',
+          senderName: 'Budi',
+          senderRole: 'user',
+          content: 'Pesan sudah dihapus',
+          messageType: 'text',
+          isDeleted: true,
+          createdAt: DateTime.utc(2026, 12, 13, 3, 0),
+        ),
+        ChatMessageModel(
+          id: 101,
+          roomId: 1,
+          senderId: 2,
+          senderNim: '20240002',
+          senderName: 'Budi',
+          senderRole: 'user',
+          content: 'Pesan aktif',
+          messageType: 'text',
+          isDeleted: false,
+          createdAt: DateTime.utc(2026, 12, 13, 3, 1),
+        ),
+      ];
 }
