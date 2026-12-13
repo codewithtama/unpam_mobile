@@ -16,11 +16,13 @@ class AdminDashboardScreen extends StatefulWidget {
   State<AdminDashboardScreen> createState() => _AdminDashboardScreenState();
 }
 
-class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
+class _AdminDashboardScreenState extends State<AdminDashboardScreen>
+    with WidgetsBindingObserver {
   final TextEditingController _searchController = TextEditingController();
   Timer? _refreshTimer;
   AdminDashboardData? _data;
   bool _isLoading = true;
+  bool _isFetching = false;
   String? _error;
   int _filterIndex = 0; // 0 = Semua, 1 = Online, 2 = Di Mentari
   String _searchQuery = '';
@@ -28,21 +30,32 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _loadDashboard();
     _refreshTimer = Timer.periodic(
-      const Duration(seconds: 10),
+      const Duration(seconds: 4),
       (_) => _loadDashboard(silent: true),
     );
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      _loadDashboard(silent: true);
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _refreshTimer?.cancel();
     _searchController.dispose();
     super.dispose();
   }
 
   Future<void> _loadDashboard({bool silent = false}) async {
+    if (_isFetching) return;
+    _isFetching = true;
     if (!silent && mounted) {
       setState(() {
         _isLoading = true;
@@ -65,6 +78,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           _error = e.toString();
         });
       }
+    } finally {
+      _isFetching = false;
     }
   }
 
@@ -281,6 +296,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               : RefreshIndicator(
                   onRefresh: () => _loadDashboard(),
                   child: CustomScrollView(
+                    cacheExtent: 500,
                     slivers: [
                       SliverToBoxAdapter(
                         child: Padding(
@@ -389,10 +405,13 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                             itemCount: filtered.length,
                             itemBuilder: (ctx, idx) {
                               final u = filtered[idx];
-                              return _UserActivityTile(
-                                user: u,
-                                onTap: () => _showUserActionsSheet(u),
-                                onToggleMute: () => _toggleMute(u),
+                              return RepaintBoundary(
+                                key: ValueKey(u.id),
+                                child: _UserActivityTile(
+                                  user: u,
+                                  onTap: () => _showUserActionsSheet(u),
+                                  onToggleMute: () => _toggleMute(u),
+                                ),
                               );
                             },
                           ),
