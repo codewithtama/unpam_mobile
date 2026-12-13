@@ -30,6 +30,7 @@ class ChatProvider extends ChangeNotifier {
   Timer? _pollTimer;
   Timer? _roomsWatchTimer;
   int? _activeRoomId;
+  bool _isPollingDelta = false;
   int _tempIdCounter = -1;
   final Map<int, int> _lastSeenMessageIdByRoom = {};
   final Set<int> _unreadRoomIds = {};
@@ -170,18 +171,38 @@ class ChatProvider extends ChangeNotifier {
     }
   }
 
+  String _roomsSignature(List<ChatRoomModel> list) {
+    return list
+        .map(
+          (r) =>
+              '${r.id}:${r.lastMessageId}:${r.lastMessageAt?.millisecondsSinceEpoch}:${r.pinnedMessageId}:${r.disappearSeconds}',
+        )
+        .join('|');
+  }
+
   Future<void> refreshRooms() async {
+    final prevSig = _roomsSignature(_rooms);
+    final prevUnread = _unreadRoomIds.length;
+    final prevOffline = _isOffline;
+    final prevErr = _errorMessage;
     try {
       _rooms = await _service.fetchRooms();
       await _checkAndNotifyNewRoomMessages(_rooms);
       _isOffline = false;
       _errorMessage = null;
-      notifyListeners();
+      if (_roomsSignature(_rooms) != prevSig ||
+          _unreadRoomIds.length != prevUnread ||
+          _isOffline != prevOffline ||
+          _errorMessage != prevErr) {
+        notifyListeners();
+      }
     } on ChatApiException catch (e) {
       _handleBlockedError(e);
       _isOffline = e.code == 'NETWORK_ERROR';
       _errorMessage = e.message;
-      notifyListeners();
+      if (_isOffline != prevOffline || _errorMessage != prevErr) {
+        notifyListeners();
+      }
     }
   }
 
@@ -376,7 +397,7 @@ class ChatProvider extends ChangeNotifier {
     _markRoomSeenLocally(roomId, notify: true);
     unawaited(loadMessages(roomId));
     _pollTimer = Timer.periodic(
-      const Duration(seconds: 4),
+      const Duration(seconds: 2),
       (_) => _pollDelta(roomId),
     );
   }
@@ -399,16 +420,19 @@ class ChatProvider extends ChangeNotifier {
   }
 
   Future<void> _pollDelta(int roomId) async {
-    if (_activeRoomId != roomId) return;
+    if (_activeRoomId != roomId || _isPollingDelta) return;
+    _isPollingDelta = true;
+    final prevOffline = _isOffline;
     try {
       final existing = _messagesByRoom[roomId] ?? const <ChatMessageModel>[];
       final serverOnly = existing.where((m) => m.id > 0).toList();
       final afterId = serverOnly.isNotEmpty ? serverOnly.last.id : null;
-      final delta = await _service.fetchMessages(
+      final rawDelta = await _service.fetchMessages(
         roomId,
         afterId: afterId,
         limit: 50,
       );
+      final delta = await _decryptListIfNeeded(roomId, rawDelta);
       _isOffline = false;
       if (delta.isNotEmpty) {
         final merged = <int, ChatMessageModel>{
@@ -419,14 +443,19 @@ class ChatProvider extends ChangeNotifier {
           ..sort((a, b) => a.id.compareTo(b.id));
         _messagesByRoom[roomId] = sorted;
         unawaited(_persistCachedMessages(roomId));
+        notifyListeners();
+      } else if (prevOffline != _isOffline) {
+        notifyListeners();
       }
-      notifyListeners();
     } on ChatApiException catch (e) {
       if (e.code == 'NETWORK_ERROR' && !_isOffline) {
         _isOffline = true;
         notifyListeners();
       }
-    } catch (_) {}
+    } catch (_) {
+    } finally {
+      _isPollingDelta = false;
+    }
   }
 
   Future<String?> sendTextMessage(

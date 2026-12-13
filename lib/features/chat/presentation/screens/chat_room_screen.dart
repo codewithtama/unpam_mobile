@@ -61,7 +61,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
   final TextEditingController _searchController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   late final ChatProvider _chatProvider;
-  int _lastCount = 0;
+  int? _lastTailMessageId;
   String? _accessToken;
   ChatMessageModel? _replyingTo;
   bool _showScrollToBottom = false;
@@ -91,7 +91,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
   void didUpdateWidget(covariant ChatRoomView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.room.id != widget.room.id) {
-      _lastCount = 0;
+      _lastTailMessageId = null;
       _replyingTo = null;
       _isSearching = false;
       _searchResults = null;
@@ -144,16 +144,16 @@ class _ChatRoomViewState extends State<ChatRoomView> {
     final reply = _replyingTo;
     _msgController.clear();
     setState(() => _replyingTo = null);
-    final err = await _chatProvider.sendTextMessage(
+    final sendFuture = _chatProvider.sendTextMessage(
       widget.room.id,
       text,
       replyTo: reply,
     );
+    _scrollToBottom();
+    final err = await sendFuture;
     if (!mounted) return;
     if (err != null) {
       ThePamsToast.error(context, err);
-    } else {
-      _scrollToBottom();
     }
   }
 
@@ -638,9 +638,16 @@ class _ChatRoomViewState extends State<ChatRoomView> {
         messages.length >= 30 &&
         provider.hasMoreOlder(widget.room.id);
 
-    if (_searchResults == null && messages.length > _lastCount) {
-      _lastCount = messages.length;
-      _scrollToBottom();
+    final tailId = messages.isNotEmpty ? messages.last.id : null;
+    if (_searchResults == null &&
+        tailId != null &&
+        tailId != _lastTailMessageId) {
+      _lastTailMessageId = tailId;
+      final isOwnTail =
+          session != null && messages.last.senderId == session.userId;
+      if (!_showScrollToBottom || isOwnTail) {
+        _scrollToBottom();
+      }
     }
 
     return Column(
@@ -842,6 +849,11 @@ class _ChatRoomViewState extends State<ChatRoomView> {
                         )
                       : ListView.builder(
                           controller: _scrollController,
+                          cacheExtent: 600,
+                          addAutomaticKeepAlives: false,
+                          physics: const BouncingScrollPhysics(
+                            parent: AlwaysScrollableScrollPhysics(),
+                          ),
                           padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
                           itemCount: messages.length + (showLoadOlder ? 1 : 0),
                           itemBuilder: (ctx, rawIdx) {
@@ -880,8 +892,10 @@ class _ChatRoomViewState extends State<ChatRoomView> {
                             final isMine =
                                 session != null && msg.senderId == session.userId;
 
-                            return Column(
-                              children: [
+                            return RepaintBoundary(
+                              key: ValueKey(msg.id),
+                              child: Column(
+                                children: [
                                 if (showDate)
                                   Padding(
                                     padding:
@@ -954,6 +968,7 @@ class _ChatRoomViewState extends State<ChatRoomView> {
                                       : null,
                                 ),
                               ],
+                              ),
                             );
                           },
                         ),
@@ -1109,7 +1124,9 @@ class _ChatBubble extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.appColors;
     final bubbleBg = isMine ? colors.accentMuted : colors.surface;
-    final timeStr = DateFormat('HH:mm').format(message.createdAt);
+    final dt = message.createdAt;
+    final timeStr =
+        '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
 
     return Align(
       alignment: isMine ? Alignment.centerRight : Alignment.centerLeft,
@@ -1406,6 +1423,9 @@ class _ChatImageBubble extends StatelessWidget {
               imageUrl,
               headers: headers,
               width: 220,
+              cacheWidth: 520,
+              gaplessPlayback: true,
+              filterQuality: FilterQuality.medium,
               fit: BoxFit.cover,
               errorBuilder: (_, __, ___) => Container(
                 width: 220,
