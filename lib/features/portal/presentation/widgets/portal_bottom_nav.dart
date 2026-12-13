@@ -19,11 +19,13 @@ class PortalNavTab {
 class PortalBottomNav extends StatelessWidget {
   final int currentIndex;
   final ValueChanged<int> onDestinationSelected;
+  final int chatUnreadCount;
 
   const PortalBottomNav({
     super.key,
     required this.currentIndex,
     required this.onDestinationSelected,
+    this.chatUnreadCount = 0,
   });
 
   static const List<PortalNavTab> tabs = [
@@ -134,10 +136,51 @@ class PortalBottomNav extends StatelessWidget {
                           mainAxisAlignment: MainAxisAlignment.end,
                           children: [
                             if (!isSelected) ...[
-                              Icon(
-                                tab.icon,
-                                size: 22,
-                                color: colors.textMuted,
+                              Stack(
+                                clipBehavior: Clip.none,
+                                children: [
+                                  Icon(
+                                    tab.icon,
+                                    size: 22,
+                                    color: colors.textMuted,
+                                  ),
+                                  if (idx == 4 && chatUnreadCount > 0)
+                                    Positioned(
+                                      top: -4,
+                                      right: -8,
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 4,
+                                          vertical: 1,
+                                        ),
+                                        constraints: const BoxConstraints(
+                                          minWidth: 16,
+                                          minHeight: 16,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: AppTheme.dangerRed,
+                                          borderRadius:
+                                              BorderRadius.circular(10),
+                                          border: Border.all(
+                                            color: colors.surface,
+                                            width: 1.5,
+                                          ),
+                                        ),
+                                        alignment: Alignment.center,
+                                        child: Text(
+                                          chatUnreadCount > 9
+                                              ? '9+'
+                                              : '$chatUnreadCount',
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 9,
+                                            fontWeight: FontWeight.w800,
+                                            height: 1,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                ],
                               ),
                               const SizedBox(height: 4),
                             ] else

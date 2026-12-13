@@ -214,6 +214,10 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
         if (!mounted) return;
         _selectTab(1);
       },
+      onChatTap: (_) {
+        if (!mounted) return;
+        _selectTab(4);
+      },
       onForumReplyTap: (data) {
         if (!mounted) return;
         final subSectionId = (data['subSectionId'] ?? '').toString().trim();
@@ -523,10 +527,12 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
   Widget build(BuildContext context) {
     bool isBlockedFromApp = false;
     String? blockReason;
+    int chatUnreadCount = 0;
     try {
       final chat = context.watch<ChatProvider>();
       isBlockedFromApp = chat.isBlockedFromApp;
       blockReason = chat.blockReason;
+      chatUnreadCount = chat.unreadRoomCount;
       if (chat.session == null &&
           !chat.isInitializing &&
           !chat.isBlockedFromApp &&
@@ -745,6 +751,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
                 : PortalBottomNav(
                     currentIndex: _currentNavIndex,
                     onDestinationSelected: _selectTab,
+                    chatUnreadCount: chatUnreadCount,
                   ),
           );
         },

@@ -52,8 +52,16 @@ class NotificationService {
   static const String aiKeyReminderChannelDesc =
       'Pengingat untuk memasang API key AI agar seluruh fitur AI berjalan maksimal.';
 
+  static const String chatMessageChannelId = 'the_pams_chat_message_v1';
+  static const String chatMessageChannelName = 'Pesan Chat & Komunitas';
+  static const String chatMessageChannelDesc =
+      'Notifikasi pop-up saat ada pesan baru di DM maupun Grup Komunitas.';
+
   void Function(Map<String, dynamic> data)? onForumReplyNotificationTap;
   Map<String, dynamic>? _pendingForumReplyPayload;
+
+  void Function(Map<String, dynamic> data)? onChatNotificationTap;
+  Map<String, dynamic>? _pendingChatPayload;
 
   VoidCallback? onAiKeySetupNotificationTap;
   bool _pendingAiKeySetupTap = false;
@@ -65,6 +73,7 @@ class NotificationService {
     void Function(AppUpdateInfo info)? onUpdateTap,
     void Function(String? payload)? onDeadlineTap,
     void Function(Map<String, dynamic> data)? onForumReplyTap,
+    void Function(Map<String, dynamic> data)? onChatTap,
     VoidCallback? onAiKeySetupTap,
   }) async {
     if (onUpdateTap != null) {
@@ -91,6 +100,15 @@ class NotificationService {
         final pending = _pendingForumReplyPayload!;
         WidgetsBinding.instance.addPostFrameCallback((_) {
           onForumReplyNotificationTap?.call(pending);
+        });
+      }
+    }
+    if (onChatTap != null) {
+      onChatNotificationTap = onChatTap;
+      if (_pendingChatPayload != null) {
+        final pending = _pendingChatPayload!;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          onChatNotificationTap?.call(pending);
         });
       }
     }
@@ -128,6 +146,11 @@ class NotificationService {
             if (data is Map<String, dynamic> && data['type'] == 'forum_reply') {
               _pendingForumReplyPayload = data;
               onForumReplyNotificationTap?.call(data);
+              return;
+            }
+            if (data is Map<String, dynamic> && data['type'] == 'chat_message') {
+              _pendingChatPayload = data;
+              onChatNotificationTap?.call(data);
               return;
             }
             if (data is Map<String, dynamic> && data['type'] == 'ai_key_setup') {
@@ -227,6 +250,18 @@ class NotificationService {
         showBadge: true,
       );
       await androidPlugin?.createNotificationChannel(aiKeyReminderChannel);
+
+      const chatMessageChannel = AndroidNotificationChannel(
+        chatMessageChannelId,
+        chatMessageChannelName,
+        description: chatMessageChannelDesc,
+        importance: Importance.max,
+        playSound: true,
+        enableVibration: true,
+        enableLights: true,
+        showBadge: true,
+      );
+      await androidPlugin?.createNotificationChannel(chatMessageChannel);
     }
 
     // Periksa apakah aplikasi dibuka langsung dari ketukan notifikasi saat status terminated
@@ -554,6 +589,74 @@ class NotificationService {
         forumReplyChannelId,
         forumReplyChannelName,
         channelDescription: forumReplyChannelDesc,
+        importance: Importance.max,
+        priority: Priority.max,
+        visibility: NotificationVisibility.public,
+        audioAttributesUsage: AudioAttributesUsage.notificationEvent,
+        category: AndroidNotificationCategory.message,
+        ticker: title,
+        playSound: true,
+        enableVibration: true,
+        enableLights: true,
+        styleInformation: BigTextStyleInformation(
+          body,
+          contentTitle: title,
+        ),
+        icon: androidSmallIconName,
+        largeIcon: const DrawableResourceAndroidBitmap(androidLargeIconName),
+        color: androidAccentColor,
+      );
+      final details = NotificationDetails(
+        android: androidDetails,
+        iOS: const DarwinNotificationDetails(
+          presentAlert: true,
+          presentBadge: true,
+          presentSound: true,
+        ),
+      );
+      await _plugin.show(
+        id: id,
+        title: title,
+        body: body,
+        notificationDetails: details,
+        payload: payload,
+      );
+      return true;
+    } catch (err) {
+      AppLogger.warn('NotificationService', err);
+      return false;
+    }
+  }
+
+  /// Pengait khusus pengujian unit untuk memverifikasi notifikasi chat baru.
+  @visibleForTesting
+  Future<bool> Function({
+    required int id,
+    required String title,
+    required String body,
+    String? payload,
+  })? debugChatNotificationSender;
+
+  /// Menampilkan notifikasi pop-up saat ada pesan baru di DM maupun Grup Komunitas.
+  Future<bool> showChatMessageNotification({
+    required int id,
+    required String title,
+    required String body,
+    String? payload,
+  }) async {
+    final sender = debugChatNotificationSender;
+    if (sender != null) {
+      return sender(id: id, title: title, body: body, payload: payload);
+    }
+    try {
+      if (!_isInitialized) await initialize();
+      final permitted = await ensurePermissionGranted();
+      if (!permitted) return false;
+
+      final androidDetails = AndroidNotificationDetails(
+        chatMessageChannelId,
+        chatMessageChannelName,
+        channelDescription: chatMessageChannelDesc,
         importance: Importance.max,
         priority: Priority.max,
         visibility: NotificationVisibility.public,

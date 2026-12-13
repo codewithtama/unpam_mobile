@@ -40,6 +40,10 @@ class ChatRoomModel {
   final String title;
   final String? lastMessagePreview;
   final DateTime? lastMessageAt;
+  final int? lastMessageId;
+  final int? lastSenderId;
+  final String? lastSenderName;
+  final String? lastMessageType;
 
   const ChatRoomModel({
     required this.id,
@@ -54,6 +58,10 @@ class ChatRoomModel {
     required this.title,
     this.lastMessagePreview,
     this.lastMessageAt,
+    this.lastMessageId,
+    this.lastSenderId,
+    this.lastSenderName,
+    this.lastMessageType,
   });
 
   bool get isGroup => type == 'group';
@@ -73,6 +81,10 @@ class ChatRoomModel {
       title: (json['title'] ?? '').toString(),
       lastMessagePreview: json['last_message_preview']?.toString(),
       lastMessageAt: _parseUtcDate(json['last_message_at']),
+      lastMessageId: _parseInt(json['last_message_id']),
+      lastSenderId: _parseInt(json['last_sender_id']),
+      lastSenderName: json['last_sender_name']?.toString(),
+      lastMessageType: json['last_message_type']?.toString(),
     );
   }
 }

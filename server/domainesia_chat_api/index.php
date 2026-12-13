@@ -642,7 +642,20 @@ if ($method === 'GET' && $path === '/api/v1/rooms') {
                    pm.content AS pinned_message_content,
                    (SELECT m.content FROM chat_messages m
                     WHERE m.room_id = r.id AND m.is_deleted = 0
-                    ORDER BY m.id DESC LIMIT 1) AS last_message_preview
+                    ORDER BY m.id DESC LIMIT 1) AS last_message_preview,
+                   (SELECT m.id FROM chat_messages m
+                    WHERE m.room_id = r.id AND m.is_deleted = 0
+                    ORDER BY m.id DESC LIMIT 1) AS last_message_id,
+                   (SELECT m.sender_id FROM chat_messages m
+                    WHERE m.room_id = r.id AND m.is_deleted = 0
+                    ORDER BY m.id DESC LIMIT 1) AS last_sender_id,
+                   (SELECT u2.name FROM chat_messages m
+                    JOIN chat_users u2 ON u2.id = m.sender_id
+                    WHERE m.room_id = r.id AND m.is_deleted = 0
+                    ORDER BY m.id DESC LIMIT 1) AS last_sender_name,
+                   (SELECT m.message_type FROM chat_messages m
+                    WHERE m.room_id = r.id AND m.is_deleted = 0
+                    ORDER BY m.id DESC LIMIT 1) AS last_message_type
             FROM chat_rooms r
             LEFT JOIN chat_users u ON u.nim = r.owner_nim
             LEFT JOIN chat_messages pm ON pm.id = r.pinned_message_id AND pm.is_deleted = 0
@@ -656,7 +669,20 @@ if ($method === 'GET' && $path === '/api/v1/rooms') {
                    pm.content AS pinned_message_content,
                    (SELECT m.content FROM chat_messages m
                     WHERE m.room_id = r.id AND m.is_deleted = 0
-                    ORDER BY m.id DESC LIMIT 1) AS last_message_preview
+                    ORDER BY m.id DESC LIMIT 1) AS last_message_preview,
+                   (SELECT m.id FROM chat_messages m
+                    WHERE m.room_id = r.id AND m.is_deleted = 0
+                    ORDER BY m.id DESC LIMIT 1) AS last_message_id,
+                   (SELECT m.sender_id FROM chat_messages m
+                    WHERE m.room_id = r.id AND m.is_deleted = 0
+                    ORDER BY m.id DESC LIMIT 1) AS last_sender_id,
+                   (SELECT u2.name FROM chat_messages m
+                    JOIN chat_users u2 ON u2.id = m.sender_id
+                    WHERE m.room_id = r.id AND m.is_deleted = 0
+                    ORDER BY m.id DESC LIMIT 1) AS last_sender_name,
+                   (SELECT m.message_type FROM chat_messages m
+                    WHERE m.room_id = r.id AND m.is_deleted = 0
+                    ORDER BY m.id DESC LIMIT 1) AS last_message_type
             FROM chat_rooms r
             LEFT JOIN chat_users u ON u.nim = r.owner_nim
             LEFT JOIN chat_messages pm ON pm.id = r.pinned_message_id AND pm.is_deleted = 0
@@ -671,6 +697,8 @@ if ($method === 'GET' && $path === '/api/v1/rooms') {
         $r['id'] = (int)$r['id'];
         $r['pinned_message_id'] = $r['pinned_message_id'] !== null ? (int)$r['pinned_message_id'] : null;
         $r['disappear_seconds'] = $r['disappear_seconds'] !== null ? (int)$r['disappear_seconds'] : null;
+        $r['last_message_id'] = $r['last_message_id'] !== null ? (int)$r['last_message_id'] : null;
+        $r['last_sender_id'] = $r['last_sender_id'] !== null ? (int)$r['last_sender_id'] : null;
         if ($user['role'] !== 'admin' && $r['type'] === 'dm') {
             $r['peer_public_key'] = $adminInfo['public_key'];
             $r['peer_last_seen_at'] = $adminInfo['last_seen_at'];

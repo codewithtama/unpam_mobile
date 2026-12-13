@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../../core/services/notification_service.dart';
 import '../../../../core/services/storage_service.dart';
 import '../../../ai_assistant/domain/models/ai_model_config.dart';
 import '../../data/chat_e2ee_service.dart';
@@ -25,12 +26,21 @@ class ChatProvider extends ChangeNotifier {
   bool _isBlockedFromApp = false;
   String? _blockReason;
   String? _errorMessage;
+  final bool _enableRoomsWatcher;
   Timer? _pollTimer;
+  Timer? _roomsWatchTimer;
   int? _activeRoomId;
   int _tempIdCounter = -1;
+  final Map<int, int> _lastSeenMessageIdByRoom = {};
+  final Set<int> _unreadRoomIds = {};
+  bool _roomsSeeded = false;
 
-  ChatProvider(this._service, {ChatE2eeService? e2ee})
-      : _e2ee = e2ee ?? ChatE2eeService();
+  ChatProvider(
+    this._service, {
+    ChatE2eeService? e2ee,
+    bool enableRoomsWatcher = true,
+  })  : _e2ee = e2ee ?? ChatE2eeService(),
+        _enableRoomsWatcher = enableRoomsWatcher;
 
   ChatUserSession? get session => _session;
   List<ChatRoomModel> get rooms => _rooms;
@@ -40,6 +50,8 @@ class ChatProvider extends ChangeNotifier {
   bool get isBlockedFromApp => _isBlockedFromApp;
   String? get blockReason => _blockReason;
   String? get errorMessage => _errorMessage;
+  int get unreadRoomCount => _unreadRoomIds.length;
+  bool hasUnread(int roomId) => _unreadRoomIds.contains(roomId);
 
   ChatRoomModel? get groupRoom {
     for (final r in _rooms) {
@@ -114,6 +126,8 @@ class ChatProvider extends ChangeNotifier {
     _blockReason = e.message;
     _session = null;
     stopPolling();
+    _roomsWatchTimer?.cancel();
+    _roomsWatchTimer = null;
     return true;
   }
 
@@ -139,6 +153,8 @@ class ChatProvider extends ChangeNotifier {
         publicKey: pubKey,
       );
       _rooms = await _service.fetchRooms();
+      _seedSeenRooms(_rooms);
+      _startRoomsWatcherIfNeeded();
       _isBlockedFromApp = false;
       _blockReason = null;
       _isOffline = false;
@@ -157,6 +173,7 @@ class ChatProvider extends ChangeNotifier {
   Future<void> refreshRooms() async {
     try {
       _rooms = await _service.fetchRooms();
+      await _checkAndNotifyNewRoomMessages(_rooms);
       _isOffline = false;
       _errorMessage = null;
       notifyListeners();
@@ -165,6 +182,87 @@ class ChatProvider extends ChangeNotifier {
       _isOffline = e.code == 'NETWORK_ERROR';
       _errorMessage = e.message;
       notifyListeners();
+    }
+  }
+
+  void _seedSeenRooms(List<ChatRoomModel> rooms) {
+    for (final r in rooms) {
+      if (r.lastMessageId != null) {
+        _lastSeenMessageIdByRoom[r.id] = r.lastMessageId!;
+      }
+    }
+    _roomsSeeded = true;
+  }
+
+  void _startRoomsWatcherIfNeeded() {
+    if (!_enableRoomsWatcher || _roomsWatchTimer != null) return;
+    _roomsWatchTimer = Timer.periodic(
+      const Duration(seconds: 12),
+      (_) => unawaited(refreshRooms()),
+    );
+  }
+
+  Future<void> _checkAndNotifyNewRoomMessages(List<ChatRoomModel> rooms) async {
+    if (!_roomsSeeded) {
+      _seedSeenRooms(rooms);
+      return;
+    }
+    for (final room in rooms) {
+      final latestId = room.lastMessageId;
+      if (latestId == null) continue;
+      final prevId = _lastSeenMessageIdByRoom[room.id] ?? 0;
+      if (latestId <= prevId) continue;
+      _lastSeenMessageIdByRoom[room.id] = latestId;
+
+      if (room.lastSenderId != null && room.lastSenderId == _session?.userId) {
+        continue;
+      }
+      if (_activeRoomId == room.id) {
+        continue;
+      }
+
+      _unreadRoomIds.add(room.id);
+
+      String preview;
+      if (room.lastMessageType == 'image') {
+        preview = '📷 Mengirim gambar';
+      } else if (room.lastMessageType == 'api_key_grant') {
+        preview = '🔑 Mengirim API Key';
+      } else if ((room.lastMessagePreview ?? '').startsWith('e2ee_v1:')) {
+        final peerPub = room.peerPublicKey;
+        if (peerPub != null && peerPub.isNotEmpty) {
+          preview = await _e2ee.decryptFromPeer(
+                room.lastMessagePreview!,
+                peerPub,
+              ) ??
+              '🔒 Pesan terenkripsi';
+        } else {
+          preview = '🔒 Pesan terenkripsi';
+        }
+      } else {
+        final raw = (room.lastMessagePreview ?? '').trim();
+        preview = raw.isNotEmpty ? raw : 'Pesan baru';
+      }
+
+      final senderName = (room.lastSenderName ?? '').trim();
+      final title = room.isDm
+          ? (senderName.isNotEmpty ? senderName : room.title)
+          : (room.title.isNotEmpty ? room.title : 'Grup Komunitas');
+      final body = room.isDm
+          ? preview
+          : (senderName.isNotEmpty ? '$senderName: $preview' : preview);
+
+      unawaited(
+        NotificationService().showChatMessageNotification(
+          id: 30000 + room.id,
+          title: title,
+          body: body,
+          payload: jsonEncode({
+            'type': 'chat_message',
+            'room_id': room.id,
+          }),
+        ),
+      );
     }
   }
 
@@ -275,11 +373,23 @@ class ChatProvider extends ChangeNotifier {
     if (_activeRoomId == roomId && _pollTimer != null) return;
     stopPolling();
     _activeRoomId = roomId;
+    _markRoomSeenLocally(roomId, notify: true);
     unawaited(loadMessages(roomId));
     _pollTimer = Timer.periodic(
       const Duration(seconds: 4),
       (_) => _pollDelta(roomId),
     );
+  }
+
+  void _markRoomSeenLocally(int roomId, {bool notify = false}) {
+    final removed = _unreadRoomIds.remove(roomId);
+    final latestId = _findRoom(roomId)?.lastMessageId;
+    if (latestId != null) {
+      _lastSeenMessageIdByRoom[roomId] = latestId;
+    }
+    if (notify && removed) {
+      notifyListeners();
+    }
   }
 
   void stopPolling() {
@@ -553,7 +663,10 @@ class ChatProvider extends ChangeNotifier {
     } catch (_) {}
   }
 
-  Future<void> markRoomRead(int roomId) => _service.markRoomRead(roomId);
+  Future<void> markRoomRead(int roomId) {
+    _markRoomSeenLocally(roomId, notify: true);
+    return _service.markRoomRead(roomId);
+  }
   Future<void> notifyTyping(int roomId) => _service.notifyTyping(roomId);
 
   Future<String?> pinMessage(int roomId, int? messageId) async {
@@ -658,6 +771,8 @@ class ChatProvider extends ChangeNotifier {
   @override
   void dispose() {
     stopPolling();
+    _roomsWatchTimer?.cancel();
+    _roomsWatchTimer = null;
     super.dispose();
   }
 }
