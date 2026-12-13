@@ -1,6 +1,12 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.152 (Terbaru)
+## Versi 1.0.153 (Terbaru)
+- **Chat Komunitas & Private Chat Admin (Anti-Sadap E2EE):** Menambahkan tab **Chat** di bilah navigasi bawah (sebelah Profile) lengkap dengan **Grup Komunitas** dan **Chat Admin (DM)**.
+- **Enkripsi End-to-End (X25519 + AES-256-GCM) & `FLAG_SECURE`:** Private Chat DM terenkripsi *end-to-end* langsung di perangkat, dilengkapi **Kode Verifikasi Keamanan (Safety Number)** dan blokir screenshot/screen-recording saat membuka DM.
+- **Distribusi API Key 1-Tap:** Admin dapat mengirim API Key langsung di DM dan pengguna cukup menekan **"Pasang API Key"** untuk memasangnya otomatis.
+- **UX Setara WhatsApp & Telegram:** Reply/quote pesan, edit pesan (<15 menit), reaksi emoji (`👍 ❤️ 😂 🔥 🙏`), centang biru (`✓✓`), pinned message, pencarian pesan, kompresi gambar 720p, anti-spam server-side, serta kartu **Forum Diskusi Mentari** yang ringkas (*collapsible* per mahasiswa).
+
+## Versi 1.0.152
 - Memperbaiki permanen error **"Paket tidak valid"** saat update dari versi pra-Shorebird (`v1.0.147` ke bawah) dengan menaikkan `versionCode` menjadi `3152` (melampaui offset `+2000` dari build `--split-per-abi` lama) sehingga pembaruan langsung berjalan normal tanpa perlu uninstall aplikasi lama.
 - Tetap berukuran ramping (**~26 MB** khusus `arm64-v8a`) dengan engine Shorebird aktif untuk update minor otomatis (~100 KB–2 MB) di background.
 

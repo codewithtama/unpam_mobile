@@ -4,6 +4,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
+import '../../../../core/services/screen_privacy_service.dart';
 import '../../../../core/services/storage_service.dart';
 import '../../../../core/widgets/the_pams_toast.dart';
 import '../../../../theme/app_theme.dart';
@@ -72,9 +73,13 @@ class _ChatRoomViewState extends State<ChatRoomView> {
     super.initState();
     _chatProvider = context.read<ChatProvider>();
     _scrollController.addListener(_onScroll);
+    if (widget.room.isDm) {
+      ScreenPrivacyService.setSecureScreen(true);
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       _chatProvider.startPollingRoom(widget.room.id);
+      _chatProvider.markRoomRead(widget.room.id);
       final token = await _chatProvider.getAccessToken();
       if (mounted) {
         setState(() => _accessToken = token);
@@ -96,6 +101,9 @@ class _ChatRoomViewState extends State<ChatRoomView> {
 
   @override
   void dispose() {
+    if (widget.room.isDm) {
+      ScreenPrivacyService.setSecureScreen(false);
+    }
     _chatProvider.stopPolling();
     _scrollController.removeListener(_onScroll);
     _msgController.dispose();
@@ -364,6 +372,78 @@ class _ChatRoomViewState extends State<ChatRoomView> {
     }
   }
 
+  Future<void> _showSafetyNumberDialog() async {
+    final peerPub = widget.room.peerPublicKey;
+    if (peerPub == null || peerPub.isEmpty) return;
+    final safety = await _chatProvider.computeSafetyNumber(peerPub);
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Verifikasi Keamanan E2EE'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Cocokkan kode keamanan di bawah ini dengan lawan bicara untuk memastikan chat tidak disadap:',
+              style: TextStyle(fontSize: 13),
+            ),
+            const SizedBox(height: 12),
+            SelectableText(
+              safety,
+              style: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 1.2,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Tutup'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showEditDialog(ChatMessageModel msg) async {
+    final ctrl = TextEditingController(text: msg.content);
+    final updated = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Edit Pesan'),
+        content: TextField(
+          controller: ctrl,
+          maxLines: 4,
+          autofocus: true,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(ctrl.text.trim()),
+            child: const Text('Simpan'),
+          ),
+        ],
+      ),
+    );
+    ctrl.dispose();
+    if (updated == null || updated.isEmpty || updated == msg.content || !mounted) {
+      return;
+    }
+    final err = await _chatProvider.editMessage(widget.room.id, msg.id, updated);
+    if (!mounted) return;
+    if (err != null) {
+      ThePamsToast.error(context, err);
+    }
+  }
+
   Future<void> _showMessageActions(
     ChatMessageModel msg, {
     required bool isMine,
@@ -371,6 +451,11 @@ class _ChatRoomViewState extends State<ChatRoomView> {
   }) async {
     final colors = context.appColors;
     final canDelete = isMine || isAdmin;
+    final canEdit = isMine &&
+        msg.id > 0 &&
+        !msg.isApiKeyGrant &&
+        !msg.isImageMessage &&
+        DateTime.now().difference(msg.createdAt).inMinutes < 15;
     await showModalBottomSheet<void>(
       context: context,
       backgroundColor: colors.surface,
@@ -382,12 +467,58 @@ class _ChatRoomViewState extends State<ChatRoomView> {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (msg.id > 0)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: [
+                    for (final emoji in const ['👍', '❤️', '😂', '🔥', '🙏'])
+                      InkWell(
+                        onTap: () {
+                          Navigator.of(ctx).pop();
+                          _chatProvider.toggleReaction(
+                            widget.room.id,
+                            msg.id,
+                            emoji,
+                          );
+                        },
+                        borderRadius: BorderRadius.circular(20),
+                        child: Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: Text(
+                            emoji,
+                            style: const TextStyle(fontSize: 22),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            if (msg.id > 0)
               ListTile(
                 leading: Icon(Icons.reply_rounded, color: colors.accent),
                 title: const Text('Balas Pesan'),
                 onTap: () {
                   Navigator.of(ctx).pop();
                   setState(() => _replyingTo = msg);
+                },
+              ),
+            if (canEdit)
+              ListTile(
+                leading: Icon(Icons.edit_rounded, color: colors.accent),
+                title: const Text('Edit Pesan'),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _showEditDialog(msg);
+                },
+              ),
+            if (isAdmin && msg.id > 0)
+              ListTile(
+                leading: Icon(Icons.push_pin_outlined, color: colors.accent),
+                title: const Text('Sematkan Pesan'),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _chatProvider.pinMessage(widget.room.id, msg.id);
                 },
               ),
             if (!msg.isApiKeyGrant)
@@ -557,17 +688,89 @@ class _ChatRoomViewState extends State<ChatRoomView> {
         else
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-            alignment: Alignment.centerRight,
-            child: TextButton.icon(
-              style: TextButton.styleFrom(
-                visualDensity: VisualDensity.compact,
-              ),
-              onPressed: () => setState(() => _isSearching = true),
-              icon: Icon(Icons.search_rounded, size: 16, color: colors.textMuted),
-              label: Text(
-                'Cari',
-                style: TextStyle(fontSize: 12, color: colors.textMuted),
-              ),
+            child: Row(
+              children: [
+                if (widget.room.isDm &&
+                    widget.room.peerPublicKey != null &&
+                    widget.room.peerPublicKey!.isNotEmpty)
+                  InkWell(
+                    onTap: _showSafetyNumberDialog,
+                    borderRadius: BorderRadius.circular(999),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: colors.successMuted,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.lock_rounded,
+                            size: 13,
+                            color: colors.textPrimary,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            'E2EE Anti-Sadap',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: colors.textPrimary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                const Spacer(),
+                TextButton.icon(
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                  ),
+                  onPressed: () => setState(() => _isSearching = true),
+                  icon: Icon(
+                    Icons.search_rounded,
+                    size: 16,
+                    color: colors.textMuted,
+                  ),
+                  label: Text(
+                    'Cari',
+                    style: TextStyle(fontSize: 12, color: colors.textMuted),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        if (widget.room.pinnedMessageContent != null &&
+            widget.room.pinnedMessageContent!.trim().isNotEmpty)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: colors.surfaceAlt,
+              border: Border(bottom: BorderSide(color: colors.border)),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.push_pin_rounded, size: 15, color: colors.accent),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    widget.room.pinnedMessageContent!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: colors.textPrimary,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         if (provider.isOffline)
@@ -1020,10 +1223,42 @@ class _ChatBubble extends StatelessWidget {
               else
                 _ExpandableMessageText(text: message.content),
               const SizedBox(height: 4),
+              if (message.reactions.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Wrap(
+                    spacing: 4,
+                    children: message.reactions.entries
+                        .map(
+                          (e) => Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: colors.surfaceAlt,
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(color: colors.border),
+                            ),
+                            child: Text(
+                              '${e.key} ${e.value}',
+                              style: const TextStyle(fontSize: 11),
+                            ),
+                          ),
+                        )
+                        .toList(),
+                  ),
+                ),
               Row(
                 mainAxisSize: MainAxisSize.min,
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
+                  if (message.editedAt != null) ...[
+                    Text(
+                      'diedit • ',
+                      style: TextStyle(fontSize: 10, color: colors.textMuted),
+                    ),
+                  ],
                   Text(
                     timeStr,
                     style: TextStyle(fontSize: 10, color: colors.textMuted),
@@ -1047,8 +1282,10 @@ class _ChatBubble extends StatelessWidget {
                       )
                     else
                       Icon(
-                        Icons.done_rounded,
-                        size: 13,
+                        message.readAt != null
+                            ? Icons.done_all_rounded
+                            : Icons.done_rounded,
+                        size: 14,
                         color: colors.accent,
                       ),
                   ],

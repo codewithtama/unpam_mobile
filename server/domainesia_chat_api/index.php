@@ -135,6 +135,8 @@ function ensureSchema(PDO $pdo): void {
             role ENUM('user','admin') NOT NULL DEFAULT 'user',
             device_secret_hash VARCHAR(255) NOT NULL,
             muted_until DATETIME NULL,
+            public_key VARCHAR(128) NULL,
+            last_seen_at DATETIME NULL,
             created_at DATETIME NOT NULL,
             updated_at DATETIME NOT NULL
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
@@ -157,6 +159,8 @@ function ensureSchema(PDO $pdo): void {
             type ENUM('group','dm') NOT NULL,
             owner_nim VARCHAR(64) NULL UNIQUE,
             title VARCHAR(160) NOT NULL,
+            pinned_message_id BIGINT NULL,
+            disappear_seconds INT NULL,
             last_message_at DATETIME NULL,
             created_at DATETIME NOT NULL,
             updated_at DATETIME NOT NULL
@@ -171,10 +175,34 @@ function ensureSchema(PDO $pdo): void {
             content TEXT NOT NULL,
             message_type ENUM('text','api_key_grant','image') NOT NULL DEFAULT 'text',
             metadata_json TEXT NULL,
+            is_encrypted TINYINT(1) NOT NULL DEFAULT 0,
+            edited_at DATETIME NULL,
+            expires_at DATETIME NULL,
+            read_at DATETIME NULL,
             is_deleted TINYINT(1) NOT NULL DEFAULT 0,
             created_at DATETIME NOT NULL,
             updated_at DATETIME NOT NULL,
             INDEX idx_room_id_id (room_id, id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    ");
+    $pdo->exec("
+        CREATE TABLE IF NOT EXISTS chat_reactions (
+            id BIGINT AUTO_INCREMENT PRIMARY KEY,
+            message_id BIGINT NOT NULL,
+            user_id BIGINT NOT NULL,
+            emoji VARCHAR(16) NOT NULL,
+            created_at DATETIME NOT NULL,
+            UNIQUE KEY uniq_msg_user_emoji (message_id, user_id, emoji),
+            INDEX idx_msg (message_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    ");
+    $pdo->exec("
+        CREATE TABLE IF NOT EXISTS chat_typing (
+            room_id BIGINT NOT NULL,
+            user_id BIGINT NOT NULL,
+            user_name VARCHAR(160) NOT NULL,
+            updated_at DATETIME NOT NULL,
+            PRIMARY KEY (room_id, user_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     ");
     $pdo->exec("
@@ -187,7 +215,15 @@ function ensureSchema(PDO $pdo): void {
 
     foreach ([
         "ALTER TABLE chat_users ADD COLUMN muted_until DATETIME NULL AFTER device_secret_hash",
+        "ALTER TABLE chat_users ADD COLUMN public_key VARCHAR(128) NULL AFTER muted_until",
+        "ALTER TABLE chat_users ADD COLUMN last_seen_at DATETIME NULL AFTER public_key",
+        "ALTER TABLE chat_rooms ADD COLUMN pinned_message_id BIGINT NULL AFTER title",
+        "ALTER TABLE chat_rooms ADD COLUMN disappear_seconds INT NULL AFTER pinned_message_id",
         "ALTER TABLE chat_messages ADD COLUMN reply_to_id BIGINT NULL AFTER sender_id",
+        "ALTER TABLE chat_messages ADD COLUMN is_encrypted TINYINT(1) NOT NULL DEFAULT 0 AFTER metadata_json",
+        "ALTER TABLE chat_messages ADD COLUMN edited_at DATETIME NULL AFTER is_encrypted",
+        "ALTER TABLE chat_messages ADD COLUMN expires_at DATETIME NULL AFTER edited_at",
+        "ALTER TABLE chat_messages ADD COLUMN read_at DATETIME NULL AFTER expires_at",
         "ALTER TABLE chat_messages MODIFY COLUMN message_type ENUM('text','api_key_grant','image') NOT NULL DEFAULT 'text'",
     ] as $sql) {
         try {
@@ -245,12 +281,14 @@ function requireAuth(PDO $pdo, string $jwtSecret): array {
     if ($payload === null || !isset($payload['sub'])) {
         jsonError(401, 'TOKEN_EXPIRED', 'Invalid or expired access token.');
     }
-    $stmt = $pdo->prepare('SELECT id, nim, name, role, muted_until FROM chat_users WHERE id = ? LIMIT 1');
+    $stmt = $pdo->prepare('SELECT id, nim, name, role, muted_until, public_key FROM chat_users WHERE id = ? LIMIT 1');
     $stmt->execute([(int)$payload['sub']]);
     $user = $stmt->fetch();
     if (!$user) {
         jsonError(401, 'USER_NOT_FOUND', 'User account no longer exists.');
     }
+    $upd = $pdo->prepare('UPDATE chat_users SET last_seen_at = ? WHERE id = ?');
+    $upd->execute([gmdate('Y-m-d H:i:s'), (int)$user['id']]);
     return $user;
 }
 
@@ -406,6 +444,51 @@ function compressTo720p(string $tmpPath, string $mime, string $uploadDir): array
     return ['filename' => $filename, 'mime' => $outMime];
 }
 
+function purgeExpiredMessages(PDO $pdo, int $roomId, string $uploadDir): void {
+    $now = gmdate('Y-m-d H:i:s');
+    $sel = $pdo->prepare(
+        "SELECT id, message_type, metadata_json FROM chat_messages
+         WHERE room_id = ? AND is_deleted = 0 AND expires_at IS NOT NULL AND expires_at <= ?"
+    );
+    $sel->execute([$roomId, $now]);
+    $expired = $sel->fetchAll();
+    if (!$expired) {
+        return;
+    }
+    foreach ($expired as $row) {
+        if ($row['message_type'] === 'image') {
+            unlinkMediaFromMetadata($row['metadata_json'], $uploadDir);
+        }
+    }
+    $upd = $pdo->prepare(
+        "UPDATE chat_messages SET is_deleted = 1, updated_at = ?
+         WHERE room_id = ? AND is_deleted = 0 AND expires_at IS NOT NULL AND expires_at <= ?"
+    );
+    $upd->execute([$now, $roomId, $now]);
+}
+
+function attachReactionsToMessages(PDO $pdo, array $rows): array {
+    if (empty($rows)) {
+        return $rows;
+    }
+    $ids = array_map(static fn(array $r): int => (int)$r['id'], $rows);
+    $placeholders = implode(',', array_fill(0, count($ids), '?'));
+    $stmt = $pdo->prepare(
+        "SELECT message_id, emoji, COUNT(*) AS cnt FROM chat_reactions WHERE message_id IN ($placeholders) GROUP BY message_id, emoji"
+    );
+    $stmt->execute($ids);
+    $byMsg = [];
+    foreach ($stmt->fetchAll() as $r) {
+        $mid = (int)$r['message_id'];
+        $byMsg[$mid][$r['emoji']] = (int)$r['cnt'];
+    }
+    foreach ($rows as &$row) {
+        $mid = (int)$row['id'];
+        $row['reactions'] = $byMsg[$mid] ?? (object)[];
+    }
+    return $rows;
+}
+
 try {
     $pdo = connectDb($config);
     ensureSchema($pdo);
@@ -429,6 +512,10 @@ if ($method === 'POST' && $path === '/api/v1/auth/session') {
     $nim = trim((string)($body['nim'] ?? ''));
     $name = trim((string)($body['name'] ?? ''));
     $deviceSecret = (string)($body['device_secret'] ?? '');
+    $publicKey = isset($body['public_key']) ? trim((string)$body['public_key']) : null;
+    if ($publicKey === '') {
+        $publicKey = null;
+    }
 
     if ($nim === '' || strlen($nim) > 64 || $name === '' || strlen($deviceSecret) < 16) {
         jsonError(400, 'INVALID_INPUT', 'NIM, name, and device_secret (min 16 chars) are required.');
@@ -442,21 +529,19 @@ if ($method === 'POST' && $path === '/api/v1/auth/session') {
     if (!$user) {
         $hash = password_hash($deviceSecret, PASSWORD_BCRYPT, ['cost' => 12]);
         $ins = $pdo->prepare(
-            "INSERT INTO chat_users (nim, name, role, device_secret_hash, created_at, updated_at)
-             VALUES (?, ?, 'user', ?, ?, ?)"
+            "INSERT INTO chat_users (nim, name, role, device_secret_hash, public_key, last_seen_at, created_at, updated_at)
+             VALUES (?, ?, 'user', ?, ?, ?, ?, ?)"
         );
-        $ins->execute([$nim, $name, $hash, $now, $now]);
+        $ins->execute([$nim, $name, $hash, $publicKey, $now, $now, $now]);
         $userId = (int)$pdo->lastInsertId();
         $user = ['id' => $userId, 'nim' => $nim, 'name' => $name, 'role' => 'user'];
     } else {
         if (!password_verify($deviceSecret, $user['device_secret_hash'])) {
             jsonError(403, 'DEVICE_MISMATCH', 'Device secret does not match this NIM.');
         }
-        if ($user['name'] !== $name) {
-            $upd = $pdo->prepare('UPDATE chat_users SET name = ?, updated_at = ? WHERE id = ?');
-            $upd->execute([$name, $now, (int)$user['id']]);
-            $user['name'] = $name;
-        }
+        $upd = $pdo->prepare('UPDATE chat_users SET name = ?, public_key = COALESCE(?, public_key), last_seen_at = ?, updated_at = ? WHERE id = ?');
+        $upd->execute([$name, $publicKey, $now, $now, (int)$user['id']]);
+        $user['name'] = $name;
     }
 
     $dmStmt = $pdo->prepare("SELECT id FROM chat_rooms WHERE type = 'dm' AND owner_nim = ? LIMIT 1");
@@ -524,32 +609,45 @@ if ($method === 'POST' && $path === '/api/v1/auth/admin-elevate') {
 if ($method === 'GET' && $path === '/api/v1/rooms') {
     $user = requireAuth($pdo, $config['jwt_secret']);
 
+    $adminStmt = $pdo->query("SELECT public_key, last_seen_at FROM chat_users WHERE role = 'admin' AND public_key IS NOT NULL ORDER BY last_seen_at DESC LIMIT 1");
+    $adminInfo = $adminStmt->fetch() ?: ['public_key' => null, 'last_seen_at' => null];
+
     if ($user['role'] === 'admin') {
         $stmt = $pdo->query("
-            SELECT r.id, r.type, r.owner_nim, r.title, r.last_message_at,
-                   u.name AS owner_name,
+            SELECT r.id, r.type, r.owner_nim, r.title, r.pinned_message_id, r.disappear_seconds, r.last_message_at,
+                   u.name AS owner_name, u.public_key AS peer_public_key, u.last_seen_at AS peer_last_seen_at,
+                   pm.content AS pinned_message_content,
                    (SELECT m.content FROM chat_messages m
                     WHERE m.room_id = r.id AND m.is_deleted = 0
                     ORDER BY m.id DESC LIMIT 1) AS last_message_preview
             FROM chat_rooms r
             LEFT JOIN chat_users u ON u.nim = r.owner_nim
+            LEFT JOIN chat_messages pm ON pm.id = r.pinned_message_id AND pm.is_deleted = 0
             ORDER BY CASE WHEN r.type = 'group' THEN 0 ELSE 1 END, r.last_message_at DESC, r.id ASC
         ");
         $rooms = $stmt->fetchAll();
     } else {
         $stmt = $pdo->prepare("
-            SELECT r.id, r.type, r.owner_nim, r.title, r.last_message_at,
+            SELECT r.id, r.type, r.owner_nim, r.title, r.pinned_message_id, r.disappear_seconds, r.last_message_at,
                    u.name AS owner_name,
+                   pm.content AS pinned_message_content,
                    (SELECT m.content FROM chat_messages m
                     WHERE m.room_id = r.id AND m.is_deleted = 0
                     ORDER BY m.id DESC LIMIT 1) AS last_message_preview
             FROM chat_rooms r
             LEFT JOIN chat_users u ON u.nim = r.owner_nim
+            LEFT JOIN chat_messages pm ON pm.id = r.pinned_message_id AND pm.is_deleted = 0
             WHERE r.type = 'group' OR r.owner_nim = ?
             ORDER BY CASE WHEN r.type = 'group' THEN 0 ELSE 1 END, r.id ASC
         ");
         $stmt->execute([$user['nim']]);
         $rooms = $stmt->fetchAll();
+        foreach ($rooms as &$r) {
+            if ($r['type'] === 'dm') {
+                $r['peer_public_key'] = $adminInfo['public_key'];
+                $r['peer_last_seen_at'] = $adminInfo['last_seen_at'];
+            }
+        }
     }
 
     jsonResponse(200, ['rooms' => $rooms]);
@@ -559,7 +657,7 @@ if (preg_match('#^/api/v1/rooms/(\d+)/messages$#', $path, $m)) {
     $roomId = (int)$m[1];
     $user = requireAuth($pdo, $config['jwt_secret']);
 
-    $rStmt = $pdo->prepare('SELECT id, type, owner_nim FROM chat_rooms WHERE id = ? LIMIT 1');
+    $rStmt = $pdo->prepare('SELECT id, type, owner_nim, disappear_seconds FROM chat_rooms WHERE id = ? LIMIT 1');
     $rStmt->execute([$roomId]);
     $room = $rStmt->fetch();
     if (!$room) {
@@ -570,6 +668,7 @@ if (preg_match('#^/api/v1/rooms/(\d+)/messages$#', $path, $m)) {
     }
 
     if ($method === 'GET') {
+        purgeExpiredMessages($pdo, $roomId, $uploadDir);
         $limit = min(50, max(1, (int)($_GET['limit'] ?? 30)));
         $afterId = isset($_GET['after_id']) ? (int)$_GET['after_id'] : null;
         $beforeId = isset($_GET['before_id']) ? (int)$_GET['before_id'] : null;
@@ -577,7 +676,8 @@ if (preg_match('#^/api/v1/rooms/(\d+)/messages$#', $path, $m)) {
 
         $baseSelect = "
             SELECT m.id, m.room_id, m.sender_id, m.reply_to_id, m.content, m.message_type,
-                   m.metadata_json, m.is_deleted, m.created_at,
+                   m.metadata_json, m.is_encrypted, m.edited_at, m.expires_at, m.read_at,
+                   m.is_deleted, m.created_at,
                    u.nim AS sender_nim, u.name AS sender_name, u.role AS sender_role,
                    rm.content AS reply_to_content, ru.name AS reply_to_sender_name
             FROM chat_messages m
@@ -588,7 +688,7 @@ if (preg_match('#^/api/v1/rooms/(\d+)/messages$#', $path, $m)) {
 
         if ($query !== '') {
             $stmt = $pdo->prepare(
-                $baseSelect . " WHERE m.room_id = ? AND m.is_deleted = 0 AND m.content LIKE ? ORDER BY m.id DESC LIMIT ?"
+                $baseSelect . " WHERE m.room_id = ? AND m.is_deleted = 0 AND m.is_encrypted = 0 AND m.content LIKE ? ORDER BY m.id DESC LIMIT ?"
             );
             $stmt->execute([$roomId, '%' . $query . '%', $limit]);
             $rows = array_reverse($stmt->fetchAll());
@@ -612,7 +712,16 @@ if (preg_match('#^/api/v1/rooms/(\d+)/messages$#', $path, $m)) {
             $rows = array_reverse($stmt->fetchAll());
         }
 
-        jsonResponse(200, ['messages' => $rows]);
+        $rows = attachReactionsToMessages($pdo, $rows);
+
+        $cutoffTyping = gmdate('Y-m-d H:i:s', time() - 6);
+        $tStmt = $pdo->prepare(
+            'SELECT user_name FROM chat_typing WHERE room_id = ? AND user_id != ? AND updated_at >= ?'
+        );
+        $tStmt->execute([$roomId, (int)$user['id'], $cutoffTyping]);
+        $typingUsers = array_map(static fn(array $r): string => (string)$r['user_name'], $tStmt->fetchAll());
+
+        jsonResponse(200, ['messages' => $rows, 'typing_users' => $typingUsers]);
     }
 
     if ($method === 'POST') {
@@ -624,9 +733,11 @@ if (preg_match('#^/api/v1/rooms/(\d+)/messages$#', $path, $m)) {
         $messageType = (string)($body['message_type'] ?? 'text');
         $metadata = $body['metadata'] ?? null;
         $replyToId = isset($body['reply_to_id']) ? (int)$body['reply_to_id'] : null;
+        $isEncrypted = !empty($body['is_encrypted']) ? 1 : 0;
+        $ttlSeconds = isset($body['ttl_seconds']) ? (int)$body['ttl_seconds'] : ($room['disappear_seconds'] !== null ? (int)$room['disappear_seconds'] : 0);
 
-        if ($content === '' || strlen($content) > 4000) {
-            jsonError(400, 'INVALID_CONTENT', 'Message content must be 1-4000 characters.');
+        if ($content === '' || strlen($content) > 6000) {
+            jsonError(400, 'INVALID_CONTENT', 'Message content must be 1-6000 characters.');
         }
         if (!in_array($messageType, ['text', 'api_key_grant'], true)) {
             jsonError(400, 'INVALID_TYPE', 'Unsupported message_type.');
@@ -639,7 +750,6 @@ if (preg_match('#^/api/v1/rooms/(\d+)/messages$#', $path, $m)) {
                 jsonError(400, 'INVALID_METADATA', 'provider_id and api_key are required.');
             }
         } else {
-            // Anti-duplicate flood guard (same text within 5s)
             $cutoff = gmdate('Y-m-d H:i:s', time() - 5);
             $dupStmt = $pdo->prepare(
                 'SELECT id FROM chat_messages WHERE room_id = ? AND sender_id = ? AND content = ? AND created_at >= ? AND is_deleted = 0 LIMIT 1'
@@ -669,12 +779,13 @@ if (preg_match('#^/api/v1/rooms/(\d+)/messages$#', $path, $m)) {
         }
 
         $now = gmdate('Y-m-d H:i:s');
+        $expiresAt = $ttlSeconds > 0 ? gmdate('Y-m-d H:i:s', time() + $ttlSeconds) : null;
         $metaJson = $metadata !== null ? json_encode($metadata, JSON_UNESCAPED_UNICODE) : null;
         $ins = $pdo->prepare(
-            "INSERT INTO chat_messages (room_id, sender_id, reply_to_id, content, message_type, metadata_json, is_deleted, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)"
+            "INSERT INTO chat_messages (room_id, sender_id, reply_to_id, content, message_type, metadata_json, is_encrypted, expires_at, is_deleted, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)"
         );
-        $ins->execute([$roomId, (int)$user['id'], $replyToId, $content, $messageType, $metaJson, $now, $now]);
+        $ins->execute([$roomId, (int)$user['id'], $replyToId, $content, $messageType, $metaJson, $isEncrypted, $expiresAt, $now, $now]);
         $msgId = (int)$pdo->lastInsertId();
 
         $updRoom = $pdo->prepare('UPDATE chat_rooms SET last_message_at = ?, updated_at = ? WHERE id = ?');
@@ -694,6 +805,11 @@ if (preg_match('#^/api/v1/rooms/(\d+)/messages$#', $path, $m)) {
                 'content' => $content,
                 'message_type' => $messageType,
                 'metadata_json' => $metaJson,
+                'is_encrypted' => $isEncrypted,
+                'edited_at' => null,
+                'expires_at' => $expiresAt,
+                'read_at' => null,
+                'reactions' => (object)[],
                 'is_deleted' => 0,
                 'created_at' => $now,
             ],
@@ -767,6 +883,7 @@ if ($method === 'POST' && preg_match('#^/api/v1/rooms/(\d+)/images$#', $path, $m
             'content' => $content,
             'message_type' => 'image',
             'metadata_json' => $metaJson,
+            'reactions' => (object)[],
             'is_deleted' => 0,
             'created_at' => $now,
         ],
@@ -816,6 +933,118 @@ if ($method === 'GET' && preg_match('#^/api/v1/media/([a-f0-9]{32}\.(?:jpg|png|w
     header('Content-Length: ' . filesize($filePath));
     readfile($filePath);
     exit;
+}
+
+if ($method === 'PATCH' && preg_match('#^/api/v1/messages/(\d+)$#', $path, $m)) {
+    $msgId = (int)$m[1];
+    $user = requireAuth($pdo, $config['jwt_secret']);
+    $stmt = $pdo->prepare('SELECT id, sender_id, message_type, created_at FROM chat_messages WHERE id = ? AND is_deleted = 0 LIMIT 1');
+    $stmt->execute([$msgId]);
+    $msg = $stmt->fetch();
+    if (!$msg) {
+        jsonError(404, 'MESSAGE_NOT_FOUND', 'Message not found.');
+    }
+    if ((int)$msg['sender_id'] !== (int)$user['id']) {
+        jsonError(403, 'FORBIDDEN', 'You can only edit your own messages.');
+    }
+    if ((time() - strtotime($msg['created_at'] . ' UTC')) > 900) {
+        jsonError(400, 'EDIT_EXPIRED', 'Pesan hanya dapat diedit dalam 15 menit.');
+    }
+    $body = getJsonBody();
+    $content = trim((string)($body['content'] ?? ''));
+    if ($content === '' || strlen($content) > 6000) {
+        jsonError(400, 'INVALID_CONTENT', 'Invalid message content.');
+    }
+    $now = gmdate('Y-m-d H:i:s');
+    $upd = $pdo->prepare('UPDATE chat_messages SET content = ?, edited_at = ?, updated_at = ? WHERE id = ?');
+    $upd->execute([$content, $now, $now, $msgId]);
+    jsonResponse(200, ['id' => $msgId, 'content' => $content, 'edited_at' => $now]);
+}
+
+if ($method === 'POST' && preg_match('#^/api/v1/messages/(\d+)/reactions$#', $path, $m)) {
+    $msgId = (int)$m[1];
+    $user = requireAuth($pdo, $config['jwt_secret']);
+    $body = getJsonBody();
+    $emoji = trim((string)($body['emoji'] ?? ''));
+    if (!in_array($emoji, ['👍', '❤️', '😂', '🔥', '🙏'], true)) {
+        jsonError(400, 'INVALID_EMOJI', 'Unsupported reaction emoji.');
+    }
+    $chk = $pdo->prepare('SELECT id FROM chat_reactions WHERE message_id = ? AND user_id = ? AND emoji = ? LIMIT 1');
+    $chk->execute([$msgId, (int)$user['id'], $emoji]);
+    if ($chk->fetch()) {
+        $del = $pdo->prepare('DELETE FROM chat_reactions WHERE message_id = ? AND user_id = ? AND emoji = ?');
+        $del->execute([$msgId, (int)$user['id'], $emoji]);
+    } else {
+        $ins = $pdo->prepare('INSERT INTO chat_reactions (message_id, user_id, emoji, created_at) VALUES (?, ?, ?, ?)');
+        $ins->execute([$msgId, (int)$user['id'], $emoji, gmdate('Y-m-d H:i:s')]);
+    }
+    $sum = $pdo->prepare('SELECT emoji, COUNT(*) AS cnt FROM chat_reactions WHERE message_id = ? GROUP BY emoji');
+    $sum->execute([$msgId]);
+    $reactions = [];
+    foreach ($sum->fetchAll() as $r) {
+        $reactions[$r['emoji']] = (int)$r['cnt'];
+    }
+    jsonResponse(200, ['message_id' => $msgId, 'reactions' => (object)$reactions]);
+}
+
+if ($method === 'POST' && preg_match('#^/api/v1/rooms/(\d+)/read$#', $path, $m)) {
+    $roomId = (int)$m[1];
+    $user = requireAuth($pdo, $config['jwt_secret']);
+    $now = gmdate('Y-m-d H:i:s');
+    $upd = $pdo->prepare(
+        'UPDATE chat_messages SET read_at = ? WHERE room_id = ? AND sender_id != ? AND read_at IS NULL AND is_deleted = 0'
+    );
+    $upd->execute([$now, $roomId, (int)$user['id']]);
+    jsonResponse(200, ['read_at' => $now]);
+}
+
+if ($method === 'POST' && preg_match('#^/api/v1/rooms/(\d+)/typing$#', $path, $m)) {
+    $roomId = (int)$m[1];
+    $user = requireAuth($pdo, $config['jwt_secret']);
+    $upd = $pdo->prepare('REPLACE INTO chat_typing (room_id, user_id, user_name, updated_at) VALUES (?, ?, ?, ?)');
+    $upd->execute([$roomId, (int)$user['id'], $user['name'], gmdate('Y-m-d H:i:s')]);
+    jsonResponse(200, ['ok' => true]);
+}
+
+if ($method === 'POST' && preg_match('#^/api/v1/rooms/(\d+)/pin$#', $path, $m)) {
+    $roomId = (int)$m[1];
+    $user = requireAuth($pdo, $config['jwt_secret']);
+    if ($user['role'] !== 'admin') {
+        jsonError(403, 'FORBIDDEN', 'Admin only.');
+    }
+    $body = getJsonBody();
+    $msgId = isset($body['message_id']) ? (int)$body['message_id'] : null;
+    $upd = $pdo->prepare('UPDATE chat_rooms SET pinned_message_id = ?, updated_at = ? WHERE id = ?');
+    $upd->execute([$msgId && $msgId > 0 ? $msgId : null, gmdate('Y-m-d H:i:s'), $roomId]);
+    jsonResponse(200, ['room_id' => $roomId, 'pinned_message_id' => $msgId]);
+}
+
+if ($method === 'POST' && preg_match('#^/api/v1/rooms/(\d+)/disappear$#', $path, $m)) {
+    $roomId = (int)$m[1];
+    $user = requireAuth($pdo, $config['jwt_secret']);
+    $rStmt = $pdo->prepare('SELECT id, type, owner_nim FROM chat_rooms WHERE id = ? LIMIT 1');
+    $rStmt->execute([$roomId]);
+    $room = $rStmt->fetch();
+    if (!$room || ($room['type'] === 'dm' && $room['owner_nim'] !== $user['nim'] && $user['role'] !== 'admin') || ($room['type'] === 'group' && $user['role'] !== 'admin')) {
+        jsonError(403, 'FORBIDDEN', 'Not allowed.');
+    }
+    $body = getJsonBody();
+    $sec = isset($body['disappear_seconds']) ? (int)$body['disappear_seconds'] : 0;
+    $val = $sec > 0 ? $sec : null;
+    $upd = $pdo->prepare('UPDATE chat_rooms SET disappear_seconds = ?, updated_at = ? WHERE id = ?');
+    $upd->execute([$val, gmdate('Y-m-d H:i:s'), $roomId]);
+    jsonResponse(200, ['room_id' => $roomId, 'disappear_seconds' => $val]);
+}
+
+if ($method === 'POST' && preg_match('#^/api/v1/messages/(\d+)/consume-key$#', $path, $m)) {
+    $msgId = (int)$m[1];
+    $user = requireAuth($pdo, $config['jwt_secret']);
+    $now = gmdate('Y-m-d H:i:s');
+    $del = $pdo->prepare(
+        "UPDATE chat_messages SET is_deleted = 1, updated_at = ? WHERE id = ? AND message_type = 'api_key_grant' AND is_deleted = 0"
+    );
+    $del->execute([$now, $msgId]);
+    jsonResponse(200, ['consumed' => true, 'id' => $msgId]);
 }
 
 if ($method === 'DELETE' && preg_match('#^/api/v1/messages/(\d+)$#', $path, $m)) {

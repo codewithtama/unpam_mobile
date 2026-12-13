@@ -142,6 +142,8 @@ void main() {
       expect(find.text('Ringkas'), findsOneWidget);
 
       // 1-tap API key install
+      await tester.ensureVisible(find.text('Pasang API Key'));
+      await tester.pump();
       expect(find.text('Pasang API Key'), findsOneWidget);
       await tester.tap(find.text('Pasang API Key'));
       await tester.pump();

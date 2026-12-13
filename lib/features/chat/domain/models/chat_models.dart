@@ -32,6 +32,11 @@ class ChatRoomModel {
   final String type;
   final String? ownerNim;
   final String? ownerName;
+  final String? peerPublicKey;
+  final DateTime? peerLastSeenAt;
+  final int? pinnedMessageId;
+  final String? pinnedMessageContent;
+  final int? disappearSeconds;
   final String title;
   final String? lastMessagePreview;
   final DateTime? lastMessageAt;
@@ -41,6 +46,11 @@ class ChatRoomModel {
     required this.type,
     this.ownerNim,
     this.ownerName,
+    this.peerPublicKey,
+    this.peerLastSeenAt,
+    this.pinnedMessageId,
+    this.pinnedMessageContent,
+    this.disappearSeconds,
     required this.title,
     this.lastMessagePreview,
     this.lastMessageAt,
@@ -55,6 +65,11 @@ class ChatRoomModel {
       type: (json['type'] ?? 'dm').toString(),
       ownerNim: json['owner_nim']?.toString(),
       ownerName: json['owner_name']?.toString(),
+      peerPublicKey: json['peer_public_key']?.toString(),
+      peerLastSeenAt: _parseUtcDate(json['peer_last_seen_at']),
+      pinnedMessageId: (json['pinned_message_id'] as num?)?.toInt(),
+      pinnedMessageContent: json['pinned_message_content']?.toString(),
+      disappearSeconds: (json['disappear_seconds'] as num?)?.toInt(),
       title: (json['title'] ?? '').toString(),
       lastMessagePreview: json['last_message_preview']?.toString(),
       lastMessageAt: _parseUtcDate(json['last_message_at']),
@@ -135,6 +150,11 @@ class ChatMessageModel {
   final String messageType;
   final ApiKeyGrantPayload? apiKeyGrant;
   final ChatImagePayload? imagePayload;
+  final bool isEncrypted;
+  final DateTime? editedAt;
+  final DateTime? expiresAt;
+  final DateTime? readAt;
+  final Map<String, int> reactions;
   final bool isDeleted;
   final DateTime createdAt;
   final ChatSendStatus sendStatus;
@@ -153,6 +173,11 @@ class ChatMessageModel {
     required this.messageType,
     this.apiKeyGrant,
     this.imagePayload,
+    this.isEncrypted = false,
+    this.editedAt,
+    this.expiresAt,
+    this.readAt,
+    this.reactions = const {},
     this.isDeleted = false,
     required this.createdAt,
     this.sendStatus = ChatSendStatus.sent,
@@ -167,6 +192,10 @@ class ChatMessageModel {
 
   ChatMessageModel copyWith({
     int? id,
+    String? content,
+    DateTime? editedAt,
+    DateTime? readAt,
+    Map<String, int>? reactions,
     ChatSendStatus? sendStatus,
   }) {
     return ChatMessageModel(
@@ -179,10 +208,15 @@ class ChatMessageModel {
       replyToId: replyToId,
       replyToContent: replyToContent,
       replyToSenderName: replyToSenderName,
-      content: content,
+      content: content ?? this.content,
       messageType: messageType,
       apiKeyGrant: apiKeyGrant,
       imagePayload: imagePayload,
+      isEncrypted: isEncrypted,
+      editedAt: editedAt ?? this.editedAt,
+      expiresAt: expiresAt,
+      readAt: readAt ?? this.readAt,
+      reactions: reactions ?? this.reactions,
       isDeleted: isDeleted,
       createdAt: createdAt,
       sendStatus: sendStatus ?? this.sendStatus,
@@ -237,6 +271,14 @@ class ChatMessageModel {
       }
     }
 
+    final parsedReactions = <String, int>{};
+    if (json['reactions'] is Map) {
+      (json['reactions'] as Map).forEach((k, v) {
+        final cnt = (v as num?)?.toInt() ?? 0;
+        if (cnt > 0) parsedReactions[k.toString()] = cnt;
+      });
+    }
+
     return ChatMessageModel(
       id: (json['id'] as num?)?.toInt() ?? 0,
       roomId: (json['room_id'] as num?)?.toInt() ?? 0,
@@ -251,6 +293,11 @@ class ChatMessageModel {
       messageType: msgType,
       apiKeyGrant: grant,
       imagePayload: image,
+      isEncrypted: (json['is_encrypted'] == 1 || json['is_encrypted'] == true),
+      editedAt: _parseUtcDate(json['edited_at']),
+      expiresAt: _parseUtcDate(json['expires_at']),
+      readAt: _parseUtcDate(json['read_at']),
+      reactions: parsedReactions,
       isDeleted: (json['is_deleted'] == 1 || json['is_deleted'] == true),
       createdAt: _parseUtcDate(json['created_at']) ?? DateTime.now(),
     );

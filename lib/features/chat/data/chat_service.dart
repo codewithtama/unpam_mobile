@@ -78,6 +78,7 @@ class ChatService {
   Future<ChatUserSession> ensureSession({
     required String nim,
     required String name,
+    String? publicKey,
   }) async {
     try {
       final secret = await _getOrCreateDeviceSecret();
@@ -87,6 +88,7 @@ class ChatService {
           'nim': nim.trim(),
           'name': name.trim(),
           'device_secret': secret,
+          if (publicKey != null && publicKey.isNotEmpty) 'public_key': publicKey,
         },
       );
       final data = res.data ?? const <String, dynamic>{};
@@ -189,6 +191,8 @@ class ChatService {
     String messageType = 'text',
     Map<String, dynamic>? metadata,
     int? replyToId,
+    bool isEncrypted = false,
+    int? ttlSeconds,
   }) async {
     try {
       final res = await _authorizedRequest<Map<String, dynamic>>(() async {
@@ -200,6 +204,8 @@ class ChatService {
             'message_type': messageType,
             if (metadata != null) 'metadata': metadata,
             if (replyToId != null) 'reply_to_id': replyToId,
+            if (isEncrypted) 'is_encrypted': true,
+            if (ttlSeconds != null && ttlSeconds > 0) 'ttl_seconds': ttlSeconds,
           },
           options: Options(headers: {'Authorization': 'Bearer $token'}),
         );
@@ -279,6 +285,112 @@ class ChatService {
     } on DioException catch (e) {
       throw _mapDioError(e);
     }
+  }
+
+  Future<String?> editMessage(int messageId, String newContent) async {
+    try {
+      final res = await _authorizedRequest<Map<String, dynamic>>(() async {
+        final token = await _secureStorage.read(key: _accessTokenKey);
+        return _dio.patch<Map<String, dynamic>>(
+          '/api/v1/messages/$messageId',
+          data: {'content': newContent},
+          options: Options(headers: {'Authorization': 'Bearer $token'}),
+        );
+      });
+      return res.data?['edited_at']?.toString();
+    } on DioException catch (e) {
+      throw _mapDioError(e);
+    }
+  }
+
+  Future<Map<String, int>> toggleReaction(int messageId, String emoji) async {
+    try {
+      final res = await _authorizedRequest<Map<String, dynamic>>(() async {
+        final token = await _secureStorage.read(key: _accessTokenKey);
+        return _dio.post<Map<String, dynamic>>(
+          '/api/v1/messages/$messageId/reactions',
+          data: {'emoji': emoji},
+          options: Options(headers: {'Authorization': 'Bearer $token'}),
+        );
+      });
+      final raw = res.data?['reactions'];
+      final out = <String, int>{};
+      if (raw is Map) {
+        raw.forEach((k, v) {
+          final cnt = (v as num?)?.toInt() ?? 0;
+          if (cnt > 0) out[k.toString()] = cnt;
+        });
+      }
+      return out;
+    } on DioException catch (e) {
+      throw _mapDioError(e);
+    }
+  }
+
+  Future<void> markRoomRead(int roomId) async {
+    try {
+      await _authorizedRequest<Map<String, dynamic>>(() async {
+        final token = await _secureStorage.read(key: _accessTokenKey);
+        return _dio.post<Map<String, dynamic>>(
+          '/api/v1/rooms/$roomId/read',
+          options: Options(headers: {'Authorization': 'Bearer $token'}),
+        );
+      });
+    } catch (_) {}
+  }
+
+  Future<void> notifyTyping(int roomId) async {
+    try {
+      await _authorizedRequest<Map<String, dynamic>>(() async {
+        final token = await _secureStorage.read(key: _accessTokenKey);
+        return _dio.post<Map<String, dynamic>>(
+          '/api/v1/rooms/$roomId/typing',
+          options: Options(headers: {'Authorization': 'Bearer $token'}),
+        );
+      });
+    } catch (_) {}
+  }
+
+  Future<void> pinMessage(int roomId, int? messageId) async {
+    try {
+      await _authorizedRequest<Map<String, dynamic>>(() async {
+        final token = await _secureStorage.read(key: _accessTokenKey);
+        return _dio.post<Map<String, dynamic>>(
+          '/api/v1/rooms/$roomId/pin',
+          data: {'message_id': messageId},
+          options: Options(headers: {'Authorization': 'Bearer $token'}),
+        );
+      });
+    } on DioException catch (e) {
+      throw _mapDioError(e);
+    }
+  }
+
+  Future<void> setDisappearSeconds(int roomId, int? seconds) async {
+    try {
+      await _authorizedRequest<Map<String, dynamic>>(() async {
+        final token = await _secureStorage.read(key: _accessTokenKey);
+        return _dio.post<Map<String, dynamic>>(
+          '/api/v1/rooms/$roomId/disappear',
+          data: {'disappear_seconds': seconds ?? 0},
+          options: Options(headers: {'Authorization': 'Bearer $token'}),
+        );
+      });
+    } on DioException catch (e) {
+      throw _mapDioError(e);
+    }
+  }
+
+  Future<void> consumeApiKeyMessage(int messageId) async {
+    try {
+      await _authorizedRequest<Map<String, dynamic>>(() async {
+        final token = await _secureStorage.read(key: _accessTokenKey);
+        return _dio.post<Map<String, dynamic>>(
+          '/api/v1/messages/$messageId/consume-key',
+          options: Options(headers: {'Authorization': 'Bearer $token'}),
+        );
+      });
+    } catch (_) {}
   }
 
   Future<Response<T>> _authorizedRequest<T>(

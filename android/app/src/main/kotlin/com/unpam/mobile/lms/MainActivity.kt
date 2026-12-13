@@ -6,6 +6,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.Display
+import android.view.WindowManager
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -14,6 +15,7 @@ class MainActivity : FlutterFragmentActivity() {
     companion object {
         private const val NOTIFICATION_SETTINGS_CHANNEL =
             "com.unpam.mobile.lms/notification_settings"
+        private const val PRIVACY_CHANNEL = "com.unpam.mobile.lms/privacy"
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -31,6 +33,22 @@ class MainActivity : FlutterFragmentActivity() {
                     result.success(openAppNotificationSettings())
                 }
                 else -> result.notImplemented()
+            }
+        }
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            PRIVACY_CHANNEL,
+        ).setMethodCallHandler { call, result ->
+            if (call.method == "setSecureScreen") {
+                val enabled = call.argument<Boolean>("enabled") ?: false
+                if (enabled) {
+                    window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                } else {
+                    window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                }
+                result.success(true)
+            } else {
+                result.notImplemented()
             }
         }
     }

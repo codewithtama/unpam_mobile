@@ -6,11 +6,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../core/services/storage_service.dart';
 import '../../../ai_assistant/domain/models/ai_model_config.dart';
+import '../../data/chat_e2ee_service.dart';
 import '../../data/chat_service.dart';
 import '../../domain/models/chat_models.dart';
 
 class ChatProvider extends ChangeNotifier {
   final ChatService _service;
+  final ChatE2eeService _e2ee;
 
   ChatUserSession? _session;
   List<ChatRoomModel> _rooms = const [];
@@ -25,7 +27,8 @@ class ChatProvider extends ChangeNotifier {
   int? _activeRoomId;
   int _tempIdCounter = -1;
 
-  ChatProvider(this._service);
+  ChatProvider(this._service, {ChatE2eeService? e2ee})
+      : _e2ee = e2ee ?? ChatE2eeService();
 
   ChatUserSession? get session => _session;
   List<ChatRoomModel> get rooms => _rooms;
@@ -62,6 +65,36 @@ class ChatProvider extends ChangeNotifier {
   String mediaUrl(String filename, int roomId) =>
       _service.mediaUrl(filename, roomId);
 
+  Future<String> computeSafetyNumber(String peerPublicKey) =>
+      _e2ee.computeSafetyNumber(peerPublicKey);
+
+  ChatRoomModel? _findRoom(int roomId) {
+    for (final r in _rooms) {
+      if (r.id == roomId) return r;
+    }
+    return null;
+  }
+
+  Future<List<ChatMessageModel>> _decryptListIfNeeded(
+    int roomId,
+    List<ChatMessageModel> list,
+  ) async {
+    final peerPub = _findRoom(roomId)?.peerPublicKey;
+    if (peerPub == null || peerPub.isEmpty) return list;
+    final out = <ChatMessageModel>[];
+    for (final m in list) {
+      if (m.isEncrypted && m.content.startsWith('e2ee_v1:')) {
+        final clear = await _e2ee.decryptFromPeer(m.content, peerPub);
+        out.add(m.copyWith(
+          content: clear ?? '[Pesan terenkripsi - kunci perangkat berbeda]',
+        ));
+      } else {
+        out.add(m);
+      }
+    }
+    return out;
+  }
+
   Future<void> initialize({
     required String nim,
     required String name,
@@ -72,7 +105,15 @@ class ChatProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      _session = await _service.ensureSession(nim: nim, name: name);
+      String? pubKey;
+      try {
+        pubKey = await _e2ee.getPublicKeyBase64();
+      } catch (_) {}
+      _session = await _service.ensureSession(
+        nim: nim,
+        name: name,
+        publicKey: pubKey,
+      );
       _rooms = await _service.fetchRooms();
       _isOffline = false;
     } on ChatApiException catch (e) {
@@ -115,6 +156,7 @@ class ChatProvider extends ChangeNotifier {
 
   Future<void> _restoreCachedMessages(int roomId) async {
     if (_messagesByRoom.containsKey(roomId)) return;
+    if (_findRoom(roomId)?.isDm == true) return;
     try {
       final prefs = await SharedPreferences.getInstance();
       final raw = prefs.getString('thepams_chat_cache_room_$roomId');
@@ -134,6 +176,7 @@ class ChatProvider extends ChangeNotifier {
   }
 
   Future<void> _persistCachedMessages(int roomId) async {
+    if (_findRoom(roomId)?.isDm == true) return;
     try {
       final list = _messagesByRoom[roomId]
               ?.where((m) => m.id > 0 && m.sendStatus == ChatSendStatus.sent)
@@ -161,11 +204,12 @@ class ChatProvider extends ChangeNotifier {
       final serverOnly = existing.where((m) => m.id > 0).toList();
       final beforeId =
           loadOlder && serverOnly.isNotEmpty ? serverOnly.first.id : null;
-      final fetched = await _service.fetchMessages(
+      final rawFetched = await _service.fetchMessages(
         roomId,
         beforeId: beforeId,
         limit: 30,
       );
+      final fetched = await _decryptListIfNeeded(roomId, rawFetched);
       if (loadOlder && existing.isNotEmpty) {
         final merged = <int, ChatMessageModel>{
           for (final m in fetched) m.id: m,
@@ -275,12 +319,24 @@ class ChatProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final msg = await _service.sendMessage(
+      final room = _findRoom(roomId);
+      final peerPub = (room != null && room.isDm) ? room.peerPublicKey : null;
+      var wireContent = trimmed;
+      var encrypted = false;
+      if (peerPub != null && peerPub.isNotEmpty) {
+        wireContent = await _e2ee.encryptForPeer(trimmed, peerPub);
+        encrypted = true;
+      }
+      final serverMsg = await _service.sendMessage(
         roomId,
-        content: trimmed,
+        content: wireContent,
         replyToId: replyTo?.id,
+        isEncrypted: encrypted,
       );
-      _replaceMessage(roomId, tempId, msg);
+      final displayMsg = encrypted
+          ? serverMsg.copyWith(content: trimmed)
+          : serverMsg;
+      _replaceMessage(roomId, tempId, displayMsg);
       _isOffline = false;
       unawaited(_persistCachedMessages(roomId));
       return null;
@@ -432,6 +488,72 @@ class ChatProvider extends ChangeNotifier {
       return null;
     } on ChatApiException catch (e) {
       return e.message;
+    }
+  }
+
+  Future<String?> editMessage(int roomId, int messageId, String newContent) async {
+    try {
+      await _service.editMessage(messageId, newContent.trim());
+      final list = _messagesByRoom[roomId];
+      if (list != null) {
+        _messagesByRoom[roomId] = list
+            .map(
+              (m) => m.id == messageId
+                  ? m.copyWith(content: newContent.trim(), editedAt: DateTime.now())
+                  : m,
+            )
+            .toList(growable: false);
+        notifyListeners();
+      }
+      return null;
+    } on ChatApiException catch (e) {
+      return e.message;
+    }
+  }
+
+  Future<void> toggleReaction(int roomId, int messageId, String emoji) async {
+    try {
+      final updated = await _service.toggleReaction(messageId, emoji);
+      final list = _messagesByRoom[roomId];
+      if (list != null) {
+        _messagesByRoom[roomId] = list
+            .map((m) => m.id == messageId ? m.copyWith(reactions: updated) : m)
+            .toList(growable: false);
+        notifyListeners();
+      }
+    } catch (_) {}
+  }
+
+  Future<void> markRoomRead(int roomId) => _service.markRoomRead(roomId);
+  Future<void> notifyTyping(int roomId) => _service.notifyTyping(roomId);
+
+  Future<String?> pinMessage(int roomId, int? messageId) async {
+    try {
+      await _service.pinMessage(roomId, messageId);
+      await refreshRooms();
+      return null;
+    } on ChatApiException catch (e) {
+      return e.message;
+    }
+  }
+
+  Future<String?> setDisappearSeconds(int roomId, int? seconds) async {
+    try {
+      await _service.setDisappearSeconds(roomId, seconds);
+      await refreshRooms();
+      return null;
+    } on ChatApiException catch (e) {
+      return e.message;
+    }
+  }
+
+  Future<void> consumeApiKeyMessage(int roomId, int messageId) async {
+    await _service.consumeApiKeyMessage(messageId);
+    final list = _messagesByRoom[roomId];
+    if (list != null) {
+      _messagesByRoom[roomId] =
+          list.where((m) => m.id != messageId).toList(growable: false);
+      notifyListeners();
     }
   }
 
