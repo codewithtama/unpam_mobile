@@ -253,7 +253,7 @@ function ensureSchema(PDO $pdo): void {
     }
 }
 
-function issueTokenPair(PDO $pdo, array $user, string $jwtSecret): array {
+function issueTokenPair(PDO $pdo, array $user, string $jwtSecret, array $config = []): array {
     $accessToken = createJwt([
         'sub' => (int)$user['id'],
         'nim' => $user['nim'],
@@ -271,6 +271,14 @@ function issueTokenPair(PDO $pdo, array $user, string $jwtSecret): array {
     );
     $stmt->execute([(int)$user['id'], $refreshHash, $expiresAt, $now, $now]);
 
+    $realtime = (!empty($config['pusher_key']) && !empty($config['pusher_cluster']))
+        ? [
+            'provider' => 'pusher',
+            'key' => (string)$config['pusher_key'],
+            'cluster' => (string)$config['pusher_cluster'],
+        ]
+        : null;
+
     return [
         'access_token' => $accessToken,
         'refresh_token' => $rawRefresh,
@@ -280,7 +288,47 @@ function issueTokenPair(PDO $pdo, array $user, string $jwtSecret): array {
             'name' => $user['name'],
             'role' => $user['role'],
         ],
+        'realtime' => $realtime,
     ];
+}
+
+function pusherTrigger(array $config, string $channel, string $event, array $data): void {
+    $appId = (string)($config['pusher_app_id'] ?? '');
+    $key = (string)($config['pusher_key'] ?? '');
+    $secret = (string)($config['pusher_secret'] ?? '');
+    $cluster = (string)($config['pusher_cluster'] ?? '');
+    if ($appId === '' || $key === '' || $secret === '' || $cluster === '' || !function_exists('curl_init')) {
+        return;
+    }
+
+    try {
+        $bodyJson = json_encode([
+            'name' => $event,
+            'channel' => $channel,
+            'data' => json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        if ($bodyJson === false) {
+            return;
+        }
+        $bodyMd5 = md5($bodyJson);
+        $ts = time();
+        $qs = "auth_key=$key&auth_timestamp=$ts&auth_version=1.0&body_md5=$bodyMd5";
+        $path = "/apps/$appId/events";
+        $sig = hash_hmac('sha256', "POST\n$path\n$qs", $secret);
+        $url = "https://api-$cluster.pusher.com$path?$qs&auth_signature=$sig";
+
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [
+            CURLOPT_POST => true,
+            CURLOPT_POSTFIELDS => $bodyJson,
+            CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
+            CURLOPT_CONNECTTIMEOUT => 1,
+            CURLOPT_TIMEOUT => 2,
+            CURLOPT_RETURNTRANSFER => true,
+        ]);
+        @curl_exec($ch);
+        @curl_close($ch);
+    } catch (Throwable $ignored) {}
 }
 
 function requireAuth(PDO $pdo, string $jwtSecret): array {
@@ -577,7 +625,7 @@ if ($method === 'POST' && $path === '/api/v1/auth/session') {
         $dmIns->execute([$nim, "Chat Admin ($name)", $now, $now, $now]);
     }
 
-    jsonResponse(200, issueTokenPair($pdo, $user, $config['jwt_secret']));
+    jsonResponse(200, issueTokenPair($pdo, $user, $config['jwt_secret'], $config));
 }
 
 if ($method === 'POST' && $path === '/api/v1/auth/refresh') {
@@ -608,7 +656,7 @@ if ($method === 'POST' && $path === '/api/v1/auth/refresh') {
         jsonError(401, 'USER_NOT_FOUND', 'User not found.');
     }
 
-    jsonResponse(200, issueTokenPair($pdo, $user, $config['jwt_secret']));
+    jsonResponse(200, issueTokenPair($pdo, $user, $config['jwt_secret'], $config));
 }
 
 if ($method === 'POST' && $path === '/api/v1/auth/admin-elevate') {
@@ -626,7 +674,39 @@ if ($method === 'POST' && $path === '/api/v1/auth/admin-elevate') {
     $upd->execute([$now, (int)$user['id']]);
     $user['role'] = 'admin';
 
-    jsonResponse(200, issueTokenPair($pdo, $user, $config['jwt_secret']));
+    jsonResponse(200, issueTokenPair($pdo, $user, $config['jwt_secret'], $config));
+}
+
+if ($method === 'POST' && $path === '/api/v1/realtime/auth') {
+    $user = requireAuth($pdo, $config['jwt_secret']);
+    $key = (string)($config['pusher_key'] ?? '');
+    $secret = (string)($config['pusher_secret'] ?? '');
+    if ($key === '' || $secret === '') {
+        jsonError(503, 'REALTIME_UNAVAILABLE', 'Realtime service is not configured.');
+    }
+    $body = getJsonBody();
+    $socketId = trim((string)($body['socket_id'] ?? ''));
+    $channelName = trim((string)($body['channel_name'] ?? ''));
+    if ($socketId === '' || $channelName === '') {
+        jsonError(400, 'INVALID_INPUT', 'socket_id and channel_name are required.');
+    }
+    if (preg_match('/^private-room-(\d+)$/', $channelName, $cm)) {
+        $rStmt = $pdo->prepare('SELECT id, type, owner_nim FROM chat_rooms WHERE id = ? LIMIT 1');
+        $rStmt->execute([(int)$cm[1]]);
+        $room = $rStmt->fetch();
+        if (!$room || ($room['type'] === 'dm' && $room['owner_nim'] !== $user['nim'] && $user['role'] !== 'admin')) {
+            jsonError(403, 'FORBIDDEN', 'You do not have access to this channel.');
+        }
+    } elseif ($channelName === 'private-inbox-admin') {
+        if ($user['role'] !== 'admin') {
+            jsonError(403, 'FORBIDDEN', 'Admin only channel.');
+        }
+    } else {
+        jsonError(403, 'FORBIDDEN', 'Unsupported channel.');
+    }
+
+    $sig = hash_hmac('sha256', "$socketId:$channelName", $secret);
+    jsonResponse(200, ['auth' => "$key:$sig"]);
 }
 
 if ($method === 'GET' && $path === '/api/v1/rooms') {
@@ -860,29 +940,33 @@ if (preg_match('#^/api/v1/rooms/(\d+)/messages$#', $path, $m)) {
         $updRoom = $pdo->prepare('UPDATE chat_rooms SET last_message_at = ?, updated_at = ? WHERE id = ?');
         $updRoom->execute([$now, $now, $roomId]);
 
-        jsonResponse(201, [
-            'message' => [
-                'id' => $msgId,
-                'room_id' => $roomId,
-                'sender_id' => (int)$user['id'],
-                'sender_nim' => $user['nim'],
-                'sender_name' => $user['name'],
-                'sender_role' => $user['role'],
-                'reply_to_id' => $replyToId,
-                'reply_to_content' => $replyToContent,
-                'reply_to_sender_name' => $replyToSenderName,
-                'content' => $content,
-                'message_type' => $messageType,
-                'metadata_json' => $metaJson,
-                'is_encrypted' => $isEncrypted,
-                'edited_at' => null,
-                'expires_at' => $expiresAt,
-                'read_at' => null,
-                'reactions' => (object)[],
-                'is_deleted' => 0,
-                'created_at' => $now,
-            ],
-        ]);
+        $msgPayload = [
+            'id' => $msgId,
+            'room_id' => $roomId,
+            'sender_id' => (int)$user['id'],
+            'sender_nim' => $user['nim'],
+            'sender_name' => $user['name'],
+            'sender_role' => $user['role'],
+            'reply_to_id' => $replyToId,
+            'reply_to_content' => $replyToContent,
+            'reply_to_sender_name' => $replyToSenderName,
+            'content' => $content,
+            'message_type' => $messageType,
+            'metadata_json' => $metaJson,
+            'is_encrypted' => $isEncrypted,
+            'edited_at' => null,
+            'expires_at' => $expiresAt,
+            'read_at' => null,
+            'reactions' => (object)[],
+            'is_deleted' => 0,
+            'created_at' => $now,
+        ];
+        pusherTrigger($config, "private-room-$roomId", 'room.message', ['message' => $msgPayload]);
+        if ($room['type'] === 'dm') {
+            pusherTrigger($config, 'private-inbox-admin', 'inbox.updated', ['room_id' => $roomId]);
+        }
+
+        jsonResponse(201, ['message' => $msgPayload]);
     }
 }
 
@@ -941,22 +1025,26 @@ if ($method === 'POST' && preg_match('#^/api/v1/rooms/(\d+)/images$#', $path, $m
     $updRoom = $pdo->prepare('UPDATE chat_rooms SET last_message_at = ?, updated_at = ? WHERE id = ?');
     $updRoom->execute([$now, $now, $roomId]);
 
-    jsonResponse(201, [
-        'message' => [
-            'id' => $msgId,
-            'room_id' => $roomId,
-            'sender_id' => (int)$user['id'],
-            'sender_nim' => $user['nim'],
-            'sender_name' => $user['name'],
-            'sender_role' => $user['role'],
-            'content' => $content,
-            'message_type' => 'image',
-            'metadata_json' => $metaJson,
-            'reactions' => (object)[],
-            'is_deleted' => 0,
-            'created_at' => $now,
-        ],
-    ]);
+    $imgPayload = [
+        'id' => $msgId,
+        'room_id' => $roomId,
+        'sender_id' => (int)$user['id'],
+        'sender_nim' => $user['nim'],
+        'sender_name' => $user['name'],
+        'sender_role' => $user['role'],
+        'content' => $content,
+        'message_type' => 'image',
+        'metadata_json' => $metaJson,
+        'reactions' => (object)[],
+        'is_deleted' => 0,
+        'created_at' => $now,
+    ];
+    pusherTrigger($config, "private-room-$roomId", 'room.message', ['message' => $imgPayload]);
+    if ($room['type'] === 'dm') {
+        pusherTrigger($config, 'private-inbox-admin', 'inbox.updated', ['room_id' => $roomId]);
+    }
+
+    jsonResponse(201, ['message' => $imgPayload]);
 }
 
 if ($method === 'GET' && preg_match('#^/api/v1/media/([a-f0-9]{32}\.(?:jpg|png|webp))$#', $path, $m)) {
@@ -1008,7 +1096,7 @@ if ($method === 'GET' && preg_match('#^/api/v1/media/([a-f0-9]{32}\.(?:jpg|png|w
 if ($method === 'PATCH' && preg_match('#^/api/v1/messages/(\d+)$#', $path, $m)) {
     $msgId = (int)$m[1];
     $user = requireAuth($pdo, $config['jwt_secret']);
-    $stmt = $pdo->prepare('SELECT id, sender_id, message_type, created_at FROM chat_messages WHERE id = ? AND is_deleted = 0 LIMIT 1');
+    $stmt = $pdo->prepare('SELECT id, room_id, sender_id, message_type, created_at FROM chat_messages WHERE id = ? AND is_deleted = 0 LIMIT 1');
     $stmt->execute([$msgId]);
     $msg = $stmt->fetch();
     if (!$msg) {
@@ -1028,6 +1116,7 @@ if ($method === 'PATCH' && preg_match('#^/api/v1/messages/(\d+)$#', $path, $m)) 
     $now = gmdate('Y-m-d H:i:s');
     $upd = $pdo->prepare('UPDATE chat_messages SET content = ?, edited_at = ?, updated_at = ? WHERE id = ?');
     $upd->execute([$content, $now, $now, $msgId]);
+    pusherTrigger($config, 'private-room-' . (int)$msg['room_id'], 'room.updated', ['action' => 'edited', 'id' => $msgId]);
     jsonResponse(200, ['id' => $msgId, 'content' => $content, 'edited_at' => $now]);
 }
 
@@ -1054,6 +1143,12 @@ if ($method === 'POST' && preg_match('#^/api/v1/messages/(\d+)/reactions$#', $pa
     foreach ($sum->fetchAll() as $r) {
         $reactions[$r['emoji']] = (int)$r['cnt'];
     }
+    $rRoomStmt = $pdo->prepare('SELECT room_id FROM chat_messages WHERE id = ? LIMIT 1');
+    $rRoomStmt->execute([$msgId]);
+    $rRoomId = (int)$rRoomStmt->fetchColumn();
+    if ($rRoomId > 0) {
+        pusherTrigger($config, "private-room-$rRoomId", 'room.updated', ['action' => 'reaction', 'id' => $msgId]);
+    }
     jsonResponse(200, ['message_id' => $msgId, 'reactions' => (object)$reactions]);
 }
 
@@ -1065,6 +1160,7 @@ if ($method === 'POST' && preg_match('#^/api/v1/rooms/(\d+)/read$#', $path, $m))
         'UPDATE chat_messages SET read_at = ? WHERE room_id = ? AND sender_id != ? AND read_at IS NULL AND is_deleted = 0'
     );
     $upd->execute([$now, $roomId, (int)$user['id']]);
+    pusherTrigger($config, "private-room-$roomId", 'room.updated', ['action' => 'read', 'room_id' => $roomId]);
     jsonResponse(200, ['read_at' => $now]);
 }
 
@@ -1139,12 +1235,22 @@ if ($method === 'DELETE' && preg_match('#^/api/v1/messages/(\d+)$#', $path, $m))
             ->execute([(int)$msg['room_id'], $msgId]);
         $pdo->prepare('DELETE FROM chat_reactions WHERE message_id = ?')->execute([$msgId]);
         $pdo->prepare('DELETE FROM chat_messages WHERE id = ?')->execute([$msgId]);
+        pusherTrigger($config, 'private-room-' . (int)$msg['room_id'], 'room.deleted', [
+            'id' => $msgId,
+            'room_id' => (int)$msg['room_id'],
+            'hard_deleted' => true,
+        ]);
         jsonResponse(200, ['deleted' => true, 'hard_deleted' => true, 'id' => $msgId]);
     }
 
     $now = gmdate('Y-m-d H:i:s');
     $del = $pdo->prepare('UPDATE chat_messages SET is_deleted = 1, updated_at = ? WHERE id = ?');
     $del->execute([$now, $msgId]);
+    pusherTrigger($config, 'private-room-' . (int)$msg['room_id'], 'room.deleted', [
+        'id' => $msgId,
+        'room_id' => (int)$msg['room_id'],
+        'hard_deleted' => false,
+    ]);
     jsonResponse(200, ['deleted' => true, 'id' => $msgId]);
 }
 
@@ -1297,6 +1403,7 @@ if ($method === 'DELETE' && preg_match('#^/api/v1/admin/rooms/(\d+)/users/(\d+)/
     )->execute([$roomId, $targetUserId]);
     $del = $pdo->prepare('DELETE FROM chat_messages WHERE room_id = ? AND sender_id = ?');
     $del->execute([$roomId, $targetUserId]);
+    pusherTrigger($config, "private-room-$roomId", 'room.updated', ['action' => 'purged', 'room_id' => $roomId]);
     jsonResponse(200, ['purged' => $del->rowCount()]);
 }
 

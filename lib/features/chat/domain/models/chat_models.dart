@@ -7,22 +7,32 @@ class ChatUserSession {
   final String nim;
   final String name;
   final String role;
+  final String? realtimeKey;
+  final String? realtimeCluster;
 
   const ChatUserSession({
     required this.userId,
     required this.nim,
     required this.name,
     required this.role,
+    this.realtimeKey,
+    this.realtimeCluster,
   });
 
   bool get isAdmin => role.toLowerCase() == 'admin';
 
-  factory ChatUserSession.fromJson(Map<String, dynamic> json) {
+  factory ChatUserSession.fromJson(
+    Map<String, dynamic> json, {
+    String? realtimeKey,
+    String? realtimeCluster,
+  }) {
     return ChatUserSession(
       userId: _parseInt(json['id']) ?? 0,
       nim: (json['nim'] ?? '').toString(),
       name: (json['name'] ?? '').toString(),
       role: (json['role'] ?? 'user').toString(),
+      realtimeKey: realtimeKey,
+      realtimeCluster: realtimeCluster,
     );
   }
 }

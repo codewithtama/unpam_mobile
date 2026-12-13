@@ -9,11 +9,14 @@ import '../../../../core/services/storage_service.dart';
 import '../../../ai_assistant/domain/models/ai_model_config.dart';
 import '../../data/chat_e2ee_service.dart';
 import '../../data/chat_service.dart';
+import '../../data/pusher_realtime_client.dart';
 import '../../domain/models/chat_models.dart';
 
 class ChatProvider extends ChangeNotifier {
   final ChatService _service;
   final ChatE2eeService _e2ee;
+  final PusherRealtimeClient _realtime = PusherRealtimeClient();
+  StreamSubscription<PusherEvent>? _realtimeSub;
 
   ChatUserSession? _session;
   List<ChatRoomModel> _rooms = const [];
@@ -132,6 +135,9 @@ class ChatProvider extends ChangeNotifier {
     stopPolling();
     _roomsWatchTimer?.cancel();
     _roomsWatchTimer = null;
+    _realtimeSub?.cancel();
+    _realtimeSub = null;
+    _realtime.dispose();
     return true;
   }
 
@@ -159,6 +165,7 @@ class ChatProvider extends ChangeNotifier {
       _rooms = await _service.fetchRooms();
       _seedSeenRooms(_rooms);
       _startRoomsWatcherIfNeeded();
+      _connectRealtime();
       final grp = groupRoom;
       if (grp != null) {
         unawaited(loadMessages(grp.id));
@@ -298,6 +305,7 @@ class ChatProvider extends ChangeNotifier {
     try {
       _session = await _service.elevateAdmin(passphrase);
       _rooms = await _service.fetchRooms();
+      _connectRealtime();
       _isOffline = false;
       notifyListeners();
       return null;
@@ -403,15 +411,136 @@ class ChatProvider extends ChangeNotifier {
     return _service.fetchMessages(roomId, query: query, limit: 50);
   }
 
+  void reconnectRealtime() => _realtime.reconnectNow();
+
+  void _connectRealtime() {
+    final s = _session;
+    final key = s?.realtimeKey;
+    final cluster = s?.realtimeCluster;
+    if (s == null ||
+        key == null ||
+        key.isEmpty ||
+        cluster == null ||
+        cluster.isEmpty) {
+      return;
+    }
+    _realtimeSub ??= _realtime.events.listen(
+      (evt) => unawaited(handleRealtimeEvent(evt)),
+    );
+    unawaited(
+      _realtime.connect(
+        key: key,
+        cluster: cluster,
+        authProvider: (socketId, channel) => _service.authenticateRealtimeChannel(
+          socketId: socketId,
+          channelName: channel,
+        ),
+      ),
+    );
+    for (final r in _rooms) {
+      _realtime.subscribe('private-room-${r.id}');
+    }
+    if (s.isAdmin) {
+      _realtime.subscribe('private-inbox-admin');
+    }
+  }
+
+  @visibleForTesting
+  Future<void> handleRealtimeEvent(PusherEvent evt) async {
+    if (evt.event == 'inbox.updated') {
+      unawaited(refreshRooms());
+      return;
+    }
+
+    if (evt.event == 'room.updated') {
+      final roomId = _parseRoomId(evt);
+      if (roomId != null && _activeRoomId == roomId) {
+        unawaited(pollNow(roomId));
+      }
+      return;
+    }
+
+    if (evt.event == 'room.deleted') {
+      final roomId = _parseRoomId(evt);
+      final msgId = (evt.data['id'] as num?)?.toInt() ??
+          int.tryParse(evt.data['id']?.toString() ?? '');
+      if (roomId == null || msgId == null) return;
+      final hardDeleted = evt.data['hard_deleted'] == true;
+      final list = _messagesByRoom[roomId];
+      if (list == null) return;
+      if (hardDeleted || _session?.isAdmin != true) {
+        _messagesByRoom[roomId] =
+            list.where((m) => m.id != msgId).toList(growable: false);
+      } else {
+        _messagesByRoom[roomId] = list
+            .map((m) => m.id == msgId ? m.copyWith(isDeleted: true) : m)
+            .toList(growable: false);
+      }
+      notifyListeners();
+      unawaited(_persistCachedMessages(roomId));
+      return;
+    }
+
+    if (evt.event == 'room.message') {
+      final rawMsg = evt.data['message'];
+      if (rawMsg is! Map) return;
+      var msg = ChatMessageModel.fromJson(rawMsg.cast<String, dynamic>());
+      final roomId = msg.roomId;
+      final decrypted = await _decryptListIfNeeded(roomId, [msg]);
+      msg = decrypted.first;
+
+      final existing = _messagesByRoom[roomId] ?? const <ChatMessageModel>[];
+      if (!existing.any((m) => m.id == msg.id)) {
+        final sorted = [...existing, msg]..sort((a, b) => a.id.compareTo(b.id));
+        _messagesByRoom[roomId] = sorted;
+        unawaited(_persistCachedMessages(roomId));
+      }
+      final prevSeen = _lastSeenMessageIdByRoom[roomId] ?? 0;
+      if (msg.id > prevSeen) {
+        _lastSeenMessageIdByRoom[roomId] = msg.id;
+      }
+
+      if (roomId != _activeRoomId && msg.senderId != _session?.userId) {
+        _unreadRoomIds.add(roomId);
+        final room = _findRoom(roomId);
+        final preview = msg.isImageMessage
+            ? '📷 Mengirim gambar'
+            : (msg.isApiKeyGrant ? '🔑 Mengirim API Key' : msg.content);
+        final title = (room?.isDm == true)
+            ? msg.senderName
+            : (room?.title.isNotEmpty == true ? room!.title : 'Grup Komunitas');
+        final body = (room?.isDm == true) ? preview : '${msg.senderName}: $preview';
+        unawaited(
+          NotificationService().showChatMessageNotification(
+            id: 30000 + roomId,
+            title: title,
+            body: body,
+            payload: jsonEncode({'type': 'chat_message', 'room_id': roomId}),
+          ),
+        );
+      }
+      notifyListeners();
+    }
+  }
+
+  int? _parseRoomId(PusherEvent evt) {
+    final fromData = (evt.data['room_id'] as num?)?.toInt() ??
+        int.tryParse(evt.data['room_id']?.toString() ?? '');
+    if (fromData != null) return fromData;
+    final m = RegExp(r'^private-room-(\d+)$').firstMatch(evt.channel);
+    return m != null ? int.tryParse(m.group(1)!) : null;
+  }
+
   void startPollingRoom(int roomId) {
     if (_activeRoomId == roomId && _pollTimer != null) return;
     stopPolling();
     _activeRoomId = roomId;
     _pollTickCount = 0;
+    _realtime.subscribe('private-room-$roomId');
     _markRoomSeenLocally(roomId, notify: true);
     unawaited(loadMessages(roomId));
     _pollTimer = Timer.periodic(
-      const Duration(seconds: 2),
+      Duration(seconds: _realtime.isConnected ? 6 : 2),
       (_) => _pollDelta(roomId),
     );
   }
@@ -869,6 +998,9 @@ class ChatProvider extends ChangeNotifier {
     stopPolling();
     _roomsWatchTimer?.cancel();
     _roomsWatchTimer = null;
+    _realtimeSub?.cancel();
+    _realtimeSub = null;
+    _realtime.dispose();
     super.dispose();
   }
 }

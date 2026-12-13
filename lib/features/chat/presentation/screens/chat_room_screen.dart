@@ -106,6 +106,7 @@ class _ChatRoomViewState extends State<ChatRoomView>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && mounted) {
+      _chatProvider.reconnectRealtime();
       unawaited(_chatProvider.pollNow(widget.room.id));
       unawaited(_chatProvider.refreshRooms());
       if (!_chatProvider.isPollingActiveRoom) {

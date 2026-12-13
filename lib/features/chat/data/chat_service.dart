@@ -101,8 +101,13 @@ class ChatService {
         );
       }
       await _saveTokens(access, refresh);
+      final rt = data['realtime'] is Map
+          ? (data['realtime'] as Map).cast<String, dynamic>()
+          : null;
       return ChatUserSession.fromJson(
         (data['user'] as Map?)?.cast<String, dynamic>() ?? const {},
+        realtimeKey: rt?['key']?.toString(),
+        realtimeCluster: rt?['cluster']?.toString(),
       );
     } on DioException catch (e) {
       throw _mapDioError(e);
@@ -127,11 +132,38 @@ class ChatService {
       if (access.isNotEmpty && refresh.isNotEmpty) {
         await _saveTokens(access, refresh);
       }
+      final rt = data['realtime'] is Map
+          ? (data['realtime'] as Map).cast<String, dynamic>()
+          : null;
       return ChatUserSession.fromJson(
         (data['user'] as Map?)?.cast<String, dynamic>() ?? const {},
+        realtimeKey: rt?['key']?.toString(),
+        realtimeCluster: rt?['cluster']?.toString(),
       );
     } on DioException catch (e) {
       throw _mapDioError(e);
+    }
+  }
+
+  Future<String?> authenticateRealtimeChannel({
+    required String socketId,
+    required String channelName,
+  }) async {
+    try {
+      final res = await _authorizedRequest<Map<String, dynamic>>(() async {
+        final token = await _secureStorage.read(key: _accessTokenKey);
+        return _dio.post<Map<String, dynamic>>(
+          '/api/v1/realtime/auth',
+          data: {
+            'socket_id': socketId,
+            'channel_name': channelName,
+          },
+          options: Options(headers: {'Authorization': 'Bearer $token'}),
+        );
+      });
+      return res.data?['auth']?.toString();
+    } catch (_) {
+      return null;
     }
   }
 
