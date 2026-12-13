@@ -408,6 +408,27 @@ class ChatProvider extends ChangeNotifier {
     }
   }
 
+  Future<String?> demoteAdmin() async {
+    try {
+      _session = await _service.demoteAdmin();
+      _messagesByRoom.clear();
+      _softDeletedMessageIdsByRoom.clear();
+      _rooms = await _decryptRoomPreviews(await _service.fetchRooms());
+      _seedSeenRooms(_rooms);
+      final grp = groupRoom;
+      if (grp != null) {
+        unawaited(loadMessages(grp.id));
+      }
+      _isOffline = false;
+      notifyListeners();
+      return null;
+    } on ChatApiException catch (e) {
+      return e.message;
+    } catch (e) {
+      return 'Gagal keluar dari mode Admin: $e';
+    }
+  }
+
   Future<void> _restoreCachedMessages(int roomId) async {
     if (_messagesByRoom.containsKey(roomId)) return;
     if (_findRoom(roomId)?.isDm == true) return;

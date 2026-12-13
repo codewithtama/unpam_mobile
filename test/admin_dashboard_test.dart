@@ -181,6 +181,8 @@ void main() {
     expect(provider.blockReason, 'Diblokir karena spam');
     expect(provider.session, isNull);
   });
+
+  _registerDemoteTests();
 }
 
 class _BlockedHeartbeatChatService extends ChatService {
@@ -210,4 +212,76 @@ class _BlockedHeartbeatChatService extends ChatService {
   }) async {
     throw const ChatApiException('USER_BLOCKED', 'Diblokir karena spam');
   }
+}
+
+void _registerDemoteTests() {
+  test('ChatProvider.demoteAdmin resets isAdmin to false and clears messages',
+      () async {
+    final service = _DemoteTestChatService();
+    final provider = ChatProvider(service, enableRoomsWatcher: false);
+    await provider.initialize(nim: '00000001', name: 'Admin');
+    await provider.loadMessages(1);
+
+    expect(provider.session?.isAdmin, isTrue);
+    expect(provider.messagesFor(1), isNotEmpty);
+
+    final err = await provider.demoteAdmin();
+    expect(err, isNull);
+    expect(provider.session?.isAdmin, isFalse);
+
+    provider.dispose();
+  });
+}
+
+class _DemoteTestChatService extends ChatService {
+  @override
+  Future<ChatUserSession> ensureSession({
+    required String nim,
+    required String name,
+    String? publicKey,
+  }) async {
+    return const ChatUserSession(
+      userId: 1,
+      nim: '00000001',
+      name: 'Admin',
+      role: 'admin',
+    );
+  }
+
+  @override
+  Future<ChatUserSession> demoteAdmin() async {
+    return const ChatUserSession(
+      userId: 1,
+      nim: '00000001',
+      name: 'Admin',
+      role: 'user',
+    );
+  }
+
+  @override
+  Future<List<ChatRoomModel>> fetchRooms() async => const [
+        ChatRoomModel(id: 1, type: 'group', title: 'Komunitas'),
+      ];
+
+  @override
+  Future<List<ChatMessageModel>> fetchMessages(
+    int roomId, {
+    int? afterId,
+    int? beforeId,
+    String? query,
+    int limit = 30,
+  }) async =>
+      [
+        ChatMessageModel(
+          id: 10,
+          roomId: roomId,
+          senderId: 2,
+          senderNim: '20240001',
+          senderName: 'User',
+          senderRole: 'user',
+          content: 'Halo',
+          messageType: 'text',
+          createdAt: DateTime.utc(2026, 12, 13),
+        ),
+      ];
 }

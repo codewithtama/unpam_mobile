@@ -86,6 +86,37 @@ class _ChatHubScreenState extends State<ChatHubScreen> {
     controller.dispose();
   }
 
+  Future<void> _confirmExitAdminMode() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Keluar dari Mode Admin?'),
+        content: const Text(
+          'Anda akan kembali ke mode pengguna biasa dan fitur Admin akan disembunyikan.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppTheme.dangerRed),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Keluar'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final err = await context.read<ChatProvider>().demoteAdmin();
+    if (!mounted) return;
+    if (err != null) {
+      ThePamsToast.error(context, err);
+    } else {
+      ThePamsToast.success(context, 'Berhasil keluar dari Mode Admin.');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
@@ -100,7 +131,8 @@ class _ChatHubScreenState extends State<ChatHubScreen> {
         backgroundColor: colors.headerSurface,
         foregroundColor: Colors.white,
         title: GestureDetector(
-          onLongPress: _showAdminPassphraseDialog,
+          onLongPress:
+              isAdmin ? _confirmExitAdminMode : _showAdminPassphraseDialog,
           child: Row(
             children: [
               const Text(
@@ -109,19 +141,22 @@ class _ChatHubScreenState extends State<ChatHubScreen> {
               ),
               if (isAdmin) ...[
                 const SizedBox(width: 8),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: colors.headerChipBg,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: const Text(
-                    'ADMIN',
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w800,
-                      color: Colors.white,
+                GestureDetector(
+                  onTap: _confirmExitAdminMode,
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: colors.headerChipBg,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: const Text(
+                      'ADMIN',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                        color: Colors.white,
+                      ),
                     ),
                   ),
                 ),

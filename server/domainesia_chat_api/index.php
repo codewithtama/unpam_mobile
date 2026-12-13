@@ -764,6 +764,16 @@ if ($method === 'POST' && $path === '/api/v1/auth/admin-elevate') {
     jsonResponse(200, issueTokenPair($pdo, $user, $config['jwt_secret'], $config));
 }
 
+if ($method === 'POST' && $path === '/api/v1/auth/admin-demote') {
+    $user = requireAuth($pdo, $config['jwt_secret']);
+    $now = gmdate('Y-m-d H:i:s');
+    $upd = $pdo->prepare("UPDATE chat_users SET role = 'user', updated_at = ? WHERE id = ?");
+    $upd->execute([$now, (int)$user['id']]);
+    $user['role'] = 'user';
+
+    jsonResponse(200, issueTokenPair($pdo, $user, $config['jwt_secret'], $config));
+}
+
 if ($method === 'POST' && $path === '/api/v1/realtime/auth') {
     $user = requireAuth($pdo, $config['jwt_secret']);
     $key = (string)($config['pusher_key'] ?? '');

@@ -145,6 +145,36 @@ class ChatService {
     }
   }
 
+  Future<ChatUserSession> demoteAdmin() async {
+    try {
+      final res = await _authorizedRequest<Map<String, dynamic>>(
+        () async {
+          final token = await _secureStorage.read(key: _accessTokenKey);
+          return _dio.post<Map<String, dynamic>>(
+            '/api/v1/auth/admin-demote',
+            options: Options(headers: {'Authorization': 'Bearer $token'}),
+          );
+        },
+      );
+      final data = res.data ?? const <String, dynamic>{};
+      final access = (data['access_token'] ?? '').toString();
+      final refresh = (data['refresh_token'] ?? '').toString();
+      if (access.isNotEmpty && refresh.isNotEmpty) {
+        await _saveTokens(access, refresh);
+      }
+      final rt = data['realtime'] is Map
+          ? (data['realtime'] as Map).cast<String, dynamic>()
+          : null;
+      return ChatUserSession.fromJson(
+        (data['user'] as Map?)?.cast<String, dynamic>() ?? const {},
+        realtimeKey: rt?['key']?.toString(),
+        realtimeCluster: rt?['cluster']?.toString(),
+      );
+    } on DioException catch (e) {
+      throw _mapDioError(e);
+    }
+  }
+
   Future<String?> authenticateRealtimeChannel({
     required String socketId,
     required String channelName,

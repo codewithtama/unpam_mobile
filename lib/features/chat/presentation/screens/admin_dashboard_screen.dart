@@ -219,6 +219,38 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
     }
   }
 
+  Future<void> _confirmExitAdminMode() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Keluar dari Mode Admin?'),
+        content: const Text(
+          'Anda akan kembali ke mode pengguna biasa dan fitur Admin akan disembunyikan.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppTheme.dangerRed),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Keluar'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final err = await context.read<ChatProvider>().demoteAdmin();
+    if (!mounted) return;
+    if (err != null) {
+      ThePamsToast.error(context, err);
+    } else {
+      ThePamsToast.success(context, 'Berhasil keluar dari Mode Admin.');
+      Navigator.of(context).pop();
+    }
+  }
+
   List<AdminDashboardUser> _filteredUsers(List<AdminDashboardUser> users) {
     final q = _searchQuery.trim().toLowerCase();
     return users.where((u) {
@@ -250,6 +282,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
           style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
         ),
         actions: [
+          IconButton(
+            tooltip: 'Keluar Mode Admin',
+            onPressed: _confirmExitAdminMode,
+            icon: const Icon(Icons.logout_rounded),
+          ),
           IconButton(
             tooltip: 'Muat ulang',
             onPressed: () => _loadDashboard(),
