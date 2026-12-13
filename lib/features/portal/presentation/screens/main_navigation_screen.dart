@@ -18,6 +18,7 @@ import '../../../ai_assistant/presentation/providers/ai_provider.dart';
 import '../../../ai_assistant/presentation/screens/ai_assistant_screen.dart';
 import '../../../ai_assistant/presentation/screens/ai_paraphrase_screen.dart';
 import '../../../auth/presentation/widgets/biometric_vault_sheet.dart';
+import '../../../chat/presentation/providers/chat_provider.dart';
 import '../../../chat/presentation/screens/chat_hub_screen.dart';
 import '../../../home/presentation/screens/home_dashboard_screen.dart';
 import '../../../mentari/domain/models/mentari_module_model.dart';
@@ -137,6 +138,8 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
       _mountedTabs.add(clamped);
       _currentNavIndex = clamped;
     });
+    const labels = ['Beranda', 'Jadwal', 'Presensi', 'Profil', 'Chat'];
+    context.read<ChatProvider>().reportActivity(activity: labels[clamped]);
   }
 
   @override

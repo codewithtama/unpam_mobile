@@ -4,6 +4,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:provider/provider.dart';
+import '../../../chat/presentation/providers/chat_provider.dart';
 import '../../../../core/network/cloudflare_clearance_modal.dart';
 import '../../../../core/services/file_download_service.dart';
 import '../../../../core/services/storage_service.dart';
@@ -125,6 +126,11 @@ class _MentariNativeAssignmentScreenState
     _titleController.text = 'Jawaban ${widget.module.name}';
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      context.read<ChatProvider>().reportActivity(
+            activity: 'Tugas',
+            course: widget.courseTitle,
+            section: widget.sectionTitle,
+          );
       _hydrateStudentMetadata();
       if (widget.autoStartAiSolve && !_isSubmitted) {
         _autoSolveAndSubmitWithAi();

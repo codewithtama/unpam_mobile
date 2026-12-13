@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import '../../../chat/presentation/providers/chat_provider.dart';
 import '../../../../core/constants/api_constants.dart';
 import '../../../../core/network/cloudflare_clearance_modal.dart';
 import '../../../../core/widgets/liquid_glass.dart';
@@ -87,6 +88,14 @@ class _MentariNativeQuizScreenState extends State<MentariNativeQuizScreen> {
     _remainingSeconds =
         (widget.module.quizDurationMinutes * 60).clamp(0, 86400);
     _loadQuestions();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      context.read<ChatProvider>().reportActivity(
+            activity: 'Kuis / Ujian',
+            course: widget.courseTitle,
+            section: widget.sectionTitle,
+          );
+    });
   }
 
   @override

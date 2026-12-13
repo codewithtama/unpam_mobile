@@ -557,6 +557,22 @@ class ChatProvider extends ChangeNotifier {
     }
   }
 
+  Future<void> reportActivity({
+    required String activity,
+    String? course,
+    String? section,
+  }) async {
+    if (_session == null) return;
+    await _service.sendPresenceHeartbeat(
+      activity: activity,
+      course: course,
+      section: section,
+    );
+  }
+
+  Future<AdminDashboardData> fetchAdminDashboard() =>
+      _service.fetchAdminDashboard();
+
   Future<bool> applyApiKeyGrant(
     ApiKeyGrantPayload payload,
     StorageService storage,

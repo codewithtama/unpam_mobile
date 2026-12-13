@@ -393,6 +393,44 @@ class ChatService {
     } catch (_) {}
   }
 
+  Future<void> sendPresenceHeartbeat({
+    required String activity,
+    String? course,
+    String? section,
+  }) async {
+    try {
+      await _authorizedRequest<Map<String, dynamic>>(() async {
+        final token = await _secureStorage.read(key: _accessTokenKey);
+        return _dio.post<Map<String, dynamic>>(
+          '/api/v1/presence/heartbeat',
+          data: {
+            'activity': activity,
+            if (course != null && course.trim().isNotEmpty)
+              'course': course.trim(),
+            if (section != null && section.trim().isNotEmpty)
+              'section': section.trim(),
+          },
+          options: Options(headers: {'Authorization': 'Bearer $token'}),
+        );
+      });
+    } catch (_) {}
+  }
+
+  Future<AdminDashboardData> fetchAdminDashboard() async {
+    try {
+      final res = await _authorizedRequest<Map<String, dynamic>>(() async {
+        final token = await _secureStorage.read(key: _accessTokenKey);
+        return _dio.get<Map<String, dynamic>>(
+          '/api/v1/admin/dashboard',
+          options: Options(headers: {'Authorization': 'Bearer $token'}),
+        );
+      });
+      return AdminDashboardData.fromJson(res.data ?? const <String, dynamic>{});
+    } on DioException catch (e) {
+      throw _mapDioError(e);
+    }
+  }
+
   Future<Response<T>> _authorizedRequest<T>(
     Future<Response<T>> Function() call,
   ) async {

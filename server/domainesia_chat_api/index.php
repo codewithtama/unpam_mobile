@@ -138,6 +138,9 @@ function ensureSchema(PDO $pdo): void {
             muted_until DATETIME NULL,
             public_key VARCHAR(128) NULL,
             last_seen_at DATETIME NULL,
+            current_activity VARCHAR(120) NULL,
+            current_course VARCHAR(160) NULL,
+            current_section VARCHAR(120) NULL,
             created_at DATETIME NOT NULL,
             updated_at DATETIME NOT NULL
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
@@ -218,6 +221,9 @@ function ensureSchema(PDO $pdo): void {
         "ALTER TABLE chat_users ADD COLUMN muted_until DATETIME NULL AFTER device_secret_hash",
         "ALTER TABLE chat_users ADD COLUMN public_key VARCHAR(128) NULL AFTER muted_until",
         "ALTER TABLE chat_users ADD COLUMN last_seen_at DATETIME NULL AFTER public_key",
+        "ALTER TABLE chat_users ADD COLUMN current_activity VARCHAR(120) NULL AFTER last_seen_at",
+        "ALTER TABLE chat_users ADD COLUMN current_course VARCHAR(160) NULL AFTER current_activity",
+        "ALTER TABLE chat_users ADD COLUMN current_section VARCHAR(120) NULL AFTER current_course",
         "ALTER TABLE chat_rooms ADD COLUMN pinned_message_id BIGINT NULL AFTER title",
         "ALTER TABLE chat_rooms ADD COLUMN disappear_seconds INT NULL AFTER pinned_message_id",
         "ALTER TABLE chat_messages ADD COLUMN reply_to_id BIGINT NULL AFTER sender_id",
@@ -1084,6 +1090,73 @@ if ($method === 'DELETE' && preg_match('#^/api/v1/messages/(\d+)$#', $path, $m))
     $del = $pdo->prepare('UPDATE chat_messages SET is_deleted = 1, updated_at = ? WHERE id = ?');
     $del->execute([$now, $msgId]);
     jsonResponse(200, ['deleted' => true, 'id' => $msgId]);
+}
+
+if ($method === 'POST' && $path === '/api/v1/presence/heartbeat') {
+    $user = requireAuth($pdo, $config['jwt_secret']);
+    $body = getJsonBody();
+    $activity = trim((string)($body['activity'] ?? ''));
+    $course = trim((string)($body['course'] ?? ''));
+    $section = trim((string)($body['section'] ?? ''));
+
+    $activityVal = $activity !== '' ? substr($activity, 0, 120) : null;
+    $courseVal = $course !== '' ? substr($course, 0, 160) : null;
+    $sectionVal = $section !== '' ? substr($section, 0, 120) : null;
+    $now = gmdate('Y-m-d H:i:s');
+
+    $upd = $pdo->prepare(
+        'UPDATE chat_users SET last_seen_at = ?, current_activity = ?, current_course = ?, current_section = ?, updated_at = ? WHERE id = ?'
+    );
+    $upd->execute([$now, $activityVal, $courseVal, $sectionVal, $now, (int)$user['id']]);
+    jsonResponse(200, ['ok' => true]);
+}
+
+if ($method === 'GET' && $path === '/api/v1/admin/dashboard') {
+    $user = requireAuth($pdo, $config['jwt_secret']);
+    if ($user['role'] !== 'admin') {
+        jsonError(403, 'FORBIDDEN', 'Admin only.');
+    }
+
+    $stmt = $pdo->query(
+        'SELECT id, nim, name, role, last_seen_at, current_activity, current_course, current_section, muted_until
+         FROM chat_users
+         ORDER BY last_seen_at DESC, id DESC
+         LIMIT 200'
+    );
+    $rows = $stmt->fetchAll();
+
+    $onlineCutoff = gmdate('Y-m-d H:i:s', time() - 120);
+    $todayPrefix = gmdate('Y-m-d');
+    $onlineCount = 0;
+    $activeMentariCount = 0;
+    $activeTodayCount = 0;
+
+    foreach ($rows as &$r) {
+        $r['id'] = (int)$r['id'];
+        $lastSeen = $r['last_seen_at'] ?? null;
+        $isOnline = $lastSeen !== null && $lastSeen >= $onlineCutoff;
+        $r['is_online'] = $isOnline;
+        if ($isOnline) {
+            $onlineCount++;
+            if (!empty($r['current_section'])) {
+                $activeMentariCount++;
+            }
+        }
+        if ($lastSeen !== null && str_starts_with($lastSeen, $todayPrefix)) {
+            $activeTodayCount++;
+        }
+    }
+    unset($r);
+
+    jsonResponse(200, [
+        'summary' => [
+            'online_count' => $onlineCount,
+            'active_mentari_count' => $activeMentariCount,
+            'active_today_count' => $activeTodayCount,
+            'total_users' => count($rows),
+        ],
+        'users' => $rows,
+    ]);
 }
 
 if ($method === 'POST' && preg_match('#^/api/v1/admin/users/(\d+)/mute$#', $path, $m)) {

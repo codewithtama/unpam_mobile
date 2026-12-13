@@ -325,3 +325,80 @@ DateTime? _parseUtcDate(dynamic raw) {
   final normalized = str.contains('T') ? str : '${str.replaceFirst(' ', 'T')}Z';
   return DateTime.tryParse(normalized)?.toLocal();
 }
+
+class AdminDashboardUser {
+  final int id;
+  final String nim;
+  final String name;
+  final String role;
+  final DateTime? lastSeenAt;
+  final bool isOnline;
+  final String? currentActivity;
+  final String? currentCourse;
+  final String? currentSection;
+  final DateTime? mutedUntil;
+
+  const AdminDashboardUser({
+    required this.id,
+    required this.nim,
+    required this.name,
+    required this.role,
+    this.lastSeenAt,
+    required this.isOnline,
+    this.currentActivity,
+    this.currentCourse,
+    this.currentSection,
+    this.mutedUntil,
+  });
+
+  bool get isAdmin => role.toLowerCase() == 'admin';
+  bool get isInMentari =>
+      currentSection != null && currentSection!.trim().isNotEmpty;
+
+  factory AdminDashboardUser.fromJson(Map<String, dynamic> json) {
+    return AdminDashboardUser(
+      id: _parseInt(json['id']) ?? 0,
+      nim: (json['nim'] ?? '').toString(),
+      name: (json['name'] ?? '').toString(),
+      role: (json['role'] ?? 'user').toString(),
+      lastSeenAt: _parseUtcDate(json['last_seen_at']),
+      isOnline: _parseBool(json['is_online']),
+      currentActivity: json['current_activity']?.toString(),
+      currentCourse: json['current_course']?.toString(),
+      currentSection: json['current_section']?.toString(),
+      mutedUntil: _parseUtcDate(json['muted_until']),
+    );
+  }
+}
+
+class AdminDashboardData {
+  final int onlineCount;
+  final int activeMentariCount;
+  final int activeTodayCount;
+  final int totalUsers;
+  final List<AdminDashboardUser> users;
+
+  const AdminDashboardData({
+    required this.onlineCount,
+    required this.activeMentariCount,
+    required this.activeTodayCount,
+    required this.totalUsers,
+    required this.users,
+  });
+
+  factory AdminDashboardData.fromJson(Map<String, dynamic> json) {
+    final summary =
+        (json['summary'] as Map?)?.cast<String, dynamic>() ?? const {};
+    final rawUsers = (json['users'] as List?) ?? const [];
+    return AdminDashboardData(
+      onlineCount: _parseInt(summary['online_count']) ?? 0,
+      activeMentariCount: _parseInt(summary['active_mentari_count']) ?? 0,
+      activeTodayCount: _parseInt(summary['active_today_count']) ?? 0,
+      totalUsers: _parseInt(summary['total_users']) ?? 0,
+      users: rawUsers
+          .whereType<Map>()
+          .map((m) => AdminDashboardUser.fromJson(m.cast<String, dynamic>()))
+          .toList(growable: false),
+    );
+  }
+}

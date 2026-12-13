@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../../chat/presentation/providers/chat_provider.dart';
 import '../../../../core/widgets/liquid_glass.dart';
 import '../../../../theme/app_theme.dart';
 import '../../domain/models/mentari_interactive_models.dart';
@@ -44,6 +45,14 @@ class _MentariNativeQuestionnaireScreenState
   void initState() {
     super.initState();
     _loadQuestionnaire();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      context.read<ChatProvider>().reportActivity(
+            activity: 'Kuesioner',
+            course: widget.courseTitle,
+            section: widget.sectionTitle,
+          );
+    });
   }
 
   @override

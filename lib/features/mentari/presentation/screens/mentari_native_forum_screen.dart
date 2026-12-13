@@ -20,6 +20,7 @@ import '../../../academic/presentation/providers/academic_portal_provider.dart';
 import '../../../ai_assistant/domain/models/ai_message_model.dart';
 import '../../../ai_assistant/presentation/providers/ai_provider.dart';
 import '../../../ai_assistant/presentation/widgets/ai_model_config_sheet.dart';
+import '../../../chat/presentation/providers/chat_provider.dart';
 import '../../data/code_screenshot_renderer.dart';
 import '../../data/mentari_service.dart';
 import '../../domain/models/mentari_interactive_models.dart';
@@ -236,6 +237,14 @@ class _MentariNativeForumScreenState extends State<MentariNativeForumScreen> {
     _activeHighlightReplyId = widget.highlightReplyId;
     _scrollController.addListener(_onScrollChanged);
     _loadForumThread();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      context.read<ChatProvider>().reportActivity(
+            activity: 'Forum Diskusi',
+            course: widget.courseTitle,
+            section: widget.sectionTitle,
+          );
+    });
   }
 
   void _autoExpandHighlightedPost(List<ForumThreadGroup> groups) {

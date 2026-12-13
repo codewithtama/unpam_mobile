@@ -19,6 +19,8 @@ import '../../data/my_unpam_session.dart';
 import '../../domain/models/student_biodata_model.dart';
 import '../providers/academic_portal_provider.dart';
 import '../../../auth/presentation/widgets/biometric_vault_sheet.dart';
+import '../../../chat/presentation/providers/chat_provider.dart';
+import '../../../chat/presentation/screens/admin_dashboard_screen.dart';
 import '../widgets/gpa_chart_card.dart';
 import '../../../../core/widgets/campus_curved_header.dart';
 import '../../../../core/widgets/pastel_card_tone.dart';
@@ -1140,6 +1142,19 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
                     clipBehavior: Clip.antiAlias,
                     child: Column(
                       children: [
+                        if (context.watch<ChatProvider>().session?.isAdmin ??
+                            false) ...[
+                          _ProfileActionTile(
+                            icon: Icons.dashboard_rounded,
+                            title: 'Dashboard Admin',
+                            onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => const AdminDashboardScreen(),
+                              ),
+                            ),
+                          ),
+                          Divider(height: 1, color: colors.border),
+                        ],
                         _ProfileActionTile(
                           icon: Icons.fingerprint_rounded,
                           title: 'Biometric Vault',
