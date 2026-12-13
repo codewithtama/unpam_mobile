@@ -1,0 +1,357 @@
+import 'dart:async';
+import 'dart:math';
+
+import 'package:dio/dio.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+
+import '../domain/models/chat_models.dart';
+
+class ChatApiException implements Exception {
+  final String code;
+  final String message;
+
+  const ChatApiException(this.code, this.message);
+
+  @override
+  String toString() => '$code: $message';
+}
+
+class ChatService {
+  static const String baseUrl = String.fromEnvironment(
+    'CHAT_API_BASE_URL',
+    defaultValue: 'https://dimasalfapratama.cloud/chat-api',
+  );
+
+  static const String _accessTokenKey = 'thepams_chat_access_token_v1';
+  static const String _refreshTokenKey = 'thepams_chat_refresh_token_v1';
+  static const String _deviceSecretKey = 'thepams_chat_device_secret_v1';
+
+  final Dio _dio;
+  final FlutterSecureStorage _secureStorage;
+  Completer<bool>? _refreshInFlight;
+
+  ChatService({
+    Dio? dio,
+    FlutterSecureStorage? secureStorage,
+  })  : _dio = dio ??
+            Dio(
+              BaseOptions(
+                baseUrl: baseUrl,
+                connectTimeout: const Duration(seconds: 12),
+                receiveTimeout: const Duration(seconds: 15),
+                sendTimeout: const Duration(seconds: 15),
+                headers: const {'Accept': 'application/json'},
+              ),
+            ),
+        _secureStorage = secureStorage ?? const FlutterSecureStorage();
+
+  Future<String> _getOrCreateDeviceSecret() async {
+    final existing = await _secureStorage.read(key: _deviceSecretKey);
+    if (existing != null && existing.length >= 16) return existing;
+
+    final rng = Random.secure();
+    const chars =
+        'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+    final secret = List.generate(
+      32,
+      (_) => chars[rng.nextInt(chars.length)],
+    ).join();
+    await _secureStorage.write(key: _deviceSecretKey, value: secret);
+    return secret;
+  }
+
+  Future<void> _saveTokens(String access, String refresh) async {
+    await _secureStorage.write(key: _accessTokenKey, value: access);
+    await _secureStorage.write(key: _refreshTokenKey, value: refresh);
+  }
+
+  Future<String?> getAccessToken() => _secureStorage.read(key: _accessTokenKey);
+
+  String mediaUrl(String filename, int roomId) =>
+      '$baseUrl/api/v1/media/$filename?room_id=$roomId';
+
+  Future<void> clearSession() async {
+    await _secureStorage.delete(key: _accessTokenKey);
+    await _secureStorage.delete(key: _refreshTokenKey);
+  }
+
+  Future<ChatUserSession> ensureSession({
+    required String nim,
+    required String name,
+  }) async {
+    try {
+      final secret = await _getOrCreateDeviceSecret();
+      final res = await _dio.post<Map<String, dynamic>>(
+        '/api/v1/auth/session',
+        data: {
+          'nim': nim.trim(),
+          'name': name.trim(),
+          'device_secret': secret,
+        },
+      );
+      final data = res.data ?? const <String, dynamic>{};
+      final access = (data['access_token'] ?? '').toString();
+      final refresh = (data['refresh_token'] ?? '').toString();
+      if (access.isEmpty || refresh.isEmpty) {
+        throw const ChatApiException(
+          'INVALID_RESPONSE',
+          'Server tidak mengembalikan token sesi.',
+        );
+      }
+      await _saveTokens(access, refresh);
+      return ChatUserSession.fromJson(
+        (data['user'] as Map?)?.cast<String, dynamic>() ?? const {},
+      );
+    } on DioException catch (e) {
+      throw _mapDioError(e);
+    }
+  }
+
+  Future<ChatUserSession> elevateAdmin(String passphrase) async {
+    try {
+      final res = await _authorizedRequest<Map<String, dynamic>>(
+        () async {
+          final token = await _secureStorage.read(key: _accessTokenKey);
+          return _dio.post<Map<String, dynamic>>(
+            '/api/v1/auth/admin-elevate',
+            data: {'passphrase': passphrase},
+            options: Options(headers: {'Authorization': 'Bearer $token'}),
+          );
+        },
+      );
+      final data = res.data ?? const <String, dynamic>{};
+      final access = (data['access_token'] ?? '').toString();
+      final refresh = (data['refresh_token'] ?? '').toString();
+      if (access.isNotEmpty && refresh.isNotEmpty) {
+        await _saveTokens(access, refresh);
+      }
+      return ChatUserSession.fromJson(
+        (data['user'] as Map?)?.cast<String, dynamic>() ?? const {},
+      );
+    } on DioException catch (e) {
+      throw _mapDioError(e);
+    }
+  }
+
+  Future<List<ChatRoomModel>> fetchRooms() async {
+    try {
+      final res = await _authorizedRequest<Map<String, dynamic>>(() async {
+        final token = await _secureStorage.read(key: _accessTokenKey);
+        return _dio.get<Map<String, dynamic>>(
+          '/api/v1/rooms',
+          options: Options(headers: {'Authorization': 'Bearer $token'}),
+        );
+      });
+      final rawList = (res.data?['rooms'] as List?) ?? const [];
+      return rawList
+          .whereType<Map>()
+          .map((m) => ChatRoomModel.fromJson(m.cast<String, dynamic>()))
+          .toList();
+    } on DioException catch (e) {
+      throw _mapDioError(e);
+    }
+  }
+
+  Future<List<ChatMessageModel>> fetchMessages(
+    int roomId, {
+    int? afterId,
+    int? beforeId,
+    String? query,
+    int limit = 30,
+  }) async {
+    try {
+      final res = await _authorizedRequest<Map<String, dynamic>>(() async {
+        final token = await _secureStorage.read(key: _accessTokenKey);
+        return _dio.get<Map<String, dynamic>>(
+          '/api/v1/rooms/$roomId/messages',
+          queryParameters: {
+            'limit': limit,
+            if (afterId != null) 'after_id': afterId,
+            if (beforeId != null) 'before_id': beforeId,
+            if (query != null && query.trim().isNotEmpty) 'q': query.trim(),
+          },
+          options: Options(headers: {'Authorization': 'Bearer $token'}),
+        );
+      });
+      final rawList = (res.data?['messages'] as List?) ?? const [];
+      return rawList
+          .whereType<Map>()
+          .map((m) => ChatMessageModel.fromJson(m.cast<String, dynamic>()))
+          .toList();
+    } on DioException catch (e) {
+      throw _mapDioError(e);
+    }
+  }
+
+  Future<ChatMessageModel> sendMessage(
+    int roomId, {
+    required String content,
+    String messageType = 'text',
+    Map<String, dynamic>? metadata,
+    int? replyToId,
+  }) async {
+    try {
+      final res = await _authorizedRequest<Map<String, dynamic>>(() async {
+        final token = await _secureStorage.read(key: _accessTokenKey);
+        return _dio.post<Map<String, dynamic>>(
+          '/api/v1/rooms/$roomId/messages',
+          data: {
+            'content': content,
+            'message_type': messageType,
+            if (metadata != null) 'metadata': metadata,
+            if (replyToId != null) 'reply_to_id': replyToId,
+          },
+          options: Options(headers: {'Authorization': 'Bearer $token'}),
+        );
+      });
+      final msgMap =
+          (res.data?['message'] as Map?)?.cast<String, dynamic>() ?? const {};
+      return ChatMessageModel.fromJson(msgMap);
+    } on DioException catch (e) {
+      throw _mapDioError(e);
+    }
+  }
+
+  Future<ChatMessageModel> sendImageMessage(
+    int roomId, {
+    required String filePath,
+    String caption = '',
+  }) async {
+    try {
+      final form = FormData.fromMap({
+        'image': await MultipartFile.fromFile(filePath),
+        if (caption.trim().isNotEmpty) 'caption': caption.trim(),
+      });
+      final res = await _authorizedRequest<Map<String, dynamic>>(() async {
+        final token = await _secureStorage.read(key: _accessTokenKey);
+        return _dio.post<Map<String, dynamic>>(
+          '/api/v1/rooms/$roomId/images',
+          data: form,
+          options: Options(headers: {'Authorization': 'Bearer $token'}),
+        );
+      });
+      final msgMap =
+          (res.data?['message'] as Map?)?.cast<String, dynamic>() ?? const {};
+      return ChatMessageModel.fromJson(msgMap);
+    } on DioException catch (e) {
+      throw _mapDioError(e);
+    }
+  }
+
+  Future<void> deleteMessage(int messageId) async {
+    try {
+      await _authorizedRequest<Map<String, dynamic>>(() async {
+        final token = await _secureStorage.read(key: _accessTokenKey);
+        return _dio.delete<Map<String, dynamic>>(
+          '/api/v1/messages/$messageId',
+          options: Options(headers: {'Authorization': 'Bearer $token'}),
+        );
+      });
+    } on DioException catch (e) {
+      throw _mapDioError(e);
+    }
+  }
+
+  Future<void> muteUser(int userId, {required int durationMinutes}) async {
+    try {
+      await _authorizedRequest<Map<String, dynamic>>(() async {
+        final token = await _secureStorage.read(key: _accessTokenKey);
+        return _dio.post<Map<String, dynamic>>(
+          '/api/v1/admin/users/$userId/mute',
+          data: {'duration_minutes': durationMinutes},
+          options: Options(headers: {'Authorization': 'Bearer $token'}),
+        );
+      });
+    } on DioException catch (e) {
+      throw _mapDioError(e);
+    }
+  }
+
+  Future<void> purgeUserMessages(int roomId, int userId) async {
+    try {
+      await _authorizedRequest<Map<String, dynamic>>(() async {
+        final token = await _secureStorage.read(key: _accessTokenKey);
+        return _dio.delete<Map<String, dynamic>>(
+          '/api/v1/admin/rooms/$roomId/users/$userId/messages',
+          options: Options(headers: {'Authorization': 'Bearer $token'}),
+        );
+      });
+    } on DioException catch (e) {
+      throw _mapDioError(e);
+    }
+  }
+
+  Future<Response<T>> _authorizedRequest<T>(
+    Future<Response<T>> Function() call,
+  ) async {
+    try {
+      return await call();
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 401) {
+        final refreshed = await _refreshAccessToken();
+        if (refreshed) {
+          return await call();
+        }
+      }
+      rethrow;
+    }
+  }
+
+  Future<bool> _refreshAccessToken() async {
+    if (_refreshInFlight != null) {
+      return _refreshInFlight!.future;
+    }
+    final completer = Completer<bool>();
+    _refreshInFlight = completer;
+
+    try {
+      final refresh = await _secureStorage.read(key: _refreshTokenKey);
+      if (refresh == null || refresh.isEmpty) {
+        completer.complete(false);
+        return false;
+      }
+      final res = await _dio.post<Map<String, dynamic>>(
+        '/api/v1/auth/refresh',
+        data: {'refresh_token': refresh},
+      );
+      final data = res.data ?? const <String, dynamic>{};
+      final newAccess = (data['access_token'] ?? '').toString();
+      final newRefresh = (data['refresh_token'] ?? '').toString();
+      if (newAccess.isEmpty || newRefresh.isEmpty) {
+        completer.complete(false);
+        return false;
+      }
+      await _saveTokens(newAccess, newRefresh);
+      completer.complete(true);
+      return true;
+    } catch (_) {
+      completer.complete(false);
+      return false;
+    } finally {
+      _refreshInFlight = null;
+    }
+  }
+
+  ChatApiException _mapDioError(DioException e) {
+    final data = e.response?.data;
+    if (data is Map && data['error'] is Map) {
+      final err = data['error'] as Map;
+      return ChatApiException(
+        (err['code'] ?? 'API_ERROR').toString(),
+        (err['message'] ?? 'Terjadi kesalahan pada server chat.').toString(),
+      );
+    }
+    if (e.type == DioExceptionType.connectionTimeout ||
+        e.type == DioExceptionType.receiveTimeout ||
+        e.type == DioExceptionType.connectionError) {
+      return const ChatApiException(
+        'NETWORK_ERROR',
+        'Tidak dapat terhubung ke server chat. Periksa koneksi internet Anda.',
+      );
+    }
+    return ChatApiException(
+      'HTTP_${e.response?.statusCode ?? 0}',
+      e.message ?? 'Gagal menghubungi server chat.',
+    );
+  }
+}

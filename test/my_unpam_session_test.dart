@@ -4,7 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:unpam_mobile/core/constants/api_constants.dart';
-import 'package:unpam_mobile/core/services/my_unpam_session.dart';
+import 'package:unpam_mobile/features/academic/data/my_unpam_session.dart';
 import 'package:unpam_mobile/core/services/storage_service.dart';
 import 'package:unpam_mobile/core/utils/portal_token_utils.dart';
 import 'package:unpam_mobile/features/academic/presentation/widgets/sso_auth_modal.dart';

@@ -1,0 +1,266 @@
+import 'dart:convert';
+
+import '../../../ai_assistant/domain/models/ai_model_config.dart';
+
+class ChatUserSession {
+  final int userId;
+  final String nim;
+  final String name;
+  final String role;
+
+  const ChatUserSession({
+    required this.userId,
+    required this.nim,
+    required this.name,
+    required this.role,
+  });
+
+  bool get isAdmin => role.toLowerCase() == 'admin';
+
+  factory ChatUserSession.fromJson(Map<String, dynamic> json) {
+    return ChatUserSession(
+      userId: (json['id'] as num?)?.toInt() ?? 0,
+      nim: (json['nim'] ?? '').toString(),
+      name: (json['name'] ?? '').toString(),
+      role: (json['role'] ?? 'user').toString(),
+    );
+  }
+}
+
+class ChatRoomModel {
+  final int id;
+  final String type;
+  final String? ownerNim;
+  final String? ownerName;
+  final String title;
+  final String? lastMessagePreview;
+  final DateTime? lastMessageAt;
+
+  const ChatRoomModel({
+    required this.id,
+    required this.type,
+    this.ownerNim,
+    this.ownerName,
+    required this.title,
+    this.lastMessagePreview,
+    this.lastMessageAt,
+  });
+
+  bool get isGroup => type == 'group';
+  bool get isDm => type == 'dm';
+
+  factory ChatRoomModel.fromJson(Map<String, dynamic> json) {
+    return ChatRoomModel(
+      id: (json['id'] as num?)?.toInt() ?? 0,
+      type: (json['type'] ?? 'dm').toString(),
+      ownerNim: json['owner_nim']?.toString(),
+      ownerName: json['owner_name']?.toString(),
+      title: (json['title'] ?? '').toString(),
+      lastMessagePreview: json['last_message_preview']?.toString(),
+      lastMessageAt: _parseUtcDate(json['last_message_at']),
+    );
+  }
+}
+
+class ApiKeyGrantPayload {
+  final String providerId;
+  final String apiKey;
+  final String? note;
+
+  const ApiKeyGrantPayload({
+    required this.providerId,
+    required this.apiKey,
+    this.note,
+  });
+
+  AiProviderType? resolveProvider() {
+    final normalized = providerId.trim().toLowerCase();
+    for (final p in AiProviderType.values) {
+      if (p.name.toLowerCase() == normalized) return p;
+    }
+    return null;
+  }
+
+  String get maskedKey {
+    final trimmed = apiKey.trim();
+    if (trimmed.length <= 8) return '••••••••';
+    return '${trimmed.substring(0, 4)}••••${trimmed.substring(trimmed.length - 4)}';
+  }
+
+  factory ApiKeyGrantPayload.fromJson(Map<String, dynamic> json) {
+    return ApiKeyGrantPayload(
+      providerId: (json['provider_id'] ?? '').toString(),
+      apiKey: (json['api_key'] ?? '').toString(),
+      note: json['note']?.toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'provider_id': providerId,
+        'api_key': apiKey,
+        if (note != null && note!.trim().isNotEmpty) 'note': note!.trim(),
+      };
+}
+
+class ChatImagePayload {
+  final String filename;
+  final String mime;
+
+  const ChatImagePayload({
+    required this.filename,
+    required this.mime,
+  });
+
+  factory ChatImagePayload.fromJson(Map<String, dynamic> json) {
+    return ChatImagePayload(
+      filename: (json['filename'] ?? '').toString(),
+      mime: (json['mime'] ?? 'image/jpeg').toString(),
+    );
+  }
+}
+
+enum ChatSendStatus { sent, sending, failed }
+
+class ChatMessageModel {
+  final int id;
+  final int roomId;
+  final int senderId;
+  final String senderNim;
+  final String senderName;
+  final String senderRole;
+  final int? replyToId;
+  final String? replyToContent;
+  final String? replyToSenderName;
+  final String content;
+  final String messageType;
+  final ApiKeyGrantPayload? apiKeyGrant;
+  final ChatImagePayload? imagePayload;
+  final bool isDeleted;
+  final DateTime createdAt;
+  final ChatSendStatus sendStatus;
+
+  const ChatMessageModel({
+    required this.id,
+    required this.roomId,
+    required this.senderId,
+    required this.senderNim,
+    required this.senderName,
+    required this.senderRole,
+    this.replyToId,
+    this.replyToContent,
+    this.replyToSenderName,
+    required this.content,
+    required this.messageType,
+    this.apiKeyGrant,
+    this.imagePayload,
+    this.isDeleted = false,
+    required this.createdAt,
+    this.sendStatus = ChatSendStatus.sent,
+  });
+
+  bool get isAdminSender => senderRole.toLowerCase() == 'admin';
+  bool get isApiKeyGrant => messageType == 'api_key_grant' && apiKeyGrant != null;
+  bool get isImageMessage =>
+      messageType == 'image' &&
+      imagePayload != null &&
+      imagePayload!.filename.isNotEmpty;
+
+  ChatMessageModel copyWith({
+    int? id,
+    ChatSendStatus? sendStatus,
+  }) {
+    return ChatMessageModel(
+      id: id ?? this.id,
+      roomId: roomId,
+      senderId: senderId,
+      senderNim: senderNim,
+      senderName: senderName,
+      senderRole: senderRole,
+      replyToId: replyToId,
+      replyToContent: replyToContent,
+      replyToSenderName: replyToSenderName,
+      content: content,
+      messageType: messageType,
+      apiKeyGrant: apiKeyGrant,
+      imagePayload: imagePayload,
+      isDeleted: isDeleted,
+      createdAt: createdAt,
+      sendStatus: sendStatus ?? this.sendStatus,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'room_id': roomId,
+        'sender_id': senderId,
+        'sender_nim': senderNim,
+        'sender_name': senderName,
+        'sender_role': senderRole,
+        if (replyToId != null) 'reply_to_id': replyToId,
+        if (replyToContent != null) 'reply_to_content': replyToContent,
+        if (replyToSenderName != null)
+          'reply_to_sender_name': replyToSenderName,
+        'content': content,
+        'message_type': messageType,
+        if (apiKeyGrant != null) 'metadata_json': apiKeyGrant!.toJson(),
+        if (imagePayload != null)
+          'metadata_json': {
+            'filename': imagePayload!.filename,
+            'mime': imagePayload!.mime,
+          },
+        'is_deleted': isDeleted ? 1 : 0,
+        'created_at': createdAt.toUtc().toIso8601String(),
+      };
+
+  factory ChatMessageModel.fromJson(Map<String, dynamic> json) {
+    final msgType = (json['message_type'] ?? 'text').toString();
+    Map<String, dynamic>? metaMap;
+    final rawMeta = json['metadata_json'];
+    if (rawMeta is String && rawMeta.trim().isNotEmpty) {
+      try {
+        final decoded = jsonDecode(rawMeta);
+        if (decoded is Map<String, dynamic>) {
+          metaMap = decoded;
+        }
+      } catch (_) {}
+    } else if (rawMeta is Map<String, dynamic>) {
+      metaMap = rawMeta;
+    }
+
+    ApiKeyGrantPayload? grant;
+    ChatImagePayload? image;
+    if (metaMap != null) {
+      if (msgType == 'api_key_grant') {
+        grant = ApiKeyGrantPayload.fromJson(metaMap);
+      } else if (msgType == 'image') {
+        image = ChatImagePayload.fromJson(metaMap);
+      }
+    }
+
+    return ChatMessageModel(
+      id: (json['id'] as num?)?.toInt() ?? 0,
+      roomId: (json['room_id'] as num?)?.toInt() ?? 0,
+      senderId: (json['sender_id'] as num?)?.toInt() ?? 0,
+      senderNim: (json['sender_nim'] ?? '').toString(),
+      senderName: (json['sender_name'] ?? '').toString(),
+      senderRole: (json['sender_role'] ?? 'user').toString(),
+      replyToId: (json['reply_to_id'] as num?)?.toInt(),
+      replyToContent: json['reply_to_content']?.toString(),
+      replyToSenderName: json['reply_to_sender_name']?.toString(),
+      content: (json['content'] ?? '').toString(),
+      messageType: msgType,
+      apiKeyGrant: grant,
+      imagePayload: image,
+      isDeleted: (json['is_deleted'] == 1 || json['is_deleted'] == true),
+      createdAt: _parseUtcDate(json['created_at']) ?? DateTime.now(),
+    );
+  }
+}
+
+DateTime? _parseUtcDate(dynamic raw) {
+  if (raw == null) return null;
+  final str = raw.toString().trim();
+  if (str.isEmpty) return null;
+  final normalized = str.contains('T') ? str : '${str.replaceFirst(' ', 'T')}Z';
+  return DateTime.tryParse(normalized)?.toLocal();
+}

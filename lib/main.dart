@@ -14,6 +14,8 @@ import 'core/services/background_watcher_service.dart';
 import 'core/services/notification_service.dart';
 import 'features/ai_assistant/presentation/providers/ai_provider.dart';
 import 'features/auth/presentation/providers/biometric_provider.dart';
+import 'features/chat/data/chat_service.dart';
+import 'features/chat/presentation/providers/chat_provider.dart';
 import 'features/academic/data/academic_portal_service.dart';
 import 'features/academic/data/my_unpam_refresher.dart';
 import 'features/academic/data/my_unpam_session.dart';
@@ -87,6 +89,9 @@ void main() async {
         ),
         ChangeNotifierProvider(
           create: (_) => MentariProvider(mentariService, storage),
+        ),
+        ChangeNotifierProvider(
+          create: (_) => ChatProvider(ChatService()),
         ),
         Provider<MentariWebFetcher>.value(value: mentariFetcher),
       ],

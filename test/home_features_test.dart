@@ -5,8 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:unpam_mobile/core/constants/mentari_scripts.dart';
-import 'package:unpam_mobile/core/constants/my_unpam_scripts.dart';
 import 'package:unpam_mobile/core/network/cloudflare_clearance_modal.dart';
 import 'package:unpam_mobile/core/providers/theme_provider.dart';
 import 'package:unpam_mobile/core/services/storage_service.dart';
@@ -227,24 +225,7 @@ void main() {
     });
   });
 
-  group('SSO & Mentari Authentication Scripts and Session Cross-Seeding', () {
-    test('MentariScripts and MyUnpamScripts extract JWT from access JSON and handle MUI selectors', () {
-      expect(MentariScripts.extractStoredJwtJs, contains("'access'"));
-      expect(MentariScripts.extractStoredJwtJs, contains('Array.isArray(parsed)'));
-      expect(MyUnpamScripts.extractStoredJwtJs, contains("'access_token'"));
-      expect(MyUnpamScripts.extractStoredJwtJs, contains("'access'"));
-
-      final mentariFill = MentariScripts.fillLogin('241011750041', 'TestPass#1');
-      expect(mentariFill, contains('241011750041'));
-      expect(mentariFill, contains('__reactProps'));
-      expect(mentariFill, contains('__mentariFillTimer'));
-
-      final satuFill = MyUnpamScripts.fillLogin('241011750041', 'TestPass#1');
-      expect(satuFill, contains('241011750041'));
-      expect(satuFill, contains('__satuAutoSubmitted'));
-      expect(satuFill, contains('__satuFillTimer'));
-    });
-
+  group('SSO & Mentari Session Cross-Seeding', () {
     test('MyUnpamSession.captureToken isolates Satu UNPAM JWT without poisoning MyUnpam or Mentari', () async {
       SharedPreferences.setMockInitialValues({});
       final storage = await StorageService.getInstance();

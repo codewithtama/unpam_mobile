@@ -47,6 +47,11 @@ class PortalBottomNav extends StatelessWidget {
       activeIcon: Icons.person_rounded,
       label: 'Profile',
     ),
+    PortalNavTab(
+      icon: Icons.chat_bubble_outline_rounded,
+      activeIcon: Icons.chat_bubble_rounded,
+      label: 'Chat',
+    ),
   ];
 
   @override

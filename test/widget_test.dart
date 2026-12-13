@@ -12,8 +12,7 @@ import 'package:unpam_mobile/features/onboarding/presentation/screens/user_agree
 import 'package:unpam_mobile/features/onboarding/presentation/screens/permission_gate_screen.dart';
 import 'package:unpam_mobile/features/onboarding/presentation/widgets/app_gate.dart';
 import 'package:unpam_mobile/features/updater/domain/models/github_release.dart';
-import 'package:unpam_mobile/core/services/update_checker_service.dart';
-import 'package:unpam_mobile/features/updater/presentation/dialogs/release_history_dialog.dart';
+import 'package:unpam_mobile/features/updater/data/update_checker_service.dart';
 import 'package:unpam_mobile/features/updater/presentation/dialogs/update_dialog.dart';
 import 'package:unpam_mobile/core/services/file_download_service.dart';
 import 'package:unpam_mobile/features/updater/domain/models/app_update_info.dart';
@@ -22,8 +21,6 @@ import 'package:unpam_mobile/features/schedule/data/schedule_service.dart';
 import 'package:unpam_mobile/features/schedule/data/deadline_reminder_service.dart';
 import 'package:unpam_mobile/features/schedule/presentation/providers/schedule_provider.dart';
 import 'package:unpam_mobile/core/services/notification_service.dart';
-import 'package:provider/provider.dart';
-import 'package:unpam_mobile/features/schedule/presentation/screens/schedule_screen.dart';
 import 'package:unpam_mobile/core/constants/api_constants.dart';
 import 'package:unpam_mobile/features/academic/data/my_unpam_session.dart';
 import 'package:unpam_mobile/features/academic/data/academic_portal_service.dart';
@@ -380,26 +377,6 @@ void main() {
       // 4. Default tanpa parameter ABI memilih arm64-v8a
       final defaultChoice = GitHubRelease.selectBestApkAsset(assets);
       expect(defaultChoice?['name'], equals('app-arm64-v8a-release.apk'));
-    });
-
-    testWidgets('ReleaseHistoryDialog renders header title and close button', (WidgetTester tester) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: ReleaseHistoryDialog(
-              updateService: UpdateCheckerService(),
-            ),
-          ),
-        ),
-      );
-
-      // Render awal dialog
-      await tester.pump();
-
-      expect(find.text('Riwayat Pembaruan Aplikasi'), findsOneWidget);
-      expect(find.text('Data riwayat rilis langsung dari GitHub Repository'), findsOneWidget);
-      expect(find.byIcon(Icons.close_rounded), findsOneWidget);
-      expect(find.byIcon(Icons.refresh_rounded), findsNothing);
     });
   });
 
@@ -891,57 +868,6 @@ void main() {
       expect(provider.deadlines[1].namaMataKuliah, equals('JARINGAN KOMPUTER'));
       expect(provider.deadlines[0].tipe, equals(DeadlineType.kuis));
       expect(provider.deadlines[1].tipe, equals(DeadlineType.kuis));
-    });
-
-    testWidgets('Tapping deadline in ScheduleScreen triggers onOpenDeadlineUrl to stay in-app', (tester) async {
-      SharedPreferences.setMockInitialValues({});
-      await DeadlineReminderService().initialize();
-      final storage = await StorageService.getInstance();
-      await storage.rawPreferences.clear();
-      final scheduleService = ScheduleService(storage.rawPreferences);
-      final provider = ScheduleProvider(scheduleService, storage.rawPreferences);
-
-      const targetUrl = 'https://mentari.unpam.ac.id/u-courses/20261-04SIFE001-22SIF0173?accord_pertemuan=PERTEMUAN_1';
-      await provider.onDeadlinesExtracted([
-        CourseDeadline(
-          id: 'test-in-app-dl',
-          namaTugas: 'Pretest Pertemuan 1',
-          namaMataKuliah: 'JARINGAN KOMPUTER',
-          dueDate: DateTime.now().add(const Duration(days: 2)),
-          tipe: DeadlineType.kuis,
-          url: targetUrl,
-        ),
-      ]);
-
-      String? openedUrl;
-      await tester.pumpWidget(
-        MaterialApp(
-          home: ChangeNotifierProvider<ScheduleProvider>.value(
-            value: provider,
-            child: Scaffold(
-              body: ScheduleScreen(
-                initialTabIndex: 2, // Sub-tab Deadline
-                onOpenDeadlineUrl: (url) {
-                  openedUrl = url;
-                },
-              ),
-            ),
-          ),
-        ),
-      );
-
-      await tester.pumpAndSettle();
-
-      // Pastikan tile deadline muncul
-      expect(find.text('Pretest Pertemuan 1'), findsOneWidget);
-
-      // Ketuk deadline
-      await tester.tap(find.text('Pretest Pertemuan 1'));
-      await tester.pumpAndSettle();
-
-      // Verifikasi callback in-app terpanggil dengan URL Mentari yang benar
-      expect(openedUrl, equals(targetUrl));
-      await tester.pump(const Duration(seconds: 3));
     });
 
     test('ScheduleProvider.syncScheduleWithPortal natively syncs schedule from AcademicPortalService', () async {

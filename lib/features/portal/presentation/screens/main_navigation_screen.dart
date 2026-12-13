@@ -18,6 +18,7 @@ import '../../../ai_assistant/presentation/providers/ai_provider.dart';
 import '../../../ai_assistant/presentation/screens/ai_assistant_screen.dart';
 import '../../../ai_assistant/presentation/screens/ai_paraphrase_screen.dart';
 import '../../../auth/presentation/widgets/biometric_vault_sheet.dart';
+import '../../../chat/presentation/screens/chat_hub_screen.dart';
 import '../../../home/presentation/screens/home_dashboard_screen.dart';
 import '../../../mentari/domain/models/mentari_module_model.dart';
 import '../../../mentari/presentation/providers/mentari_provider.dart';
@@ -547,7 +548,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
 
           final tabStack = LiquidGlassBackground(
             child: IndexedStack(
-              index: _currentNavIndex.clamp(0, 3),
+              index: _currentNavIndex.clamp(0, 4),
               children: [
                 // Tab 0: Beranda
                 TickerMode(
@@ -590,6 +591,15 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
                         ),
                       )
                     : const SizedBox.shrink(),
+                // Tab 4: Chat Komunitas & Admin (lazy-mounted + TickerMode)
+                _mountedTabs.contains(4)
+                    ? TickerMode(
+                        enabled: _currentNavIndex == 4,
+                        child: const RepaintBoundary(
+                          child: ChatHubScreen(),
+                        ),
+                      )
+                    : const SizedBox.shrink(),
               ],
             ),
           );
@@ -602,7 +612,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
                     children: [
                       NavigationRail(
                         extended: extendRail,
-                        selectedIndex: _currentNavIndex.clamp(0, 3),
+                        selectedIndex: _currentNavIndex.clamp(0, 4),
                         onDestinationSelected: _selectTab,
                         labelType: extendRail
                             ? NavigationRailLabelType.none
