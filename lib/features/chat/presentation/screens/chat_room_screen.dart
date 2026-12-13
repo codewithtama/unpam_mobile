@@ -727,11 +727,12 @@ class _ChatRoomViewState extends State<ChatRoomView>
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
             child: Row(
               children: [
-                if (widget.room.isDm &&
-                    widget.room.peerPublicKey != null &&
-                    widget.room.peerPublicKey!.isNotEmpty)
+                if (widget.room.isDm)
                   InkWell(
-                    onTap: _showSafetyNumberDialog,
+                    onTap: (widget.room.peerPublicKey != null &&
+                            widget.room.peerPublicKey!.isNotEmpty)
+                        ? _showSafetyNumberDialog
+                        : null,
                     borderRadius: BorderRadius.circular(999),
                     child: Container(
                       padding: const EdgeInsets.symmetric(

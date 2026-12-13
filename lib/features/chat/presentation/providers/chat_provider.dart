@@ -710,24 +710,13 @@ class ChatProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final room = _findRoom(roomId);
-      final peerPub = (room != null && room.isDm) ? room.peerPublicKey : null;
-      var wireContent = trimmed;
-      var encrypted = false;
-      if (peerPub != null && peerPub.isNotEmpty) {
-        wireContent = await _e2ee.encryptForPeer(trimmed, peerPub);
-        encrypted = true;
-      }
       final serverMsg = await _service.sendMessage(
         roomId,
-        content: wireContent,
+        content: trimmed,
         replyToId: replyTo?.id,
-        isEncrypted: encrypted,
+        isEncrypted: false,
       );
-      final displayMsg = encrypted
-          ? serverMsg.copyWith(content: trimmed)
-          : serverMsg;
-      _replaceMessage(roomId, tempId, displayMsg);
+      _replaceMessage(roomId, tempId, serverMsg);
       _isOffline = false;
       unawaited(_persistCachedMessages(roomId));
       return null;
