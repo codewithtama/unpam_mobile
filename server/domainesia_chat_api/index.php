@@ -1121,18 +1121,25 @@ if ($method === 'DELETE' && preg_match('#^/api/v1/messages/(\d+)$#', $path, $m))
     $msgId = (int)$m[1];
     $user = requireAuth($pdo, $config['jwt_secret']);
 
-    $stmt = $pdo->prepare('SELECT id, sender_id, message_type, metadata_json FROM chat_messages WHERE id = ? AND is_deleted = 0 LIMIT 1');
+    $stmt = $pdo->prepare('SELECT id, room_id, sender_id, message_type, metadata_json, is_deleted FROM chat_messages WHERE id = ? LIMIT 1');
     $stmt->execute([$msgId]);
     $msg = $stmt->fetch();
-    if (!$msg) {
+    if (!$msg || ($user['role'] !== 'admin' && (int)$msg['is_deleted'] === 1)) {
         jsonError(404, 'MESSAGE_NOT_FOUND', 'Message not found.');
     }
     if ((int)$msg['sender_id'] !== (int)$user['id'] && $user['role'] !== 'admin') {
         jsonError(403, 'FORBIDDEN', 'You cannot delete this message.');
     }
 
-    if ($msg['message_type'] === 'image' && $user['role'] === 'admin') {
-        unlinkMediaFromMetadata($msg['metadata_json'], $uploadDir);
+    if ($user['role'] === 'admin') {
+        if ($msg['message_type'] === 'image') {
+            unlinkMediaFromMetadata($msg['metadata_json'], $uploadDir);
+        }
+        $pdo->prepare('UPDATE chat_rooms SET pinned_message_id = NULL WHERE id = ? AND pinned_message_id = ?')
+            ->execute([(int)$msg['room_id'], $msgId]);
+        $pdo->prepare('DELETE FROM chat_reactions WHERE message_id = ?')->execute([$msgId]);
+        $pdo->prepare('DELETE FROM chat_messages WHERE id = ?')->execute([$msgId]);
+        jsonResponse(200, ['deleted' => true, 'hard_deleted' => true, 'id' => $msgId]);
     }
 
     $now = gmdate('Y-m-d H:i:s');
@@ -1278,16 +1285,18 @@ if ($method === 'DELETE' && preg_match('#^/api/v1/admin/rooms/(\d+)/users/(\d+)/
     }
 
     $imgStmt = $pdo->prepare(
-        "SELECT metadata_json FROM chat_messages WHERE room_id = ? AND sender_id = ? AND message_type = 'image' AND is_deleted = 0"
+        "SELECT metadata_json FROM chat_messages WHERE room_id = ? AND sender_id = ? AND message_type = 'image'"
     );
     $imgStmt->execute([$roomId, $targetUserId]);
     foreach ($imgStmt->fetchAll() as $row) {
         unlinkMediaFromMetadata($row['metadata_json'], $uploadDir);
     }
 
-    $now = gmdate('Y-m-d H:i:s');
-    $del = $pdo->prepare('UPDATE chat_messages SET is_deleted = 1, updated_at = ? WHERE room_id = ? AND sender_id = ? AND is_deleted = 0');
-    $del->execute([$now, $roomId, $targetUserId]);
+    $pdo->prepare(
+        'DELETE r FROM chat_reactions r INNER JOIN chat_messages m ON m.id = r.message_id WHERE m.room_id = ? AND m.sender_id = ?'
+    )->execute([$roomId, $targetUserId]);
+    $del = $pdo->prepare('DELETE FROM chat_messages WHERE room_id = ? AND sender_id = ?');
+    $del->execute([$roomId, $targetUserId]);
     jsonResponse(200, ['purged' => $del->rowCount()]);
 }
 

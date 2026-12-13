@@ -462,8 +462,15 @@ class ChatProvider extends ChangeNotifier {
       final delta = await _decryptListIfNeeded(roomId, rawDelta);
       _isOffline = false;
       if (delta.isNotEmpty) {
+        final minDeltaId = delta.first.id;
+        final deltaIds = {for (final m in delta) m.id};
         final merged = <int, ChatMessageModel>{
-          for (final m in existing) m.id: m,
+          for (final m in existing)
+            if (!isAdminFullSync ||
+                m.id < 0 ||
+                m.id < minDeltaId ||
+                deltaIds.contains(m.id))
+              m.id: m,
           for (final m in delta) m.id: m,
         };
         final sorted = merged.values.toList()
@@ -654,14 +661,8 @@ class ChatProvider extends ChangeNotifier {
       await _service.deleteMessage(messageId);
       final list = _messagesByRoom[roomId];
       if (list != null) {
-        if (_session?.isAdmin == true) {
-          _messagesByRoom[roomId] = list
-              .map((m) => m.id == messageId ? m.copyWith(isDeleted: true) : m)
-              .toList(growable: false);
-        } else {
-          _messagesByRoom[roomId] =
-              list.where((m) => m.id != messageId).toList(growable: false);
-        }
+        _messagesByRoom[roomId] =
+            list.where((m) => m.id != messageId).toList(growable: false);
         notifyListeners();
         unawaited(_persistCachedMessages(roomId));
       }

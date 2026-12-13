@@ -573,9 +573,9 @@ class _ChatRoomViewState extends State<ChatRoomView> {
                   Icons.delete_outline_rounded,
                   color: AppTheme.dangerRed,
                 ),
-                title: const Text(
-                  'Hapus Pesan',
-                  style: TextStyle(color: AppTheme.dangerRed),
+                title: Text(
+                  isAdmin ? 'Hapus Pesan untuk Semua' : 'Hapus Pesan',
+                  style: const TextStyle(color: AppTheme.dangerRed),
                 ),
                 onTap: () {
                   Navigator.of(ctx).pop();
@@ -589,11 +589,16 @@ class _ChatRoomViewState extends State<ChatRoomView> {
   }
 
   Future<void> _confirmDelete(ChatMessageModel msg) async {
+    final isAdmin = _chatProvider.session?.isAdmin ?? false;
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Hapus Pesan?'),
-        content: const Text('Pesan ini akan dihapus untuk semua peserta.'),
+        content: Text(
+          isAdmin
+              ? 'Pesan ini akan dihapus permanen untuk seluruh pengguna.'
+              : 'Pesan ini akan dihapus untuk semua peserta.',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),

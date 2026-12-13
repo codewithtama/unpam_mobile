@@ -229,8 +229,7 @@ void main() {
     expect(active.isDeleted, isFalse);
   });
 
-  test('Admin deleteMessage keeps message marked isDeleted (Anti-Delete)',
-      () async {
+  test('Admin deleteMessage removes message for everyone', () async {
     final service = _AntiDeleteChatService(isAdmin: true);
     final provider = ChatProvider(service, enableRoomsWatcher: false);
     await provider.initialize(nim: '00000001', name: 'Admin');
@@ -238,9 +237,7 @@ void main() {
 
     expect(provider.messagesFor(1).length, 1);
     await provider.deleteMessage(1, 55);
-    expect(provider.messagesFor(1).length, 1);
-    expect(provider.messagesFor(1).first.isDeleted, isTrue);
-    expect(provider.messagesFor(1).first.content, 'Halo admin');
+    expect(provider.messagesFor(1), isEmpty);
 
     provider.dispose();
   });
