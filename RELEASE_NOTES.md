@@ -1,6 +1,11 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.153 (Terbaru)
+## Versi 1.0.154 (Terbaru)
+- **Dashboard Admin Real-Time:** Memantau pengguna yang sedang online, mata kuliah & pertemuan Mentari yang sedang dikerjakan, pencarian & filter pengguna, serta aksi **Blokir / Buka Blokir (Unblock)** akses aplikasi langsung dari Dashboard Admin.
+- **Notifikasi Chat Masuk (DM & Komunitas):** Notifikasi pop-up (*heads-up*) otomatis saat ada pesan baru di Chat Admin (DM) maupun Grup Komunitas, lengkap dengan badge jumlah belum dibaca di ikon tab Chat dan ketuk notifikasi untuk langsung membuka Chat.
+- **Keamanan & Privasi Admin:** Menyembunyikan ikon Mode Admin dari bilah atas Chat (aktivasi tetap tersedia secara tersembunyi melalui tekan tahan judul `"Chat & Bantuan"`), serta penegakan blokir otomatis sejak startup dan saat berpindah halaman.
+
+## Versi 1.0.153
 - **Chat Komunitas & Private Chat Admin (Anti-Sadap E2EE):** Menambahkan tab **Chat** di bilah navigasi bawah (sebelah Profile) lengkap dengan **Grup Komunitas** dan **Chat Admin (DM)**.
 - **Enkripsi End-to-End (X25519 + AES-256-GCM) & `FLAG_SECURE`:** Private Chat DM terenkripsi *end-to-end* langsung di perangkat, dilengkapi **Kode Verifikasi Keamanan (Safety Number)** dan blokir screenshot/screen-recording saat membuka DM.
 - **Distribusi API Key 1-Tap:** Admin dapat mengirim API Key langsung di DM dan pengguna cukup menekan **"Pasang API Key"** untuk memasangnya otomatis.
