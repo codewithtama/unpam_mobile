@@ -57,6 +57,7 @@ class ChatRoomModel {
   final int? lastSenderId;
   final String? lastSenderName;
   final String? lastMessageType;
+  final int unreadCount;
 
   const ChatRoomModel({
     required this.id,
@@ -77,6 +78,7 @@ class ChatRoomModel {
     this.lastSenderId,
     this.lastSenderName,
     this.lastMessageType,
+    this.unreadCount = 0,
   });
 
   bool get isGroup => type == 'group';
@@ -86,6 +88,7 @@ class ChatRoomModel {
     String? lastMessagePreview,
     int? slowModeSeconds,
     bool? announcementsOnly,
+    int? unreadCount,
   }) {
     return ChatRoomModel(
       id: id,
@@ -106,6 +109,7 @@ class ChatRoomModel {
       lastSenderId: lastSenderId,
       lastSenderName: lastSenderName,
       lastMessageType: lastMessageType,
+      unreadCount: unreadCount ?? this.unreadCount,
     );
   }
 
@@ -129,6 +133,7 @@ class ChatRoomModel {
       lastSenderId: _parseInt(json['last_sender_id']),
       lastSenderName: json['last_sender_name']?.toString(),
       lastMessageType: json['last_message_type']?.toString(),
+      unreadCount: _parseInt(json['unread_count']) ?? 0,
     );
   }
 }
@@ -385,6 +390,7 @@ class ChatMessageModel {
   final DateTime? editedAt;
   final DateTime? expiresAt;
   final DateTime? readAt;
+  final int readCount;
   final Map<String, int> reactions;
   final List<ChatMentionEntry> mentions;
   final bool isDeleted;
@@ -411,6 +417,7 @@ class ChatMessageModel {
     this.editedAt,
     this.expiresAt,
     this.readAt,
+    this.readCount = 0,
     this.reactions = const {},
     this.mentions = const [],
     this.isDeleted = false,
@@ -419,6 +426,7 @@ class ChatMessageModel {
   });
 
   bool get isAdminSender => senderRole.toLowerCase() == 'admin';
+  bool get isReadByOthers => readAt != null || readCount > 0;
 
   bool mentionsUser({int? userId, String? nim, String? name}) {
     for (final m in mentions) {
@@ -454,6 +462,7 @@ class ChatMessageModel {
     ChatPollPayload? pollPayload,
     DateTime? editedAt,
     DateTime? readAt,
+    int? readCount,
     Map<String, int>? reactions,
     bool? isDeleted,
     ChatSendStatus? sendStatus,
@@ -478,6 +487,7 @@ class ChatMessageModel {
       editedAt: editedAt ?? this.editedAt,
       expiresAt: expiresAt,
       readAt: readAt ?? this.readAt,
+      readCount: readCount ?? this.readCount,
       reactions: reactions ?? this.reactions,
       isDeleted: isDeleted ?? this.isDeleted,
       createdAt: createdAt,
@@ -587,6 +597,7 @@ class ChatMessageModel {
       editedAt: _parseUtcDate(json['edited_at']),
       expiresAt: _parseUtcDate(json['expires_at']),
       readAt: _parseUtcDate(json['read_at']),
+      readCount: _parseInt(json['read_count']) ?? 0,
       reactions: parsedReactions,
       mentions: parsedMentions,
       isDeleted: _parseBool(json['is_deleted']),
@@ -892,6 +903,34 @@ class AdminUserDetailData {
           .toList(growable: false),
       riskFlags: rawFlags.map((e) => e.toString()).toList(growable: false),
       createdAt: _parseUtcDate(json['created_at']),
+    );
+  }
+}
+
+class ChatMessageReader {
+  final int userId;
+  final String nim;
+  final String name;
+  final String role;
+  final DateTime? readAt;
+
+  const ChatMessageReader({
+    required this.userId,
+    required this.nim,
+    required this.name,
+    required this.role,
+    this.readAt,
+  });
+
+  bool get isAdmin => role.toLowerCase() == 'admin';
+
+  factory ChatMessageReader.fromJson(Map<String, dynamic> json) {
+    return ChatMessageReader(
+      userId: _parseInt(json['id']) ?? 0,
+      nim: (json['nim'] ?? '').toString(),
+      name: (json['name'] ?? '').toString(),
+      role: (json['role'] ?? 'user').toString(),
+      readAt: _parseUtcDate(json['read_at']),
     );
   }
 }

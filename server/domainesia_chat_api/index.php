@@ -259,6 +259,16 @@ function ensureSchema(PDO $pdo): void {
             INDEX idx_poll_msg (message_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     ");
+    $pdo->exec("
+        CREATE TABLE IF NOT EXISTS chat_room_reads (
+            room_id BIGINT NOT NULL,
+            user_id BIGINT NOT NULL,
+            last_read_message_id BIGINT NOT NULL DEFAULT 0,
+            read_at DATETIME NOT NULL,
+            PRIMARY KEY (room_id, user_id),
+            INDEX idx_room_msg (room_id, last_read_message_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    ");
 
     foreach ([
         "ALTER TABLE chat_users ADD COLUMN muted_until DATETIME NULL AFTER device_secret_hash",
@@ -975,7 +985,7 @@ if ($method === 'GET' && $path === '/api/v1/rooms') {
     $adminInfo = $adminStmt->fetch() ?: ['public_key' => null, 'last_seen_at' => null];
 
     if ($user['role'] === 'admin') {
-        $stmt = $pdo->query("
+        $stmt = $pdo->prepare("
             SELECT r.id, r.type, r.owner_nim, r.title, r.pinned_message_id, r.disappear_seconds, r.slow_mode_seconds, r.announcements_only, r.last_message_at,
                    u.name AS owner_name, u.public_key AS peer_public_key, u.last_seen_at AS peer_last_seen_at,
                    pm.content AS pinned_message_content,
@@ -994,12 +1004,16 @@ if ($method === 'GET' && $path === '/api/v1/rooms') {
                     ORDER BY m.id DESC LIMIT 1) AS last_sender_name,
                    (SELECT m.message_type FROM chat_messages m
                     WHERE m.room_id = r.id AND m.is_deleted = 0
-                    ORDER BY m.id DESC LIMIT 1) AS last_message_type
+                    ORDER BY m.id DESC LIMIT 1) AS last_message_type,
+                   (SELECT COUNT(*) FROM chat_messages um
+                    WHERE um.room_id = r.id AND um.is_deleted = 0 AND um.sender_id != ?
+                      AND um.id > COALESCE((SELECT rr.last_read_message_id FROM chat_room_reads rr WHERE rr.room_id = r.id AND rr.user_id = ? LIMIT 1), 0)) AS unread_count
             FROM chat_rooms r
             LEFT JOIN chat_users u ON u.nim = r.owner_nim
             LEFT JOIN chat_messages pm ON pm.id = r.pinned_message_id AND pm.is_deleted = 0
             ORDER BY CASE WHEN r.type = 'group' THEN 0 ELSE 1 END, r.last_message_at DESC, r.id ASC
         ");
+        $stmt->execute([(int)$user['id'], (int)$user['id']]);
         $rooms = $stmt->fetchAll();
     } else {
         $stmt = $pdo->prepare("
@@ -1021,14 +1035,17 @@ if ($method === 'GET' && $path === '/api/v1/rooms') {
                     ORDER BY m.id DESC LIMIT 1) AS last_sender_name,
                    (SELECT m.message_type FROM chat_messages m
                     WHERE m.room_id = r.id AND m.is_deleted = 0
-                    ORDER BY m.id DESC LIMIT 1) AS last_message_type
+                    ORDER BY m.id DESC LIMIT 1) AS last_message_type,
+                   (SELECT COUNT(*) FROM chat_messages um
+                    WHERE um.room_id = r.id AND um.is_deleted = 0 AND um.sender_id != ?
+                      AND um.id > COALESCE((SELECT rr.last_read_message_id FROM chat_room_reads rr WHERE rr.room_id = r.id AND rr.user_id = ? LIMIT 1), 0)) AS unread_count
             FROM chat_rooms r
             LEFT JOIN chat_users u ON u.nim = r.owner_nim
             LEFT JOIN chat_messages pm ON pm.id = r.pinned_message_id AND pm.is_deleted = 0
             WHERE r.type = 'group' OR r.owner_nim = ?
             ORDER BY CASE WHEN r.type = 'group' THEN 0 ELSE 1 END, r.id ASC
         ");
-        $stmt->execute([$user['nim']]);
+        $stmt->execute([(int)$user['id'], (int)$user['id'], $user['nim']]);
         $rooms = $stmt->fetchAll();
     }
 
@@ -1040,6 +1057,7 @@ if ($method === 'GET' && $path === '/api/v1/rooms') {
         $r['announcements_only'] = (bool)((int)($r['announcements_only'] ?? 0));
         $r['last_message_id'] = $r['last_message_id'] !== null ? (int)$r['last_message_id'] : null;
         $r['last_sender_id'] = $r['last_sender_id'] !== null ? (int)$r['last_sender_id'] : null;
+        $r['unread_count'] = (int)($r['unread_count'] ?? 0);
         if ($user['role'] !== 'admin' && $r['type'] === 'dm') {
             $r['peer_public_key'] = $adminInfo['public_key'];
             $r['peer_last_seen_at'] = $adminInfo['last_seen_at'];
@@ -1169,7 +1187,9 @@ if (preg_match('#^/api/v1/rooms/(\d+)/messages$#', $path, $m)) {
                    m.metadata_json, m.is_encrypted, m.edited_at, m.expires_at, m.read_at,
                    m.is_deleted, m.created_at,
                    u.nim AS sender_nim, u.name AS sender_name, u.role AS sender_role,
-                   rm.content AS reply_to_content, ru.name AS reply_to_sender_name
+                   rm.content AS reply_to_content, ru.name AS reply_to_sender_name,
+                   (SELECT COUNT(*) FROM chat_room_reads rr
+                    WHERE rr.room_id = m.room_id AND rr.user_id != m.sender_id AND rr.last_read_message_id >= m.id) AS read_count
             FROM chat_messages m
             JOIN chat_users u ON u.id = m.sender_id
             LEFT JOIN chat_messages rm ON rm.id = m.reply_to_id$replyJoinFilter
@@ -1211,6 +1231,7 @@ if (preg_match('#^/api/v1/rooms/(\d+)/messages$#', $path, $m)) {
             $row['reply_to_id'] = $row['reply_to_id'] !== null ? (int)$row['reply_to_id'] : null;
             $row['is_encrypted'] = (int)$row['is_encrypted'];
             $row['is_deleted'] = (int)$row['is_deleted'];
+            $row['read_count'] = (int)($row['read_count'] ?? 0);
         }
         unset($row);
 
@@ -1736,12 +1757,66 @@ if ($method === 'POST' && preg_match('#^/api/v1/rooms/(\d+)/read$#', $path, $m))
     $roomId = (int)$m[1];
     $user = requireAuth($pdo, $config['jwt_secret']);
     $now = gmdate('Y-m-d H:i:s');
+    $maxStmt = $pdo->prepare('SELECT COALESCE(MAX(id), 0) FROM chat_messages WHERE room_id = ? AND is_deleted = 0');
+    $maxStmt->execute([$roomId]);
+    $maxId = (int)$maxStmt->fetchColumn();
+    $rrUpd = $pdo->prepare(
+        'INSERT INTO chat_room_reads (room_id, user_id, last_read_message_id, read_at)
+         VALUES (?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE
+           last_read_message_id = GREATEST(last_read_message_id, VALUES(last_read_message_id)),
+           read_at = VALUES(read_at)'
+    );
+    $rrUpd->execute([$roomId, (int)$user['id'], $maxId, $now]);
     $upd = $pdo->prepare(
         'UPDATE chat_messages SET read_at = ? WHERE room_id = ? AND sender_id != ? AND read_at IS NULL AND is_deleted = 0'
     );
     $upd->execute([$now, $roomId, (int)$user['id']]);
-    pusherTrigger($config, "private-room-$roomId", 'room.updated', ['action' => 'read', 'room_id' => $roomId]);
-    jsonResponse(200, ['read_at' => $now]);
+    pusherTrigger($config, "private-room-$roomId", 'room.updated', [
+        'action' => 'read',
+        'room_id' => $roomId,
+        'reader_id' => (int)$user['id'],
+        'last_read_message_id' => $maxId,
+        'read_at' => $now,
+    ]);
+    jsonResponse(200, ['read_at' => $now, 'last_read_message_id' => $maxId]);
+}
+
+if ($method === 'GET' && preg_match('#^/api/v1/messages/(\d+)/readers$#', $path, $m)) {
+    $msgId = (int)$m[1];
+    $user = requireAuth($pdo, $config['jwt_secret']);
+    $mStmt = $pdo->prepare('SELECT id, room_id, sender_id, is_deleted FROM chat_messages WHERE id = ? LIMIT 1');
+    $mStmt->execute([$msgId]);
+    $msg = $mStmt->fetch();
+    if (!$msg || (int)$msg['is_deleted'] === 1) {
+        jsonError(404, 'MESSAGE_NOT_FOUND', 'Message not found.');
+    }
+    $roomId = (int)$msg['room_id'];
+    $rStmt = $pdo->prepare('SELECT id, type, owner_nim FROM chat_rooms WHERE id = ? LIMIT 1');
+    $rStmt->execute([$roomId]);
+    $room = $rStmt->fetch();
+    if (!$room || ($room['type'] === 'dm' && $room['owner_nim'] !== $user['nim'] && $user['role'] !== 'admin')) {
+        jsonError(403, 'FORBIDDEN', 'You do not have access to this message.');
+    }
+    $rdStmt = $pdo->prepare(
+        'SELECT u.id, u.nim, u.name, u.role, rr.read_at
+         FROM chat_room_reads rr
+         JOIN chat_users u ON u.id = rr.user_id
+         WHERE rr.room_id = ? AND rr.last_read_message_id >= ? AND rr.user_id != ?
+         ORDER BY rr.read_at DESC
+         LIMIT 100'
+    );
+    $rdStmt->execute([$roomId, $msgId, (int)$msg['sender_id']]);
+    $readers = $rdStmt->fetchAll();
+    foreach ($readers as &$rd) {
+        $rd['id'] = (int)$rd['id'];
+    }
+    unset($rd);
+    jsonResponse(200, [
+        'message_id' => $msgId,
+        'total_readers' => count($readers),
+        'readers' => $readers,
+    ]);
 }
 
 if ($method === 'POST' && preg_match('#^/api/v1/rooms/(\d+)/typing$#', $path, $m)) {

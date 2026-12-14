@@ -729,6 +729,19 @@ class _ChatRoomViewState extends State<ChatRoomView>
     }
   }
 
+  void _showMessageReadersSheet(ChatMessageModel msg) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: context.appColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (_) => _MessageReadersSheet(message: msg),
+    );
+  }
+
   Future<void> _showMessageActions(
     ChatMessageModel msg, {
     required bool isMine,
@@ -778,6 +791,15 @@ class _ChatRoomViewState extends State<ChatRoomView>
                       ),
                   ],
                 ),
+              ),
+            if (widget.room.isGroup && msg.id > 0 && !msg.isDeleted)
+              ListTile(
+                leading: Icon(Icons.done_all_rounded, color: colors.accent),
+                title: const Text('Info Pesan (Dibaca oleh)'),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _showMessageReadersSheet(msg);
+                },
               ),
             if (msg.id > 0)
               ListTile(
@@ -1511,6 +1533,8 @@ class _ChatRoomViewState extends State<ChatRoomView>
                                     child: _ChatBubble(
                                       message: msg,
                                       isMine: isMine,
+                                      isGroupRoom: activeRoom.isGroup,
+                                      groupPos: _computeGroupPos(messages, idx),
                                       imageUrl: msg.isImageMessage
                                           ? provider.mediaUrl(
                                               msg.imagePayload!.filename,
@@ -1693,7 +1717,7 @@ class _ChatRoomViewState extends State<ChatRoomView>
               ],
             ),
           )
-        else
+        else ...[
           if (provider.isSending && provider.uploadProgress != null)
             LinearProgressIndicator(
               value: provider.uploadProgress,
@@ -1788,6 +1812,7 @@ class _ChatRoomViewState extends State<ChatRoomView>
               ],
             ),
           ),
+        ],
       ],
     );
   }
@@ -1862,6 +1887,8 @@ class _SwipeToReplyWrapperState extends State<_SwipeToReplyWrapper> {
 class _ChatBubble extends StatelessWidget {
   final ChatMessageModel message;
   final bool isMine;
+  final bool isGroupRoom;
+  final _BubbleGroupPos groupPos;
   final String? imageUrl;
   final String? authToken;
   final VoidCallback? onLongPress;
@@ -1874,6 +1901,8 @@ class _ChatBubble extends StatelessWidget {
   const _ChatBubble({
     required this.message,
     required this.isMine,
+    this.isGroupRoom = false,
+    this.groupPos = _BubbleGroupPos.standalone,
     this.imageUrl,
     this.authToken,
     this.onLongPress,
@@ -1884,255 +1913,361 @@ class _ChatBubble extends StatelessWidget {
     this.onOpenDocument,
   });
 
+  static const _senderPalette = <Color>[
+    Color(0xFF2563EB),
+    Color(0xFF0D9488),
+    Color(0xFFD97706),
+    Color(0xFF9333EA),
+    Color(0xFFDB2777),
+    Color(0xFF059669),
+  ];
+
+  Color _senderColor(int senderId) =>
+      _senderPalette[senderId.abs() % _senderPalette.length];
+
+  BorderRadius _bubbleRadius() {
+    const r = Radius.circular(18);
+    const tail = Radius.circular(4);
+    const mid = Radius.circular(6);
+    if (isMine) {
+      return switch (groupPos) {
+        _BubbleGroupPos.standalone =>
+          const BorderRadius.only(topLeft: r, topRight: r, bottomLeft: r, bottomRight: tail),
+        _BubbleGroupPos.first =>
+          const BorderRadius.only(topLeft: r, topRight: r, bottomLeft: r, bottomRight: mid),
+        _BubbleGroupPos.middle =>
+          const BorderRadius.only(topLeft: r, topRight: mid, bottomLeft: r, bottomRight: mid),
+        _BubbleGroupPos.last =>
+          const BorderRadius.only(topLeft: r, topRight: mid, bottomLeft: r, bottomRight: tail),
+      };
+    }
+    return switch (groupPos) {
+      _BubbleGroupPos.standalone =>
+        const BorderRadius.only(topLeft: r, topRight: r, bottomLeft: tail, bottomRight: r),
+      _BubbleGroupPos.first =>
+        const BorderRadius.only(topLeft: r, topRight: r, bottomLeft: mid, bottomRight: r),
+      _BubbleGroupPos.middle =>
+        const BorderRadius.only(topLeft: mid, topRight: r, bottomLeft: mid, bottomRight: r),
+      _BubbleGroupPos.last =>
+        const BorderRadius.only(topLeft: mid, topRight: r, bottomLeft: tail, bottomRight: r),
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    final baseBubbleBg = isMine ? colors.accentMuted : colors.surface;
+    final baseBubbleBg = isMine ? colors.accent : colors.surface;
     final bubbleBg = message.isDeleted
-        ? Color.lerp(baseBubbleBg, AppTheme.dangerRed, 0.10)!
+        ? Color.lerp(baseBubbleBg, AppTheme.dangerRed, isMine ? 0.35 : 0.10)!
         : baseBubbleBg;
+    final metaColor = isMine ? const Color(0xFFE0E7FF) : colors.textMuted;
+    final showSenderHeader = !isMine &&
+        (groupPos == _BubbleGroupPos.standalone ||
+            groupPos == _BubbleGroupPos.first);
+    final showGroupAvatar = isGroupRoom &&
+        !isMine &&
+        (groupPos == _BubbleGroupPos.standalone ||
+            groupPos == _BubbleGroupPos.last);
+    final bottomGap = (groupPos == _BubbleGroupPos.first ||
+            groupPos == _BubbleGroupPos.middle)
+        ? 3.0
+        : 10.0;
     final dt = message.createdAt;
     final timeStr =
         '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
 
-    return Align(
-      alignment: isMine ? Alignment.centerRight : Alignment.centerLeft,
-      child: GestureDetector(
-        onLongPress: onLongPress,
-        child: Container(
-          constraints: BoxConstraints(
-            maxWidth: MediaQuery.sizeOf(context).width * 0.78,
-          ),
-          margin: const EdgeInsets.only(bottom: 8),
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: bubbleBg,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: message.isDeleted
-                  ? AppTheme.dangerRed
-                  : (isMine ? colors.accent : colors.border),
-              width: message.isDeleted ? 1.5 : 1.0,
-            ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (!isMine)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Flexible(
-                        child: Text(
-                          message.senderName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w800,
-                            color: colors.textPrimary,
-                          ),
-                        ),
-                      ),
-                      if (message.isAdminSender) ...[
-                        const SizedBox(width: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 1,
-                          ),
-                          decoration: BoxDecoration(
-                            color:
-                                Color.lerp(colors.surface, Colors.teal, 0.16)!,
-                            borderRadius: BorderRadius.circular(5),
-                          ),
-                          child: const Text(
-                            'Admin',
-                            style: TextStyle(
-                              fontSize: 9.5,
-                              fontWeight: FontWeight.w800,
-                              color: Colors.teal,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              if (message.replyToId != null &&
-                  message.replyToContent != null) ...[
-                GestureDetector(
-                  onTap: onTapReply,
-                  child: Container(
-                    width: double.infinity,
-                    margin: const EdgeInsets.only(bottom: 6),
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: colors.surfaceAlt,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border(
-                        left: BorderSide(color: colors.accent, width: 3),
-                      ),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          message.replyToSenderName ?? 'Pengguna',
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w800,
-                            color: colors.accent,
-                          ),
-                        ),
-                        Text(
-                          message.replyToContent!,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            color: colors.textMuted,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-              if (message.isApiKeyGrant && message.apiKeyGrant != null)
-                _ApiKeyGrantCard(
-                  grant: message.apiKeyGrant!,
-                  onApply: onApplyApiKey,
-                )
-              else if (message.isPollMessage && message.pollPayload != null)
-                _PollMessageCard(
-                  poll: message.pollPayload!,
-                  onVote: onVotePoll,
-                )
-              else if (message.isDocumentMessage &&
-                  message.documentPayload != null)
-                _DocumentMessageCard(
-                  document: message.documentPayload!,
-                  caption: message.content != message.documentPayload!.originalName
-                      ? message.content
-                      : null,
-                  onTap: onOpenDocument,
-                )
-              else if (message.isImageMessage && imageUrl != null)
-                _ChatImageBubble(
-                  imageUrl: imageUrl!,
-                  authToken: authToken,
-                  caption: message.content,
-                )
-              else
-                _ExpandableMessageText(
-                  text: message.content,
-                  mentions: message.mentions,
-                  isSelfMentioned: message.mentionsUser(
-                    userId: context.read<ChatProvider>().session?.userId,
-                    nim: context.read<ChatProvider>().session?.nim,
-                    name: context.read<ChatProvider>().session?.name,
-                  ),
-                  onMentionTap: (entry) {
-                    ThePamsToast.info(
-                      context,
-                      entry.isEveryone
-                          ? 'Mention semua anggota grup'
-                          : (entry.nim.isNotEmpty
-                              ? '${entry.name} (NIM ${entry.nim})'
-                              : entry.name),
-                    );
-                  },
-                ),
-              const SizedBox(height: 4),
-              if (message.reactions.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: Wrap(
-                    spacing: 4,
-                    children: message.reactions.entries
-                        .map(
-                          (e) => Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: colors.surfaceAlt,
-                              borderRadius: BorderRadius.circular(999),
-                              border: Border.all(color: colors.border),
-                            ),
-                            child: Text(
-                              '${e.key} ${e.value}',
-                              style: const TextStyle(fontSize: 11),
-                            ),
-                          ),
-                        )
-                        .toList(),
-                  ),
-                ),
-              Row(
+    final bubble = Container(
+      constraints: BoxConstraints(
+        maxWidth: MediaQuery.sizeOf(context).width * (isGroupRoom && !isMine ? 0.72 : 0.78),
+      ),
+      padding: const EdgeInsets.fromLTRB(12, 9, 12, 8),
+      decoration: BoxDecoration(
+        color: bubbleBg,
+        borderRadius: _bubbleRadius(),
+        border: isMine && !message.isDeleted
+            ? null
+            : Border.all(
+                color: message.isDeleted ? AppTheme.dangerRed : colors.border,
+                width: message.isDeleted ? 1.5 : 1.0,
+              ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (showSenderHeader)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Row(
                 mainAxisSize: MainAxisSize.min,
-                mainAxisAlignment: MainAxisAlignment.end,
                 children: [
-                  if (message.isDeleted) ...[
-                    const Icon(
-                      Icons.block_rounded,
-                      size: 11,
-                      color: AppTheme.dangerRed,
-                    ),
-                    const SizedBox(width: 3),
-                    const Text(
-                      'dihapus • ',
+                  Flexible(
+                    child: Text(
+                      message.senderName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w700,
-                        color: AppTheme.dangerRed,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w800,
+                        color: message.isAdminSender
+                            ? Colors.teal
+                            : _senderColor(message.senderId),
                       ),
                     ),
-                  ],
-                  if (message.editedAt != null) ...[
-                    Text(
-                      'diedit • ',
-                      style: TextStyle(fontSize: 10, color: colors.textMuted),
-                    ),
-                  ],
-                  Text(
-                    timeStr,
-                    style: TextStyle(fontSize: 10, color: colors.textMuted),
                   ),
-                  if (isMine) ...[
-                    const SizedBox(width: 4),
-                    if (message.sendStatus == ChatSendStatus.sending)
-                      Icon(
-                        Icons.schedule_rounded,
-                        size: 13,
-                        color: colors.textMuted,
-                      )
-                    else if (message.sendStatus == ChatSendStatus.failed)
-                      GestureDetector(
-                        onTap: onRetry,
-                        child: const Icon(
-                          Icons.error_outline_rounded,
-                          size: 14,
-                          color: AppTheme.dangerRed,
-                        ),
-                      )
-                    else
-                      Icon(
-                        message.readAt != null
-                            ? Icons.done_all_rounded
-                            : Icons.done_rounded,
-                        size: 14,
-                        color: colors.accent,
+                  if (message.isAdminSender) ...[
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 1,
                       ),
+                      decoration: BoxDecoration(
+                        color: Color.lerp(colors.surface, Colors.teal, 0.16)!,
+                        borderRadius: BorderRadius.circular(5),
+                      ),
+                      child: const Text(
+                        'Admin',
+                        style: TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w800,
+                          color: Colors.teal,
+                        ),
+                      ),
+                    ),
                   ],
                 ],
               ),
+            ),
+          if (message.replyToId != null && message.replyToContent != null) ...[
+            GestureDetector(
+              onTap: onTapReply,
+              child: Container(
+                width: double.infinity,
+                margin: const EdgeInsets.only(bottom: 6),
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: isMine
+                      ? Color.lerp(colors.accent, Colors.black, 0.18)!
+                      : colors.surfaceAlt,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border(
+                    left: BorderSide(
+                      color: isMine ? Colors.white : colors.accent,
+                      width: 3,
+                    ),
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      message.replyToSenderName ?? 'Pengguna',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w800,
+                        color: isMine ? Colors.white : colors.accent,
+                      ),
+                    ),
+                    Text(
+                      message.replyToContent!,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: isMine
+                            ? const Color(0xFFE0E7FF)
+                            : colors.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+          if (message.isApiKeyGrant && message.apiKeyGrant != null)
+            _ApiKeyGrantCard(
+              grant: message.apiKeyGrant!,
+              onApply: onApplyApiKey,
+            )
+          else if (message.isPollMessage && message.pollPayload != null)
+            _PollMessageCard(
+              poll: message.pollPayload!,
+              onVote: onVotePoll,
+            )
+          else if (message.isDocumentMessage && message.documentPayload != null)
+            _DocumentMessageCard(
+              document: message.documentPayload!,
+              caption: message.content != message.documentPayload!.originalName
+                  ? message.content
+                  : null,
+              onTap: onOpenDocument,
+            )
+          else if (message.isImageMessage && imageUrl != null)
+            _ChatImageBubble(
+              imageUrl: imageUrl!,
+              authToken: authToken,
+              caption: message.content,
+            )
+          else
+            _ExpandableMessageText(
+              text: message.content,
+              isMine: isMine,
+              mentions: message.mentions,
+              isSelfMentioned: message.mentionsUser(
+                userId: context.read<ChatProvider>().session?.userId,
+                nim: context.read<ChatProvider>().session?.nim,
+                name: context.read<ChatProvider>().session?.name,
+              ),
+              onMentionTap: (entry) {
+                ThePamsToast.info(
+                  context,
+                  entry.isEveryone
+                      ? 'Mention semua anggota grup'
+                      : (entry.nim.isNotEmpty
+                          ? '${entry.name} (NIM ${entry.nim})'
+                          : entry.name),
+                );
+              },
+            ),
+          const SizedBox(height: 4),
+          if (message.reactions.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Wrap(
+                spacing: 4,
+                children: message.reactions.entries
+                    .map(
+                      (e) => Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: colors.surfaceAlt,
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(color: colors.border),
+                        ),
+                        child: Text(
+                          '${e.key} ${e.value}',
+                          style: const TextStyle(fontSize: 11),
+                        ),
+                      ),
+                    )
+                    .toList(),
+              ),
+            ),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              if (message.isDeleted) ...[
+                Icon(
+                  Icons.block_rounded,
+                  size: 11,
+                  color: isMine ? Colors.white : AppTheme.dangerRed,
+                ),
+                const SizedBox(width: 3),
+                Text(
+                  'dihapus • ',
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                    color: isMine ? Colors.white : AppTheme.dangerRed,
+                  ),
+                ),
+              ],
+              if (message.editedAt != null)
+                Text(
+                  'diedit • ',
+                  style: TextStyle(fontSize: 10, color: metaColor),
+                ),
+              Text(
+                timeStr,
+                style: TextStyle(fontSize: 10, color: metaColor),
+              ),
+              if (isMine) ...[
+                const SizedBox(width: 4),
+                if (message.sendStatus == ChatSendStatus.sending)
+                  Icon(
+                    Icons.schedule_rounded,
+                    size: 13,
+                    color: metaColor,
+                  )
+                else if (message.sendStatus == ChatSendStatus.failed)
+                  GestureDetector(
+                    onTap: onRetry,
+                    child: const Icon(
+                      Icons.error_outline_rounded,
+                      size: 14,
+                      color: AppTheme.dangerRed,
+                    ),
+                  )
+                else ...[
+                  Icon(
+                    message.isReadByOthers
+                        ? Icons.done_all_rounded
+                        : Icons.done_rounded,
+                    size: 14,
+                    color: message.isReadByOthers
+                        ? const Color(0xFF7DD3FC)
+                        : metaColor,
+                  ),
+                  if (isGroupRoom && message.readCount > 0) ...[
+                    const SizedBox(width: 2),
+                    Text(
+                      '${message.readCount}',
+                      style: const TextStyle(
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF7DD3FC),
+                      ),
+                    ),
+                  ],
+                ],
+              ],
             ],
           ),
+        ],
+      ),
+    );
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: bottomGap),
+      child: Align(
+        alignment: isMine ? Alignment.centerRight : Alignment.centerLeft,
+        child: GestureDetector(
+          onLongPress: onLongPress,
+          child: isGroupRoom && !isMine
+              ? Row(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    if (showGroupAvatar)
+                      CircleAvatar(
+                        radius: 13,
+                        backgroundColor: colors.accentMuted,
+                        child: Text(
+                          message.senderName.trim().isNotEmpty
+                              ? message.senderName
+                                  .trim()
+                                  .characters
+                                  .first
+                                  .toUpperCase()
+                              : '?',
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w800,
+                            color: _senderColor(message.senderId),
+                          ),
+                        ),
+                      )
+                    else
+                      const SizedBox(width: 26),
+                    const SizedBox(width: 6),
+                    bubble,
+                  ],
+                )
+              : bubble,
         ),
       ),
     );
@@ -2141,6 +2276,7 @@ class _ChatBubble extends StatelessWidget {
 
 class _ExpandableMessageText extends StatefulWidget {
   final String text;
+  final bool isMine;
   final List<ChatMentionEntry> mentions;
   final bool isSelfMentioned;
   final ValueChanged<ChatMentionEntry>? onMentionTap;
@@ -2148,6 +2284,7 @@ class _ExpandableMessageText extends StatefulWidget {
 
   const _ExpandableMessageText({
     required this.text,
+    this.isMine = false,
     this.mentions = const [],
     this.isSelfMentioned = false,
     this.onMentionTap,
@@ -2184,13 +2321,17 @@ class _ExpandableMessageTextState extends State<_ExpandableMessageText> {
 
     final baseStyle = TextStyle(
       fontSize: 13.5,
-      color: colors.textPrimary,
+      color: widget.isMine ? Colors.white : colors.textPrimary,
       height: 1.4,
     );
     final mentionStyle = baseStyle.copyWith(
       fontWeight: FontWeight.w800,
-      color: colors.accent,
-      backgroundColor: widget.isSelfMentioned ? colors.accentMuted : null,
+      color: widget.isMine ? const Color(0xFFE0F2FE) : colors.accent,
+      decoration: widget.isMine ? TextDecoration.underline : null,
+      decorationColor: widget.isMine ? const Color(0xFFE0F2FE) : null,
+      backgroundColor: (!widget.isMine && widget.isSelfMentioned)
+          ? colors.accentMuted
+          : null,
     );
 
     final entryByLowerToken = <String, ChatMentionEntry>{};
@@ -2893,6 +3034,201 @@ class _HighlightedName extends StatelessWidget {
           if (idx + q.length < name.length)
             TextSpan(text: name.substring(idx + q.length)),
         ],
+      ),
+    );
+  }
+}
+
+enum _BubbleGroupPos { standalone, first, middle, last }
+
+_BubbleGroupPos _computeGroupPos(List<ChatMessageModel> messages, int index) {
+  final current = messages[index];
+  bool sameGroup(ChatMessageModel a, ChatMessageModel b) {
+    if (a.senderId != b.senderId) return false;
+    final da = a.createdAt.toLocal();
+    final db = b.createdAt.toLocal();
+    if (da.year != db.year || da.month != db.month || da.day != db.day) {
+      return false;
+    }
+    return a.createdAt.difference(b.createdAt).inMinutes.abs() <= 3;
+  }
+
+  final hasPrev = index > 0 && sameGroup(messages[index - 1], current);
+  final hasNext =
+      index + 1 < messages.length && sameGroup(current, messages[index + 1]);
+  if (hasPrev && hasNext) return _BubbleGroupPos.middle;
+  if (hasPrev) return _BubbleGroupPos.last;
+  if (hasNext) return _BubbleGroupPos.first;
+  return _BubbleGroupPos.standalone;
+}
+
+class _MessageReadersSheet extends StatefulWidget {
+  final ChatMessageModel message;
+
+  const _MessageReadersSheet({required this.message});
+
+  @override
+  State<_MessageReadersSheet> createState() => _MessageReadersSheetState();
+}
+
+class _MessageReadersSheetState extends State<_MessageReadersSheet> {
+  bool _loading = true;
+  String? _error;
+  List<ChatMessageReader> _readers = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    final res = await context
+        .read<ChatProvider>()
+        .fetchMessageReaders(widget.message.id);
+    if (!mounted) return;
+    setState(() {
+      _loading = false;
+      _readers = res.readers;
+      _error = res.error;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.65,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(height: 10),
+            Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: colors.border,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+              child: Row(
+                children: [
+                  Icon(Icons.done_all_rounded, color: colors.accent, size: 20),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Dibaca oleh (${_readers.length})',
+                      style: TextStyle(
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w800,
+                        color: colors.textPrimary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Divider(height: 1, color: colors.border),
+            if (_loading)
+              const Padding(
+                padding: EdgeInsets.all(28),
+                child: CircularProgressIndicator(),
+              )
+            else if (_error != null)
+              Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      _error!,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: colors.textMuted),
+                    ),
+                    const SizedBox(height: 10),
+                    TextButton(
+                      onPressed: _load,
+                      child: const Text('Coba Lagi'),
+                    ),
+                  ],
+                ),
+              )
+            else if (_readers.isEmpty)
+              Padding(
+                padding: const EdgeInsets.all(28),
+                child: Text(
+                  'Belum ada anggota lain yang membaca pesan ini.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: colors.textMuted, fontSize: 13),
+                ),
+              )
+            else
+              Flexible(
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  itemCount: _readers.length,
+                  separatorBuilder: (_, __) =>
+                      Divider(height: 1, color: colors.border),
+                  itemBuilder: (_, idx) {
+                    final r = _readers[idx];
+                    final dt = r.readAt?.toLocal();
+                    final timeStr = dt != null
+                        ? '${dt.day.toString().padLeft(2, '0')}/'
+                            '${dt.month.toString().padLeft(2, '0')} '
+                            '${dt.hour.toString().padLeft(2, '0')}:'
+                            '${dt.minute.toString().padLeft(2, '0')}'
+                        : '';
+                    final initial = r.name.trim().isNotEmpty
+                        ? r.name.trim().characters.first.toUpperCase()
+                        : '?';
+                    return ListTile(
+                      leading: CircleAvatar(
+                        backgroundColor: colors.accentMuted,
+                        child: Text(
+                          initial,
+                          style: TextStyle(
+                            color: colors.accent,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      title: Text(
+                        r.name,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 13.5,
+                          color: colors.textPrimary,
+                        ),
+                      ),
+                      subtitle: Text(
+                        r.isAdmin ? 'Admin' : 'NIM ${r.nim}',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: colors.textMuted,
+                        ),
+                      ),
+                      trailing: Text(
+                        timeStr,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: colors.textMuted,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

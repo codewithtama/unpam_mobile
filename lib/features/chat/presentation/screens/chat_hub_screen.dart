@@ -306,6 +306,7 @@ class _ChatHubScreenState extends State<ChatHubScreen> {
                               Expanded(
                                 child: _SubTabButton(
                                   label: 'Grup Komunitas',
+                                  unreadCount: chat.groupUnreadCount,
                                   selected: _selectedSubTab == 0,
                                   onTap: () =>
                                       setState(() => _selectedSubTab = 0),
@@ -317,6 +318,7 @@ class _ChatHubScreenState extends State<ChatHubScreen> {
                                   label: isAdmin
                                       ? 'Inbox Pengguna (${chat.adminDmRooms.length})'
                                       : 'Chat Admin',
+                                  unreadCount: chat.dmUnreadCount,
                                   selected: _selectedSubTab == 1,
                                   onTap: () =>
                                       setState(() => _selectedSubTab = 1),
@@ -356,11 +358,13 @@ class _ChatHubScreenState extends State<ChatHubScreen> {
 
 class _SubTabButton extends StatelessWidget {
   final String label;
+  final int unreadCount;
   final bool selected;
   final VoidCallback onTap;
 
   const _SubTabButton({
     required this.label,
+    this.unreadCount = 0,
     required this.selected,
     required this.onTap,
   });
@@ -381,15 +385,42 @@ class _SubTabButton extends StatelessWidget {
           ),
         ),
         alignment: Alignment.center,
-        child: Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 12.5,
-            fontWeight: FontWeight.w700,
-            color: selected ? Colors.white : colors.textPrimary,
-          ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: selected ? Colors.white : colors.textPrimary,
+                ),
+              ),
+            ),
+            if (unreadCount > 0) ...[
+              const SizedBox(width: 6),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                decoration: BoxDecoration(
+                  color: selected ? Colors.white : AppTheme.dangerRed,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  unreadCount > 99 ? '99+' : '$unreadCount',
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    color: selected ? colors.accent : Colors.white,
+                  ),
+                ),
+              ),
+            ],
+          ],
         ),
       ),
     );
@@ -468,9 +499,39 @@ class _AdminInboxList extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(color: colors.textMuted, fontSize: 12),
               ),
-              trailing: Text(
-                timeStr,
-                style: TextStyle(color: colors.textMuted, fontSize: 11),
+              trailing: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    timeStr,
+                    style: TextStyle(color: colors.textMuted, fontSize: 11),
+                  ),
+                  if (chat.unreadCountForRoom(room.id) > 0) ...[
+                    const SizedBox(height: 4),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 1.5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: colors.accent,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        chat.unreadCountForRoom(room.id) > 99
+                            ? '99+'
+                            : '${chat.unreadCountForRoom(room.id)}',
+                        style: const TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
               ),
               onTap: () {
                 Navigator.of(context).push(

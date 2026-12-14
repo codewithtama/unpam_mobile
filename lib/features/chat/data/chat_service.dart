@@ -713,6 +713,25 @@ class ChatService {
     }
   }
 
+  Future<List<ChatMessageReader>> fetchMessageReaders(int messageId) async {
+    try {
+      final res = await _authorizedRequest<Map<String, dynamic>>(() async {
+        final token = await _secureStorage.read(key: _accessTokenKey);
+        return _dio.get<Map<String, dynamic>>(
+          '/api/v1/messages/$messageId/readers',
+          options: Options(headers: {'Authorization': 'Bearer $token'}),
+        );
+      });
+      final rawList = (res.data?['readers'] as List?) ?? const [];
+      return rawList
+          .whereType<Map>()
+          .map((m) => ChatMessageReader.fromJson(m.cast<String, dynamic>()))
+          .toList(growable: false);
+    } on DioException catch (e) {
+      throw _mapDioError(e);
+    }
+  }
+
   Future<void> setUserBlocked(
     int userId, {
     required bool blocked,

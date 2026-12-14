@@ -79,7 +79,35 @@ class ChatProvider extends ChangeNotifier {
   bool get isBlockedFromApp => _isBlockedFromApp;
   String? get blockReason => _blockReason;
   String? get errorMessage => _errorMessage;
-  int get unreadRoomCount => _unreadRoomIds.length;
+  int get unreadRoomCount =>
+      totalUnreadCount > 0 ? totalUnreadCount : _unreadRoomIds.length;
+
+  int unreadCountForRoom(int roomId) {
+    final room = _findRoom(roomId);
+    if (room != null && room.unreadCount > 0) return room.unreadCount;
+    return _unreadRoomIds.contains(roomId) ? 1 : 0;
+  }
+
+  int get totalUnreadCount {
+    var sum = 0;
+    for (final r in _rooms) {
+      sum += unreadCountForRoom(r.id);
+    }
+    return sum;
+  }
+
+  int get groupUnreadCount {
+    final g = groupRoom;
+    return g == null ? 0 : unreadCountForRoom(g.id);
+  }
+
+  int get dmUnreadCount {
+    var sum = 0;
+    for (final r in _rooms) {
+      if (r.isDm) sum += unreadCountForRoom(r.id);
+    }
+    return sum;
+  }
   bool hasUnread(int roomId) => _unreadRoomIds.contains(roomId);
   int? get activeRoomId => _activeRoomId;
   bool get isPollingActiveRoom => _pollTimer != null && _pollTimer!.isActive;
@@ -715,6 +743,29 @@ class ChatProvider extends ChangeNotifier {
           }
         }
       }
+      if (roomId != null && action == 'read') {
+        final readerId = (evt.data['reader_id'] as num?)?.toInt() ??
+            int.tryParse(evt.data['reader_id']?.toString() ?? '');
+        final lastReadId = (evt.data['last_read_message_id'] as num?)?.toInt() ??
+            int.tryParse(evt.data['last_read_message_id']?.toString() ?? '');
+        if (readerId == null || readerId != _session?.userId) {
+          final existing = _messagesByRoom[roomId];
+          if (existing != null && existing.isNotEmpty) {
+            final nowUtc = DateTime.now().toUtc();
+            _messagesByRoom[roomId] = existing.map((m) {
+              if (m.senderId == _session?.userId &&
+                  (lastReadId == null || m.id <= lastReadId)) {
+                return m.copyWith(
+                  readAt: m.readAt ?? nowUtc,
+                  readCount: m.readCount > 0 ? m.readCount : 1,
+                );
+              }
+              return m;
+            }).toList(growable: false);
+            notifyListeners();
+          }
+        }
+      }
       if (roomId != null && _activeRoomId == roomId) {
         final forceFull = action == 'purged' ||
             action == 'edited' ||
@@ -1283,6 +1334,9 @@ class ChatProvider extends ChangeNotifier {
   }
 
   Future<void> markRoomRead(int roomId) {
+    _rooms = _rooms
+        .map((r) => r.id == roomId ? r.copyWith(unreadCount: 0) : r)
+        .toList(growable: false);
     _markRoomSeenLocally(roomId, notify: true);
     return _service.markRoomRead(roomId);
   }
@@ -1491,6 +1545,22 @@ class ChatProvider extends ChangeNotifier {
 
   Future<AdminDashboardData> fetchAdminDashboard() =>
       _service.fetchAdminDashboard();
+
+  Future<({List<ChatMessageReader> readers, String? error})> fetchMessageReaders(
+    int messageId,
+  ) async {
+    try {
+      final readers = await _service.fetchMessageReaders(messageId);
+      return (readers: readers, error: null);
+    } on ChatApiException catch (e) {
+      return (readers: const <ChatMessageReader>[], error: e.message);
+    } catch (_) {
+      return (
+        readers: const <ChatMessageReader>[],
+        error: 'Gagal memuat daftar pembaca pesan.',
+      );
+    }
+  }
 
   Future<List<ChatMentionCandidate>> searchMentionables(
     int roomId, {

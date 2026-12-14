@@ -154,4 +154,51 @@ void main() {
       expect(everyoneMsg.mentionsUser(userId: 999), isTrue);
     });
   });
+
+  group('Read receipts & unread counts', () {
+    test('ChatRoomModel.fromJson parses unread_count', () {
+      final room = ChatRoomModel.fromJson({
+        'id': 1,
+        'type': 'group',
+        'title': 'Grup Komunitas',
+        'unread_count': 7,
+      });
+      expect(room.unreadCount, 7);
+    });
+
+    test('ChatMessageModel.fromJson parses read_count and isReadByOthers', () {
+      final unread = ChatMessageModel.fromJson({
+        'id': 10,
+        'room_id': 1,
+        'sender_id': 2,
+        'sender_nim': '20240001',
+        'sender_name': 'Budi',
+        'sender_role': 'user',
+        'content': 'Tes',
+        'message_type': 'text',
+        'read_count': 0,
+        'created_at': '2026-12-14T05:00:00Z',
+      });
+      expect(unread.isReadByOthers, isFalse);
+
+      final readGroup = unread.copyWith(readCount: 4);
+      expect(readGroup.isReadByOthers, isTrue);
+      expect(readGroup.readCount, 4);
+    });
+
+    test('ChatMessageReader.fromJson parses reader metadata', () {
+      final reader = ChatMessageReader.fromJson({
+        'id': 12,
+        'nim': '202410102',
+        'name': 'Ani',
+        'role': 'user',
+        'read_at': '2026-12-14 05:10:00',
+      });
+      expect(reader.userId, 12);
+      expect(reader.nim, '202410102');
+      expect(reader.name, 'Ani');
+      expect(reader.isAdmin, isFalse);
+      expect(reader.readAt, isNotNull);
+    });
+  });
 }
