@@ -54,8 +54,13 @@ class ChatRoomScreen extends StatelessWidget {
 
 class ChatRoomView extends StatefulWidget {
   final ChatRoomModel room;
+  final bool embeddedInBottomNav;
 
-  const ChatRoomView({super.key, required this.room});
+  const ChatRoomView({
+    super.key,
+    required this.room,
+    this.embeddedInBottomNav = false,
+  });
 
   @override
   State<ChatRoomView> createState() => _ChatRoomViewState();
@@ -1236,132 +1241,122 @@ class _ChatRoomViewState extends State<ChatRoomView>
               ],
             ),
           )
-        else ...[
-          Builder(
-            builder: (ctx) {
-              final roomTone = PastelCardTone.of(
-                ctx,
-                activeRoom.isGroup ? 2 : 1,
-              );
-              final canShowSafety = widget.room.isDm &&
-                  widget.room.peerPublicKey != null &&
-                  widget.room.peerPublicKey!.isNotEmpty;
-              return Container(
-                margin: const EdgeInsets.fromLTRB(12, 6, 12, 6),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  color: roomTone.background,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Row(
-                  children: [
-                    GestureDetector(
-                      onTap: canShowSafety ? _showSafetyNumberDialog : null,
+        else
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 2, 10, 4),
+            child: Row(
+              children: [
+                if (widget.room.isDm)
+                  InkWell(
+                    onTap: (widget.room.peerPublicKey != null &&
+                            widget.room.peerPublicKey!.isNotEmpty)
+                        ? _showSafetyNumberDialog
+                        : null,
+                    borderRadius: BorderRadius.circular(999),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: colors.successMuted,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Container(
-                            width: 30,
-                            height: 30,
-                            decoration: BoxDecoration(
-                              color: Color.lerp(
-                                roomTone.background,
-                                roomTone.accent,
-                                0.16,
-                              )!,
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Icon(
-                              activeRoom.isGroup
-                                  ? Icons.groups_rounded
-                                  : Icons.verified_user_rounded,
-                              size: 16,
-                              color: roomTone.accent,
-                            ),
+                          const Icon(
+                            Icons.lock_rounded,
+                            size: 13,
+                            color: AppTheme.successGreen,
                           ),
-                          const SizedBox(width: 8),
+                          const SizedBox(width: 4),
                           Text(
-                            activeRoom.isGroup
-                                ? 'Komunitas Mahasiswa'
-                                : 'E2EE Anti-Sadap',
+                            'E2EE Anti-Sadap',
                             style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w800,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
                               color: colors.textPrimary,
                             ),
                           ),
                         ],
                       ),
                     ),
-                    const Spacer(),
-                    if (activeRoom.isGroup && !announcementsLocked)
-                      InkWell(
-                        onTap: _openCreatePollDialog,
-                        borderRadius: BorderRadius.circular(10),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 5,
+                  ),
+                const Spacer(),
+                if (activeRoom.isGroup && !announcementsLocked)
+                  InkWell(
+                    onTap: _openCreatePollDialog,
+                    borderRadius: BorderRadius.circular(10),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 5,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.poll_outlined,
+                            size: 15,
+                            color: colors.accent,
                           ),
-                          child: Text(
+                          const SizedBox(width: 4),
+                          Text(
                             'Poll',
                             style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w800,
-                              color: roomTone.accent,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: colors.accent,
                             ),
                           ),
-                        ),
-                      ),
-                    if (activeRoom.isGroup && isAdmin)
-                      IconButton(
-                        tooltip: 'Pengaturan Grup',
-                        visualDensity: VisualDensity.compact,
-                        onPressed: () => _openGroupSettingsSheet(activeRoom),
-                        icon: Icon(
-                          Icons.tune_rounded,
-                          size: 18,
-                          color: roomTone.accent,
-                        ),
-                      ),
-                    InkWell(
-                      onTap: () => setState(() => _isSearching = true),
-                      borderRadius: BorderRadius.circular(10),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 5,
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.search_rounded,
-                              size: 16,
-                              color: roomTone.accent,
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              'Cari',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                color: roomTone.accent,
-                              ),
-                            ),
-                          ],
-                        ),
+                        ],
                       ),
                     ),
-                  ],
+                  ),
+                if (activeRoom.isGroup && isAdmin)
+                  IconButton(
+                    tooltip: 'Pengaturan Grup',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => _openGroupSettingsSheet(activeRoom),
+                    icon: Icon(
+                      Icons.tune_rounded,
+                      size: 18,
+                      color: colors.textMuted,
+                    ),
+                  ),
+                InkWell(
+                  onTap: () => setState(() => _isSearching = true),
+                  borderRadius: BorderRadius.circular(10),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 5,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.search_rounded,
+                          size: 15,
+                          color: colors.textMuted,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          'Cari',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: colors.textMuted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-              );
-            },
+              ],
+            ),
           ),
-        ],
         if (activeRoom.isGroup &&
             (activeRoom.announcementsOnly || activeRoom.slowModeSeconds > 0))
           Builder(
@@ -1754,7 +1749,12 @@ class _ChatRoomViewState extends State<ChatRoomView>
         if (announcementsLocked)
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+            padding: EdgeInsets.fromLTRB(
+              14,
+              14,
+              14,
+              widget.embeddedInBottomNav ? 24 : 14,
+            ),
             decoration: BoxDecoration(
               color: colors.surfaceAlt,
               border: Border(top: BorderSide(color: colors.border)),
@@ -1786,41 +1786,39 @@ class _ChatRoomViewState extends State<ChatRoomView>
               backgroundColor: colors.surfaceAlt,
             ),
           Container(
-            margin: const EdgeInsets.fromLTRB(12, 6, 12, 10),
-            padding: const EdgeInsets.fromLTRB(6, 6, 6, 6),
+            padding: EdgeInsets.fromLTRB(
+              6,
+              8,
+              10,
+              widget.embeddedInBottomNav ? 22 : 10,
+            ),
             decoration: BoxDecoration(
               color: colors.surface,
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: colors.border),
+              border: Border(top: BorderSide(color: colors.border)),
             ),
             child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: colors.surfaceAlt,
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: IconButton(
-                    tooltip: 'Lampiran (Kamera, Galeri, Dokumen)',
-                    padding: EdgeInsets.zero,
-                    onPressed: (provider.isSending || slowRemaining > 0)
-                        ? null
-                        : _showAttachmentPickerSheet,
-                    icon: Icon(
-                      Icons.attach_file_rounded,
-                      color: colors.accent,
-                      size: 20,
-                    ),
+                IconButton(
+                  tooltip: 'Lampiran (Kamera, Galeri, Dokumen)',
+                  onPressed: (provider.isSending || slowRemaining > 0)
+                      ? null
+                      : _showAttachmentPickerSheet,
+                  icon: Icon(
+                    Icons.add_circle_outline_rounded,
+                    color: colors.accent,
+                    size: 24,
                   ),
                 ),
-                const SizedBox(width: 6),
                 if ((session?.isAdmin ?? false) && widget.room.isDm)
                   IconButton(
                     tooltip: 'Kirim API Key',
                     onPressed: _openSendApiKeySheet,
-                    icon: Icon(Icons.vpn_key_rounded, color: colors.accent),
+                    icon: Icon(
+                      Icons.vpn_key_rounded,
+                      color: colors.accent,
+                      size: 20,
+                    ),
                   ),
                 Expanded(
                   child: TextField(
@@ -1833,14 +1831,15 @@ class _ChatRoomViewState extends State<ChatRoomView>
                       hintText: slowRemaining > 0
                           ? 'Slow Mode: tunggu ${slowRemaining}d...'
                           : 'Tulis pesan...',
+                      isDense: true,
                       filled: true,
                       fillColor: colors.surfaceAlt,
                       contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 14,
+                        horizontal: 16,
                         vertical: 10,
                       ),
                       border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(20),
+                        borderRadius: BorderRadius.circular(22),
                         borderSide: BorderSide.none,
                       ),
                     ),
@@ -2044,11 +2043,19 @@ class _ChatBubble extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    final baseBubbleBg = isMine ? colors.accent : colors.surface;
+    final isCardMessage = message.isPollMessage || message.isApiKeyGrant;
+    final baseBubbleBg = isCardMessage
+        ? colors.surface
+        : (isMine ? colors.accentMuted : colors.surface);
     final bubbleBg = message.isDeleted
-        ? Color.lerp(baseBubbleBg, AppTheme.dangerRed, isMine ? 0.35 : 0.10)!
+        ? Color.lerp(baseBubbleBg, AppTheme.dangerRed, 0.14)!
         : baseBubbleBg;
-    final metaColor = isMine ? const Color(0xFFE0E7FF) : colors.textMuted;
+    final metaColor = colors.textMuted;
+    final borderColor = message.isDeleted
+        ? AppTheme.dangerRed
+        : (isMine && !isCardMessage
+            ? Color.lerp(colors.accentMuted, colors.accent, 0.22)!
+            : colors.border);
     final showSenderHeader = !isMine &&
         (groupPos == _BubbleGroupPos.standalone ||
             groupPos == _BubbleGroupPos.first);
@@ -2072,12 +2079,15 @@ class _ChatBubble extends StatelessWidget {
       decoration: BoxDecoration(
         color: bubbleBg,
         borderRadius: _bubbleRadius(),
-        border: message.isDeleted
-            ? Border.all(color: AppTheme.dangerRed, width: 1.5)
-            : null,
+        border: Border.all(
+          color: borderColor,
+          width: message.isDeleted ? 1.5 : 1.0,
+        ),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment:
+            isMine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: [
           if (showSenderHeader)
             Padding(
@@ -2126,45 +2136,45 @@ class _ChatBubble extends StatelessWidget {
           if (message.replyToId != null && message.replyToContent != null) ...[
             GestureDetector(
               onTap: onTapReply,
-              child: Container(
-                width: double.infinity,
-                margin: const EdgeInsets.only(bottom: 6),
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: isMine
-                      ? Color.lerp(colors.accent, Colors.black, 0.18)!
-                      : colors.surfaceAlt,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border(
-                    left: BorderSide(
-                      color: isMine ? Colors.white : colors.accent,
-                      width: 3,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: 140),
+                child: Container(
+                  margin: const EdgeInsets.only(bottom: 6),
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: isMine
+                        ? Color.lerp(colors.accentMuted, colors.accent, 0.10)!
+                        : colors.surfaceAlt,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border(
+                      left: BorderSide(
+                        color: colors.accent,
+                        width: 3,
+                      ),
                     ),
                   ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      message.replyToSenderName ?? 'Pengguna',
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w800,
-                        color: isMine ? Colors.white : colors.accent,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        message.replyToSenderName ?? 'Pengguna',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w800,
+                          color: colors.accent,
+                        ),
                       ),
-                    ),
-                    Text(
-                      message.replyToContent!,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        color: isMine
-                            ? const Color(0xFFE0E7FF)
-                            : colors.textMuted,
+                      Text(
+                        message.replyToContent!,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: colors.textMuted,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -2246,18 +2256,18 @@ class _ChatBubble extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
               if (message.isDeleted) ...[
-                Icon(
+                const Icon(
                   Icons.block_rounded,
                   size: 11,
-                  color: isMine ? Colors.white : AppTheme.dangerRed,
+                  color: AppTheme.dangerRed,
                 ),
                 const SizedBox(width: 3),
-                Text(
+                const Text(
                   'dihapus • ',
                   style: TextStyle(
                     fontSize: 10,
                     fontWeight: FontWeight.w700,
-                    color: isMine ? Colors.white : AppTheme.dangerRed,
+                    color: AppTheme.dangerRed,
                   ),
                 ),
               ],
@@ -2293,18 +2303,16 @@ class _ChatBubble extends StatelessWidget {
                         ? Icons.done_all_rounded
                         : Icons.done_rounded,
                     size: 14,
-                    color: message.isReadByOthers
-                        ? const Color(0xFF7DD3FC)
-                        : metaColor,
+                    color: message.isReadByOthers ? colors.accent : metaColor,
                   ),
                   if (isGroupRoom && message.readCount > 0) ...[
                     const SizedBox(width: 2),
                     Text(
                       '${message.readCount}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 9.5,
                         fontWeight: FontWeight.w700,
-                        color: Color(0xFF7DD3FC),
+                        color: colors.accent,
                       ),
                     ),
                   ],
@@ -2328,9 +2336,18 @@ class _ChatBubble extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     if (showGroupAvatar)
-                      CircleAvatar(
-                        radius: 13,
-                        backgroundColor: colors.accentMuted,
+                      Container(
+                        width: 30,
+                        height: 30,
+                        decoration: BoxDecoration(
+                          color: Color.lerp(
+                            colors.surface,
+                            _senderColor(context, message.senderId),
+                            context.isDarkMode ? 0.22 : 0.14,
+                          )!,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        alignment: Alignment.center,
                         child: Text(
                           message.senderName.trim().isNotEmpty
                               ? message.senderName
@@ -2340,14 +2357,14 @@ class _ChatBubble extends StatelessWidget {
                                   .toUpperCase()
                               : '?',
                           style: TextStyle(
-                            fontSize: 10.5,
+                            fontSize: 12,
                             fontWeight: FontWeight.w800,
                             color: _senderColor(context, message.senderId),
                           ),
                         ),
                       )
                     else
-                      const SizedBox(width: 26),
+                      const SizedBox(width: 30),
                     const SizedBox(width: 6),
                     bubble,
                   ],
@@ -2406,14 +2423,12 @@ class _ExpandableMessageTextState extends State<_ExpandableMessageText> {
 
     final baseStyle = TextStyle(
       fontSize: 13.5,
-      color: widget.isMine ? Colors.white : colors.textPrimary,
+      color: colors.textPrimary,
       height: 1.4,
     );
     final mentionStyle = baseStyle.copyWith(
       fontWeight: FontWeight.w800,
-      color: widget.isMine ? const Color(0xFFE0F2FE) : colors.accent,
-      decoration: widget.isMine ? TextDecoration.underline : null,
-      decorationColor: widget.isMine ? const Color(0xFFE0F2FE) : null,
+      color: colors.accent,
       backgroundColor: (!widget.isMine && widget.isSelfMentioned)
           ? colors.accentMuted
           : null,

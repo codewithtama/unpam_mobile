@@ -823,14 +823,36 @@ if ($method === 'POST' && $path === '/api/v1/auth/session') {
         $userId = (int)$pdo->lastInsertId();
         $user = ['id' => $userId, 'nim' => $nim, 'name' => $name, 'role' => 'user'];
     } else {
-        if (!password_verify($deviceSecret, $user['device_secret_hash'])) {
-            jsonError(403, 'DEVICE_MISMATCH', 'Device secret does not match this NIM.');
-        }
         if ((int)($user['is_blocked'] ?? 0) === 1) {
             $reason = trim((string)($user['block_reason'] ?? ''));
             jsonError(403, 'USER_BLOCKED', $reason !== '' ? $reason : 'Akses Anda ke aplikasi telah diblokir oleh Admin.', [
                 'is_blocked' => true,
             ]);
+        }
+        if (!password_verify($deviceSecret, $user['device_secret_hash'])) {
+            $storedNorm = strtolower(preg_replace('/\s+/', ' ', trim((string)($user['name'] ?? ''))));
+            $incomingNorm = strtolower(preg_replace('/\s+/', ' ', trim($name)));
+            $canAutoRebind = (($user['role'] ?? 'user') !== 'admin')
+                && $storedNorm !== ''
+                && $incomingNorm === $storedNorm;
+            if (!$canAutoRebind) {
+                jsonError(403, 'DEVICE_MISMATCH', 'Perangkat tidak cocok dengan NIM ini. Silakan hubungi Admin untuk reset perangkat.');
+            }
+            checkRateLimit($pdo, 'rebind:' . $nim, 3, 86400);
+            $newHash = password_hash($deviceSecret, PASSWORD_BCRYPT, ['cost' => 12]);
+            $pdo->prepare('UPDATE chat_users SET device_secret_hash = ?, updated_at = ? WHERE id = ?')
+                ->execute([$newHash, $now, (int)$user['id']]);
+            $pdo->prepare('UPDATE chat_refresh_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL')
+                ->execute([$now, (int)$user['id']]);
+            $pdo->prepare('INSERT INTO chat_admin_audit_logs (admin_id, target_user_id, action, details, ip, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+                ->execute([
+                    (int)$user['id'],
+                    (int)$user['id'],
+                    'device_rebind',
+                    'Auto re-bind after reinstall/device change',
+                    $lastIp,
+                    $now,
+                ]);
         }
         $upd = $pdo->prepare(
             'UPDATE chat_users

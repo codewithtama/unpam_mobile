@@ -296,6 +296,7 @@ class _ChatHubScreenState extends State<ChatHubScreen> {
                                   ? ChatRoomView(
                                       key: ValueKey('room_${chat.groupRoom!.id}'),
                                       room: chat.groupRoom!,
+                                      embeddedInBottomNav: true,
                                     )
                                   : const SizedBox.shrink())
                               : isAdmin
@@ -306,6 +307,7 @@ class _ChatHubScreenState extends State<ChatHubScreen> {
                                             'room_${chat.personalDmRoom!.id}',
                                           ),
                                           room: chat.personalDmRoom!,
+                                          embeddedInBottomNav: true,
                                         )
                                       : const SizedBox.shrink()),
                         ),

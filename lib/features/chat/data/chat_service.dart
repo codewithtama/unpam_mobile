@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../domain/models/chat_models.dart';
@@ -52,8 +53,16 @@ class ChatService {
         _secureStorage = secureStorage ?? const FlutterSecureStorage();
 
   Future<String> _getOrCreateDeviceSecret() async {
-    final existing = await _secureStorage.read(key: _deviceSecretKey);
-    if (existing != null && existing.length >= 16) return existing;
+    try {
+      final existing = await _secureStorage.read(key: _deviceSecretKey);
+      if (existing != null && existing.length >= 16) return existing;
+    } on PlatformException {
+      // Android Keystore / BadPaddingException after reinstall or backup restore:
+      // wipe the corrupted entry and regenerate a fresh device secret.
+      try {
+        await _secureStorage.delete(key: _deviceSecretKey);
+      } catch (_) {}
+    }
 
     final rng = Random.secure();
     const chars =
@@ -62,7 +71,14 @@ class ChatService {
       32,
       (_) => chars[rng.nextInt(chars.length)],
     ).join();
-    await _secureStorage.write(key: _deviceSecretKey, value: secret);
+    try {
+      await _secureStorage.write(key: _deviceSecretKey, value: secret);
+    } on PlatformException {
+      try {
+        await _secureStorage.delete(key: _deviceSecretKey);
+        await _secureStorage.write(key: _deviceSecretKey, value: secret);
+      } catch (_) {}
+    }
     return secret;
   }
 
