@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../core/services/notification_service.dart';
@@ -26,6 +28,7 @@ class ChatProvider extends ChangeNotifier {
   final Set<int> _loadingRooms = {};
   bool _isInitializing = false;
   bool _isSending = false;
+  double? _uploadProgress;
   bool _isOffline = false;
   bool _isBlockedFromApp = false;
   String? _blockReason;
@@ -69,6 +72,7 @@ class ChatProvider extends ChangeNotifier {
   List<ChatRoomModel> get rooms => _rooms;
   bool get isInitializing => _isInitializing;
   bool get isSending => _isSending;
+  double? get uploadProgress => _uploadProgress;
   bool get isOffline => _isOffline;
   bool get isBlockedFromApp => _isBlockedFromApp;
   String? get blockReason => _blockReason;
@@ -351,6 +355,8 @@ class ChatProvider extends ChangeNotifier {
       String preview;
       if (room.lastMessageType == 'image') {
         preview = '📷 Mengirim gambar';
+      } else if (room.lastMessageType == 'document') {
+        preview = '📄 Mengirim dokumen';
       } else if (room.lastMessageType == 'api_key_grant') {
         preview = '🔑 Mengirim API Key';
       } else if (room.lastMessageType == 'poll') {
@@ -732,11 +738,13 @@ class ChatProvider extends ChangeNotifier {
         final room = _findRoom(roomId);
         final preview = msg.isImageMessage
             ? '📷 Mengirim gambar'
-            : (msg.isApiKeyGrant
-                ? '🔑 Mengirim API Key'
-                : (msg.isPollMessage
-                    ? '📊 Polling: ${msg.content}'
-                    : msg.content));
+            : (msg.isDocumentMessage
+                ? '📄 Mengirim dokumen'
+                : (msg.isApiKeyGrant
+                    ? '🔑 Mengirim API Key'
+                    : (msg.isPollMessage
+                        ? '📊 Polling: ${msg.content}'
+                        : msg.content)));
         final title = (room?.isDm == true)
             ? msg.senderName
             : (room?.title.isNotEmpty == true ? room!.title : 'Grup Komunitas');
@@ -987,6 +995,7 @@ class ChatProvider extends ChangeNotifier {
   }) async {
     if (_isSending) return null;
     _isSending = true;
+    _uploadProgress = 0.0;
     notifyListeners();
 
     try {
@@ -994,6 +1003,10 @@ class ChatProvider extends ChangeNotifier {
         roomId,
         filePath: filePath,
         caption: caption,
+        onProgress: (p) {
+          _uploadProgress = p;
+          notifyListeners();
+        },
       );
       _appendMessage(roomId, msg);
       _bumpRoomSyncEpoch(roomId);
@@ -1006,8 +1019,63 @@ class ChatProvider extends ChangeNotifier {
       return e.message;
     } finally {
       _isSending = false;
+      _uploadProgress = null;
       notifyListeners();
     }
+  }
+
+  Future<String?> sendDocumentMessage(
+    int roomId, {
+    required String filePath,
+    String? originalName,
+    String caption = '',
+  }) async {
+    if (_isSending) return null;
+    _isSending = true;
+    _uploadProgress = 0.0;
+    notifyListeners();
+
+    try {
+      final msg = await _service.sendDocumentMessage(
+        roomId,
+        filePath: filePath,
+        originalName: originalName,
+        caption: caption,
+        onProgress: (p) {
+          _uploadProgress = p;
+          notifyListeners();
+        },
+      );
+      _appendMessage(roomId, msg);
+      _bumpRoomSyncEpoch(roomId);
+      _recordSlowModeCooldown(roomId);
+      _isOffline = false;
+      unawaited(_persistCachedMessages(roomId));
+      return null;
+    } on ChatApiException catch (e) {
+      _isOffline = e.code == 'NETWORK_ERROR';
+      return e.message;
+    } finally {
+      _isSending = false;
+      _uploadProgress = null;
+      notifyListeners();
+    }
+  }
+
+  Future<String> downloadDocumentToCache(
+    int roomId,
+    ChatDocumentPayload doc,
+  ) async {
+    final tempDir = await getTemporaryDirectory();
+    final cacheDir = Directory('${tempDir.path}/chat_docs');
+    if (!await cacheDir.exists()) {
+      await cacheDir.create(recursive: true);
+    }
+    final localFile = File('${cacheDir.path}/${doc.filename}');
+    if (await localFile.exists() && await localFile.length() > 0) {
+      return localFile.path;
+    }
+    return _service.downloadMediaFile(doc.filename, roomId, localFile.path);
   }
 
   Future<String?> sendApiKeyGrant(

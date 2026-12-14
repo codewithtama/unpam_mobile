@@ -1,13 +1,17 @@
 import 'dart:async';
+import 'dart:io';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
+import 'package:open_filex/open_filex.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/services/screen_privacy_service.dart';
 import '../../../../core/services/storage_service.dart';
+import '../../../../core/widgets/campus_curved_header.dart';
 import '../../../../core/widgets/the_pams_toast.dart';
 import '../../../../theme/app_theme.dart';
 import '../../../ai_assistant/domain/models/ai_model_config.dart';
@@ -24,27 +28,18 @@ class ChatRoomScreen extends StatelessWidget {
     final colors = context.appColors;
     return Scaffold(
       backgroundColor: colors.canvas,
-      appBar: AppBar(
-        backgroundColor: colors.headerSurface,
-        foregroundColor: Colors.white,
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              room.ownerName ?? room.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700),
-            ),
-            if (room.ownerNim != null && room.ownerNim!.isNotEmpty)
-              Text(
-                'NIM ${room.ownerNim}',
-                style: TextStyle(fontSize: 11.5, color: colors.headerTextMuted),
-              ),
-          ],
-        ),
+      body: Column(
+        children: [
+          CampusCurvedHeader(
+            title: room.ownerName ?? room.title,
+            subtitle: (room.ownerNim != null && room.ownerNim!.isNotEmpty)
+                ? 'NIM ${room.ownerNim}'
+                : null,
+            showBackButton: true,
+          ),
+          Expanded(child: ChatRoomView(room: room)),
+        ],
       ),
-      body: ChatRoomView(room: room),
     );
   }
 }
@@ -275,14 +270,88 @@ class _ChatRoomViewState extends State<ChatRoomView>
     }
   }
 
-  Future<void> _pickAndSendImage() async {
-    final picker = ImagePicker();
-    final picked = await picker.pickImage(
-      source: ImageSource.gallery,
-      imageQuality: 72,
-      maxWidth: 1280,
-      maxHeight: 720,
+  Future<void> _showAttachmentPickerSheet() async {
+    final colors = context.appColors;
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: colors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: Icon(Icons.camera_alt_rounded, color: colors.accent),
+              title: Text(
+                'Ambil Foto (Kamera)',
+                style: TextStyle(
+                  fontWeight: FontWeight.w600,
+                  color: colors.textPrimary,
+                ),
+              ),
+              onTap: () {
+                Navigator.of(ctx).pop();
+                unawaited(_pickAndSendImage(ImageSource.camera));
+              },
+            ),
+            ListTile(
+              leading: Icon(Icons.photo_library_rounded, color: colors.accent),
+              title: Text(
+                'Pilih dari Galeri',
+                style: TextStyle(
+                  fontWeight: FontWeight.w600,
+                  color: colors.textPrimary,
+                ),
+              ),
+              onTap: () {
+                Navigator.of(ctx).pop();
+                unawaited(_pickAndSendImage(ImageSource.gallery));
+              },
+            ),
+            ListTile(
+              leading: Icon(Icons.description_rounded, color: colors.accent),
+              title: Text(
+                'Kirim Dokumen',
+                style: TextStyle(
+                  fontWeight: FontWeight.w600,
+                  color: colors.textPrimary,
+                ),
+              ),
+              subtitle: Text(
+                'PDF, Word, Excel, PPT, TXT, ZIP (maks. 10 MB)',
+                style: TextStyle(fontSize: 11.5, color: colors.textMuted),
+              ),
+              onTap: () {
+                Navigator.of(ctx).pop();
+                unawaited(_pickAndSendDocument());
+              },
+            ),
+          ],
+        ),
+      ),
     );
+  }
+
+  Future<void> _pickAndSendImage(ImageSource source) async {
+    XFile? picked;
+    try {
+      final picker = ImagePicker();
+      picked = await picker.pickImage(
+        source: source,
+        imageQuality: 72,
+        maxWidth: 1280,
+        maxHeight: 720,
+      );
+    } on PlatformException catch (e) {
+      if (!mounted) return;
+      ThePamsToast.error(
+        context,
+        e.message ?? 'Tidak dapat mengakses kamera/galeri. Periksa izin aplikasi.',
+      );
+      return;
+    }
     if (picked == null || !mounted) return;
 
     final caption = _msgController.text.trim();
@@ -297,6 +366,87 @@ class _ChatRoomViewState extends State<ChatRoomView>
       ThePamsToast.error(context, err);
     } else {
       _scrollToBottom();
+    }
+  }
+
+  Future<void> _pickAndSendDocument() async {
+    List<PlatformFile> files;
+    try {
+      files = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: const [
+          'pdf',
+          'doc',
+          'docx',
+          'xls',
+          'xlsx',
+          'ppt',
+          'pptx',
+          'txt',
+          'zip',
+        ],
+      );
+    } on PlatformException catch (e) {
+      if (!mounted) return;
+      ThePamsToast.error(
+        context,
+        e.message ?? 'Tidak dapat membuka pemilih dokumen.',
+      );
+      return;
+    }
+    if (files.isEmpty || !mounted) return;
+    final picked = files.first;
+    final filePath = picked.path;
+    if (filePath == null || filePath.isEmpty) return;
+
+    final fileSize = await File(filePath).length();
+    if (!mounted) return;
+    if (fileSize > 10 * 1024 * 1024) {
+      ThePamsToast.error(context, 'Ukuran dokumen maksimal 10 MB.');
+      return;
+    }
+
+    final caption = _msgController.text.trim();
+    _msgController.clear();
+    final err = await _chatProvider.sendDocumentMessage(
+      widget.room.id,
+      filePath: filePath,
+      originalName: picked.name,
+      caption: caption,
+    );
+    if (!mounted) return;
+    if (err != null) {
+      ThePamsToast.error(context, err);
+    } else {
+      _scrollToBottom();
+    }
+  }
+
+  Future<void> _openDocument(ChatMessageModel msg) async {
+    final doc = msg.documentPayload;
+    if (doc == null) return;
+    ThePamsToast.info(
+      context,
+      'Mengunduh ${doc.originalName}...',
+      duration: const Duration(seconds: 2),
+    );
+    try {
+      final localPath =
+          await _chatProvider.downloadDocumentToCache(widget.room.id, doc);
+      if (!mounted) return;
+      final res = await OpenFilex.open(localPath);
+      if (!mounted) return;
+      if (res.type != ResultType.done) {
+        ThePamsToast.error(
+          context,
+          res.message.isNotEmpty
+              ? res.message
+              : 'Tidak ada aplikasi untuk membuka file ${doc.extensionLabel}.',
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ThePamsToast.error(context, 'Gagal mengunduh dokumen: $e');
     }
   }
 
@@ -1366,6 +1516,9 @@ class _ChatRoomViewState extends State<ChatRoomView>
                                       onTapReply: msg.replyToId != null
                                           ? () => _jumpToMessage(msg.replyToId!)
                                           : null,
+                                      onOpenDocument: msg.isDocumentMessage
+                                          ? () => _openDocument(msg)
+                                          : null,
                                       onVotePoll: msg.isPollMessage
                                           ? (optIdx) async {
                                               final err = await provider.votePoll(
@@ -1556,6 +1709,13 @@ class _ChatRoomViewState extends State<ChatRoomView>
             ),
           )
         else
+          if (provider.isSending && provider.uploadProgress != null)
+            LinearProgressIndicator(
+              value: provider.uploadProgress,
+              minHeight: 2.5,
+              color: colors.accent,
+              backgroundColor: colors.surfaceAlt,
+            ),
           Container(
             padding: const EdgeInsets.fromLTRB(8, 8, 10, 10),
             decoration: BoxDecoration(
@@ -1565,11 +1725,11 @@ class _ChatRoomViewState extends State<ChatRoomView>
             child: Row(
               children: [
                 IconButton(
-                  tooltip: 'Kirim Gambar',
+                  tooltip: 'Lampiran (Kamera, Galeri, Dokumen)',
                   onPressed: (provider.isSending || slowRemaining > 0)
                       ? null
-                      : _pickAndSendImage,
-                  icon: Icon(Icons.image_outlined, color: colors.textMuted),
+                      : _showAttachmentPickerSheet,
+                  icon: Icon(Icons.attach_file_rounded, color: colors.textMuted),
                 ),
                 if ((session?.isAdmin ?? false) && widget.room.isDm)
                   IconButton(
@@ -1724,6 +1884,7 @@ class _ChatBubble extends StatelessWidget {
   final ValueChanged<int>? onVotePoll;
   final VoidCallback? onRetry;
   final VoidCallback? onApplyApiKey;
+  final VoidCallback? onOpenDocument;
 
   const _ChatBubble({
     required this.message,
@@ -1735,6 +1896,7 @@ class _ChatBubble extends StatelessWidget {
     this.onVotePoll,
     this.onRetry,
     this.onApplyApiKey,
+    this.onOpenDocument,
   });
 
   @override
@@ -1863,6 +2025,15 @@ class _ChatBubble extends StatelessWidget {
                 _PollMessageCard(
                   poll: message.pollPayload!,
                   onVote: onVotePoll,
+                )
+              else if (message.isDocumentMessage &&
+                  message.documentPayload != null)
+                _DocumentMessageCard(
+                  document: message.documentPayload!,
+                  caption: message.content != message.documentPayload!.originalName
+                      ? message.content
+                      : null,
+                  onTap: onOpenDocument,
                 )
               else if (message.isImageMessage && imageUrl != null)
                 _ChatImageBubble(
@@ -2181,6 +2352,111 @@ class _ApiKeyGrantCard extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _DocumentMessageCard extends StatelessWidget {
+  final ChatDocumentPayload document;
+  final String? caption;
+  final VoidCallback? onTap;
+
+  const _DocumentMessageCard({
+    required this.document,
+    this.caption,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final ext = document.extensionLabel;
+    final sizeText = document.formattedSize;
+    final iconData = switch (ext) {
+      'PDF' => Icons.picture_as_pdf_rounded,
+      'DOC' || 'DOCX' => Icons.description_rounded,
+      'XLS' || 'XLSX' => Icons.table_chart_rounded,
+      'PPT' || 'PPTX' => Icons.slideshow_rounded,
+      'ZIP' => Icons.folder_zip_rounded,
+      _ => Icons.insert_drive_file_rounded,
+    };
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(12),
+          child: Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: colors.surfaceAlt,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: colors.border),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: colors.accentMuted,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(iconData, color: colors.accent, size: 20),
+                ),
+                const SizedBox(width: 10),
+                Flexible(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        document.originalName,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: colors.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        sizeText.isNotEmpty ? '$ext • $sizeText' : ext,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: colors.textMuted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Icon(
+                  Icons.download_rounded,
+                  size: 18,
+                  color: colors.accent,
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (caption != null && caption!.trim().isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text(
+            caption!,
+            style: TextStyle(
+              fontSize: 13.5,
+              color: colors.textPrimary,
+              height: 1.35,
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

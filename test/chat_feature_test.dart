@@ -69,4 +69,34 @@ void main() {
     await tester.pump();
     expect(selected, 4);
   });
+
+  test('ChatMessageModel parses document payload and round-trips cleanly', () {
+    final docMsg = ChatMessageModel.fromJson({
+      'id': 88,
+      'room_id': 1,
+      'sender_id': 5,
+      'sender_nim': '20240001',
+      'sender_name': 'Siti',
+      'sender_role': 'user',
+      'content': 'Materi Pertemuan 6',
+      'message_type': 'document',
+      'metadata_json': {
+        'filename': '0123456789abcdef0123456789abcdef.pdf',
+        'original_name': 'Pertemuan_6.pdf',
+        'mime': 'application/pdf',
+        'size_bytes': 153600,
+      },
+      'is_deleted': 0,
+      'created_at': '2026-12-14 04:00:00',
+    });
+
+    expect(docMsg.isDocumentMessage, isTrue);
+    expect(docMsg.documentPayload?.originalName, 'Pertemuan_6.pdf');
+    expect(docMsg.documentPayload?.extensionLabel, 'PDF');
+    expect(docMsg.documentPayload?.formattedSize, '150 KB');
+
+    final roundTrip = ChatMessageModel.fromJson(docMsg.toJson());
+    expect(roundTrip.isDocumentMessage, isTrue);
+    expect(roundTrip.documentPayload?.originalName, 'Pertemuan_6.pdf');
+  });
 }

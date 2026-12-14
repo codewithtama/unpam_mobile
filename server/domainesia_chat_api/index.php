@@ -184,7 +184,7 @@ function ensureSchema(PDO $pdo): void {
             sender_id BIGINT NOT NULL,
             reply_to_id BIGINT NULL,
             content TEXT NOT NULL,
-            message_type ENUM('text','api_key_grant','image','poll') NOT NULL DEFAULT 'text',
+            message_type ENUM('text','api_key_grant','image','poll','document') NOT NULL DEFAULT 'text',
             metadata_json TEXT NULL,
             is_encrypted TINYINT(1) NOT NULL DEFAULT 0,
             edited_at DATETIME NULL,
@@ -254,7 +254,7 @@ function ensureSchema(PDO $pdo): void {
         "ALTER TABLE chat_messages ADD COLUMN edited_at DATETIME NULL AFTER is_encrypted",
         "ALTER TABLE chat_messages ADD COLUMN expires_at DATETIME NULL AFTER edited_at",
         "ALTER TABLE chat_messages ADD COLUMN read_at DATETIME NULL AFTER expires_at",
-        "ALTER TABLE chat_messages MODIFY COLUMN message_type ENUM('text','api_key_grant','image','poll') NOT NULL DEFAULT 'text'",
+        "ALTER TABLE chat_messages MODIFY COLUMN message_type ENUM('text','api_key_grant','image','poll','document') NOT NULL DEFAULT 'text'",
     ] as $sql) {
         try {
             $pdo->exec($sql);
@@ -417,7 +417,7 @@ function unlinkMediaFromMetadata(?string $metadataJson, string $uploadDir): void
         return;
     }
     $filename = basename((string)$meta['filename']);
-    if (preg_match('/^[a-f0-9]{32}\.(?:jpg|png|webp)$/', $filename)) {
+    if (preg_match('/^[a-f0-9]{32}\.(?:jpg|png|webp|pdf|doc|docx|xls|xlsx|ppt|pptx|txt|zip)$/', $filename)) {
         $path = $uploadDir . '/' . $filename;
         if (is_file($path)) {
             @unlink($path);
@@ -540,7 +540,7 @@ function purgeExpiredMessages(PDO $pdo, int $roomId, string $uploadDir): void {
         return;
     }
     foreach ($expired as $row) {
-        if ($row['message_type'] === 'image') {
+        if (in_array($row['message_type'], ['image', 'document'], true)) {
             unlinkMediaFromMetadata($row['metadata_json'], $uploadDir);
         }
     }
@@ -1208,7 +1208,105 @@ if ($method === 'POST' && preg_match('#^/api/v1/rooms/(\d+)/images$#', $path, $m
     jsonResponse(201, ['message' => $imgPayload]);
 }
 
-if ($method === 'GET' && preg_match('#^/api/v1/media/([a-f0-9]{32}\.(?:jpg|png|webp))$#', $path, $m)) {
+if ($method === 'POST' && preg_match('#^/api/v1/rooms/(\d+)/documents$#', $path, $m)) {
+    $roomId = (int)$m[1];
+    $user = requireAuth($pdo, $config['jwt_secret']);
+    ensureNotMuted($user);
+    checkRateLimit($pdo, 'msg_doc_' . $user['id'], 3, 10);
+
+    $rStmt = $pdo->prepare('SELECT id, type, owner_nim, slow_mode_seconds, announcements_only FROM chat_rooms WHERE id = ? LIMIT 1');
+    $rStmt->execute([$roomId]);
+    $room = $rStmt->fetch();
+    if (!$room) {
+        jsonError(404, 'ROOM_NOT_FOUND', 'Chat room not found.');
+    }
+    if ($room['type'] === 'dm' && $room['owner_nim'] !== $user['nim'] && $user['role'] !== 'admin') {
+        jsonError(403, 'FORBIDDEN', 'You do not have access to this room.');
+    }
+    enforceRoomSendPolicy($pdo, $room, $user);
+
+    if (!isset($_FILES['document']) || !is_array($_FILES['document']) || ($_FILES['document']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+        jsonError(400, 'INVALID_DOCUMENT', 'Document file upload is required.');
+    }
+    $tmpPath = (string)$_FILES['document']['tmp_name'];
+    $size = (int)($_FILES['document']['size'] ?? 0);
+    if ($size <= 0 || $size > 10 * 1024 * 1024) {
+        jsonError(400, 'DOCUMENT_TOO_LARGE', 'Dokumen maksimal 10 MB.');
+    }
+
+    $rawName = basename((string)($_FILES['document']['name'] ?? 'dokumen.pdf'));
+    $originalName = preg_replace('/[\x00-\x1F\x7F]/u', '', $rawName) ?: 'dokumen.pdf';
+    if (strlen($originalName) > 120) {
+        $originalName = substr($originalName, -120);
+    }
+    $ext = strtolower(pathinfo($originalName, PATHINFO_EXTENSION));
+    $allowedExts = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'zip'];
+    if (!in_array($ext, $allowedExts, true)) {
+        jsonError(400, 'UNSUPPORTED_DOCUMENT_TYPE', 'Format dokumen tidak didukung.');
+    }
+
+    $finfo = new finfo(FILEINFO_MIME_TYPE);
+    $mime = (string)$finfo->file($tmpPath);
+    $blockedMimes = ['text/x-php', 'application/x-httpd-php', 'text/html', 'application/javascript', 'application/x-executable'];
+    if (in_array($mime, $blockedMimes, true)) {
+        jsonError(400, 'UNSUPPORTED_DOCUMENT_TYPE', 'Jenis file tidak diizinkan.');
+    }
+
+    if (!is_dir($uploadDir)) {
+        @mkdir($uploadDir, 0750, true);
+    }
+    $filename = bin2hex(random_bytes(16)) . '.' . $ext;
+    if (!move_uploaded_file($tmpPath, $uploadDir . '/' . $filename)) {
+        jsonError(500, 'UPLOAD_FAILED', 'Failed to store uploaded document.');
+    }
+    enforceMediaStorageQuota($uploadDir);
+
+    $caption = trim((string)($_POST['caption'] ?? ''));
+    if (strlen($caption) > 1000) {
+        $caption = substr($caption, 0, 1000);
+    }
+    $content = $caption !== '' ? $caption : $originalName;
+    $metaJson = json_encode([
+        'filename' => $filename,
+        'original_name' => $originalName,
+        'mime' => $mime !== '' ? $mime : 'application/octet-stream',
+        'size_bytes' => $size,
+    ], JSON_UNESCAPED_UNICODE);
+    $now = gmdate('Y-m-d H:i:s');
+
+    $ins = $pdo->prepare(
+        "INSERT INTO chat_messages (room_id, sender_id, content, message_type, metadata_json, is_deleted, created_at, updated_at)
+         VALUES (?, ?, ?, 'document', ?, 0, ?, ?)"
+    );
+    $ins->execute([$roomId, (int)$user['id'], $content, $metaJson, $now, $now]);
+    $msgId = (int)$pdo->lastInsertId();
+
+    $updRoom = $pdo->prepare('UPDATE chat_rooms SET last_message_at = ?, updated_at = ? WHERE id = ?');
+    $updRoom->execute([$now, $now, $roomId]);
+
+    $docPayload = [
+        'id' => $msgId,
+        'room_id' => $roomId,
+        'sender_id' => (int)$user['id'],
+        'sender_nim' => $user['nim'],
+        'sender_name' => $user['name'],
+        'sender_role' => $user['role'],
+        'content' => $content,
+        'message_type' => 'document',
+        'metadata_json' => $metaJson,
+        'reactions' => (object)[],
+        'is_deleted' => 0,
+        'created_at' => $now,
+    ];
+    pusherTrigger($config, "private-room-$roomId", 'room.message', ['message' => $docPayload]);
+    if ($room['type'] === 'dm') {
+        pusherTrigger($config, 'private-inbox-admin', 'inbox.updated', ['room_id' => $roomId]);
+    }
+
+    jsonResponse(201, ['message' => $docPayload]);
+}
+
+if ($method === 'GET' && preg_match('#^/api/v1/media/([a-f0-9]{32}\.(?:jpg|png|webp|pdf|doc|docx|xls|xlsx|ppt|pptx|txt|zip))$#', $path, $m)) {
     $filename = $m[1];
     $roomId = (int)($_GET['room_id'] ?? 0);
     if ($roomId <= 0) {
@@ -1229,11 +1327,12 @@ if ($method === 'GET' && preg_match('#^/api/v1/media/([a-f0-9]{32}\.(?:jpg|png|w
     $mediaDeletedFilter = $user['role'] === 'admin' ? '' : ' AND is_deleted = 0';
     $mStmt = $pdo->prepare(
         "SELECT metadata_json FROM chat_messages
-         WHERE room_id = ? AND message_type = 'image'$mediaDeletedFilter AND metadata_json LIKE ?
+         WHERE room_id = ? AND message_type IN ('image', 'document')$mediaDeletedFilter AND metadata_json LIKE ?
          LIMIT 1"
     );
     $mStmt->execute([$roomId, '%' . $filename . '%']);
-    if (!$mStmt->fetch()) {
+    $mediaRow = $mStmt->fetch();
+    if (!$mediaRow) {
         jsonError(404, 'MEDIA_NOT_FOUND', 'Media not found in this room.');
     }
 
@@ -1241,13 +1340,29 @@ if ($method === 'GET' && preg_match('#^/api/v1/media/([a-f0-9]{32}\.(?:jpg|png|w
     if (!is_file($filePath)) {
         jsonError(404, 'MEDIA_MISSING', 'Media file missing on server.');
     }
-    $ext = pathinfo($filename, PATHINFO_EXTENSION);
+    $ext = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
     $mime = match ($ext) {
         'png' => 'image/png',
         'webp' => 'image/webp',
-        default => 'image/jpeg',
+        'jpg' => 'image/jpeg',
+        'pdf' => 'application/pdf',
+        'doc' => 'application/msword',
+        'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'xls' => 'application/vnd.ms-excel',
+        'xlsx' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'ppt' => 'application/vnd.ms-powerpoint',
+        'pptx' => 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+        'txt' => 'text/plain; charset=utf-8',
+        'zip' => 'application/zip',
+        default => 'application/octet-stream',
     };
     header('Content-Type: ' . $mime);
+    header('X-Content-Type-Options: nosniff');
+    if (!in_array($ext, ['jpg', 'png', 'webp'], true)) {
+        $meta = is_string($mediaRow['metadata_json'] ?? null) ? json_decode($mediaRow['metadata_json'], true) : null;
+        $safeName = preg_replace('/[^a-zA-Z0-9._-]/', '_', (string)($meta['original_name'] ?? $filename)) ?: $filename;
+        header('Content-Disposition: inline; filename="' . $safeName . '"');
+    }
     header('Cache-Control: private, max-age=86400');
     header('Content-Length: ' . filesize($filePath));
     readfile($filePath);
@@ -1477,7 +1592,7 @@ if ($method === 'DELETE' && preg_match('#^/api/v1/messages/(\d+)$#', $path, $m))
     }
 
     if ($user['role'] === 'admin') {
-        if ($msg['message_type'] === 'image') {
+        if (in_array($msg['message_type'], ['image', 'document'], true)) {
             unlinkMediaFromMetadata($msg['metadata_json'], $uploadDir);
         }
         $pdo->prepare('UPDATE chat_rooms SET pinned_message_id = NULL WHERE id = ? AND pinned_message_id = ?')
@@ -1645,7 +1760,7 @@ if ($method === 'DELETE' && preg_match('#^/api/v1/admin/rooms/(\d+)/users/(\d+)/
     }
 
     $imgStmt = $pdo->prepare(
-        "SELECT metadata_json FROM chat_messages WHERE room_id = ? AND sender_id = ? AND message_type = 'image'"
+        "SELECT metadata_json FROM chat_messages WHERE room_id = ? AND sender_id = ? AND message_type IN ('image', 'document')"
     );
     $imgStmt->execute([$roomId, $targetUserId]);
     foreach ($imgStmt->fetchAll() as $row) {

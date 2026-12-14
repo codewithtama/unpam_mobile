@@ -189,6 +189,55 @@ class ChatImagePayload {
   }
 }
 
+class ChatDocumentPayload {
+  final String filename;
+  final String originalName;
+  final String mime;
+  final int sizeBytes;
+
+  const ChatDocumentPayload({
+    required this.filename,
+    required this.originalName,
+    required this.mime,
+    this.sizeBytes = 0,
+  });
+
+  String get extensionLabel {
+    final dot = originalName.lastIndexOf('.');
+    if (dot >= 0 && dot < originalName.length - 1) {
+      return originalName.substring(dot + 1).toUpperCase();
+    }
+    return 'FILE';
+  }
+
+  String get formattedSize {
+    if (sizeBytes <= 0) return '';
+    if (sizeBytes < 1024) return '$sizeBytes B';
+    if (sizeBytes < 1024 * 1024) {
+      return '${(sizeBytes / 1024).toStringAsFixed(0)} KB';
+    }
+    return '${(sizeBytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+  }
+
+  Map<String, dynamic> toJson() => {
+        'filename': filename,
+        'original_name': originalName,
+        'mime': mime,
+        'size_bytes': sizeBytes,
+      };
+
+  factory ChatDocumentPayload.fromJson(Map<String, dynamic> json) {
+    final fname = (json['filename'] ?? '').toString();
+    final orig = (json['original_name'] ?? '').toString().trim();
+    return ChatDocumentPayload(
+      filename: fname,
+      originalName: orig.isNotEmpty ? orig : fname,
+      mime: (json['mime'] ?? 'application/octet-stream').toString(),
+      sizeBytes: _parseInt(json['size_bytes']) ?? 0,
+    );
+  }
+}
+
 class ChatPollPayload {
   final String question;
   final List<String> options;
@@ -259,6 +308,7 @@ class ChatMessageModel {
   final String messageType;
   final ApiKeyGrantPayload? apiKeyGrant;
   final ChatImagePayload? imagePayload;
+  final ChatDocumentPayload? documentPayload;
   final ChatPollPayload? pollPayload;
   final bool isEncrypted;
   final DateTime? editedAt;
@@ -283,6 +333,7 @@ class ChatMessageModel {
     required this.messageType,
     this.apiKeyGrant,
     this.imagePayload,
+    this.documentPayload,
     this.pollPayload,
     this.isEncrypted = false,
     this.editedAt,
@@ -300,6 +351,10 @@ class ChatMessageModel {
       messageType == 'image' &&
       imagePayload != null &&
       imagePayload!.filename.isNotEmpty;
+  bool get isDocumentMessage =>
+      messageType == 'document' &&
+      documentPayload != null &&
+      documentPayload!.filename.isNotEmpty;
   bool get isPollMessage => messageType == 'poll' && pollPayload != null;
 
   ChatMessageModel copyWith({
@@ -326,6 +381,7 @@ class ChatMessageModel {
       messageType: messageType,
       apiKeyGrant: apiKeyGrant,
       imagePayload: imagePayload,
+      documentPayload: documentPayload,
       pollPayload: pollPayload ?? this.pollPayload,
       isEncrypted: isEncrypted,
       editedAt: editedAt ?? this.editedAt,
@@ -357,6 +413,7 @@ class ChatMessageModel {
             'filename': imagePayload!.filename,
             'mime': imagePayload!.mime,
           },
+        if (documentPayload != null) 'metadata_json': documentPayload!.toJson(),
         'is_deleted': isDeleted ? 1 : 0,
         'created_at': createdAt.toUtc().toIso8601String(),
       };
@@ -378,12 +435,15 @@ class ChatMessageModel {
 
     ApiKeyGrantPayload? grant;
     ChatImagePayload? image;
+    ChatDocumentPayload? document;
     ChatPollPayload? poll;
     if (metaMap != null) {
       if (msgType == 'api_key_grant') {
         grant = ApiKeyGrantPayload.fromJson(metaMap);
       } else if (msgType == 'image') {
         image = ChatImagePayload.fromJson(metaMap);
+      } else if (msgType == 'document') {
+        document = ChatDocumentPayload.fromJson(metaMap);
       } else if (msgType == 'poll') {
         final rawVotes = json['poll_votes'] is Map
             ? (json['poll_votes'] as Map).cast<String, dynamic>()
@@ -414,6 +474,7 @@ class ChatMessageModel {
       messageType: msgType,
       apiKeyGrant: grant,
       imagePayload: image,
+      documentPayload: document,
       pollPayload: poll,
       isEncrypted: _parseBool(json['is_encrypted']),
       editedAt: _parseUtcDate(json['edited_at']),

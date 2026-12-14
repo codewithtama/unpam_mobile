@@ -290,6 +290,7 @@ class ChatService {
     int roomId, {
     required String filePath,
     String caption = '',
+    void Function(double progress)? onProgress,
   }) async {
     try {
       final form = FormData.fromMap({
@@ -302,11 +303,73 @@ class ChatService {
           '/api/v1/rooms/$roomId/images',
           data: form,
           options: Options(headers: {'Authorization': 'Bearer $token'}),
+          onSendProgress: (sent, total) {
+            if (total > 0 && onProgress != null) {
+              onProgress((sent / total).clamp(0.0, 1.0));
+            }
+          },
         );
       });
       final msgMap =
           (res.data?['message'] as Map?)?.cast<String, dynamic>() ?? const {};
       return ChatMessageModel.fromJson(msgMap);
+    } on DioException catch (e) {
+      throw _mapDioError(e);
+    }
+  }
+
+  Future<ChatMessageModel> sendDocumentMessage(
+    int roomId, {
+    required String filePath,
+    String? originalName,
+    String caption = '',
+    void Function(double progress)? onProgress,
+  }) async {
+    try {
+      final form = FormData.fromMap({
+        'document': await MultipartFile.fromFile(
+          filePath,
+          filename: originalName,
+        ),
+        if (caption.trim().isNotEmpty) 'caption': caption.trim(),
+      });
+      final res = await _authorizedRequest<Map<String, dynamic>>(() async {
+        final token = await _secureStorage.read(key: _accessTokenKey);
+        return _dio.post<Map<String, dynamic>>(
+          '/api/v1/rooms/$roomId/documents',
+          data: form,
+          options: Options(headers: {'Authorization': 'Bearer $token'}),
+          onSendProgress: (sent, total) {
+            if (total > 0 && onProgress != null) {
+              onProgress((sent / total).clamp(0.0, 1.0));
+            }
+          },
+        );
+      });
+      final msgMap =
+          (res.data?['message'] as Map?)?.cast<String, dynamic>() ?? const {};
+      return ChatMessageModel.fromJson(msgMap);
+    } on DioException catch (e) {
+      throw _mapDioError(e);
+    }
+  }
+
+  Future<String> downloadMediaFile(
+    String filename,
+    int roomId,
+    String savePath,
+  ) async {
+    try {
+      await _authorizedRequest<dynamic>(() async {
+        final token = await _secureStorage.read(key: _accessTokenKey);
+        return _dio.download(
+          '/api/v1/media/$filename',
+          savePath,
+          queryParameters: {'room_id': roomId},
+          options: Options(headers: {'Authorization': 'Bearer $token'}),
+        );
+      });
+      return savePath;
     } on DioException catch (e) {
       throw _mapDioError(e);
     }

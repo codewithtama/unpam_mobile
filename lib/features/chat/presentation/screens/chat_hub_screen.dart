@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
+import '../../../../core/providers/theme_provider.dart';
+import '../../../../core/widgets/liquid_glass.dart';
+import '../../../../core/widgets/responsive_layout.dart';
 import '../../../../core/widgets/the_pams_toast.dart';
 import '../../../../theme/app_theme.dart';
 import '../../../academic/presentation/providers/academic_portal_provider.dart';
@@ -122,67 +125,116 @@ class _ChatHubScreenState extends State<ChatHubScreen> {
     final colors = context.appColors;
     final chat = context.watch<ChatProvider>();
     final portal = context.watch<AcademicPortalProvider>();
+    final themeProv = Provider.of<ThemeProvider?>(context);
     final nim = (portal.biodata.data?.nim ?? '').trim();
     final isAdmin = chat.session?.isAdmin ?? false;
+    final topPad = MediaQuery.paddingOf(context).top;
 
-    return Scaffold(
-      backgroundColor: colors.canvas,
-      appBar: AppBar(
-        backgroundColor: colors.headerSurface,
-        foregroundColor: Colors.white,
-        title: GestureDetector(
-          onLongPress:
-              isAdmin ? _confirmExitAdminMode : _showAdminPassphraseDialog,
-          child: Row(
-            children: [
-              const Text(
-                'Chat & Bantuan',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-              ),
-              if (isAdmin) ...[
-                const SizedBox(width: 8),
-                GestureDetector(
-                  onTap: _confirmExitAdminMode,
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: colors.headerChipBg,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: const Text(
-                      'ADMIN',
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w800,
-                        color: Colors.white,
-                      ),
+    return LiquidGlassScaffold(
+      body: Column(
+        children: [
+          Container(
+            width: double.infinity,
+            decoration: BoxDecoration(
+              color: colors.surface,
+              border: Border(bottom: BorderSide(color: colors.border)),
+            ),
+            padding: EdgeInsets.fromLTRB(20, topPad + 12, 10, 14),
+            child: Row(
+              children: [
+                Expanded(
+                  child: GestureDetector(
+                    onLongPress: isAdmin
+                        ? _confirmExitAdminMode
+                        : _showAdminPassphraseDialog,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Row(
+                          children: [
+                            Text(
+                              'Chat & Bantuan',
+                              style: TextStyle(
+                                fontSize: 20,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: -0.3,
+                                color: colors.textPrimary,
+                              ),
+                            ),
+                            if (isAdmin) ...[
+                              const SizedBox(width: 8),
+                              GestureDetector(
+                                onTap: _confirmExitAdminMode,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: colors.accentMuted,
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(color: colors.accent),
+                                  ),
+                                  child: Text(
+                                    'ADMIN',
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w800,
+                                      color: colors.accent,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Komunitas & DM Admin',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w500,
+                            color: colors.textMuted,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
+                IconButton(
+                  tooltip: 'Muat ulang',
+                  onPressed: () {
+                    if (chat.session == null) {
+                      _initChatSession();
+                    } else {
+                      chat.refreshRooms();
+                      final activeId = chat.activeRoomId;
+                      if (activeId != null) {
+                        chat.pollNow(activeId);
+                      }
+                    }
+                  },
+                  icon: Icon(Icons.refresh_rounded, color: colors.textPrimary),
+                ),
+                if (themeProv != null)
+                  IconButton(
+                    tooltip:
+                        themeProv.isDarkMode ? 'Mode Terang' : 'Mode Gelap',
+                    onPressed: themeProv.toggleTheme,
+                    icon: Icon(
+                      themeProv.isDarkMode
+                          ? Icons.light_mode_rounded
+                          : Icons.dark_mode_rounded,
+                      color: colors.textPrimary,
+                    ),
+                  ),
               ],
-            ],
+            ),
           ),
-        ),
-        actions: [
-          IconButton(
-            tooltip: 'Muat ulang',
-            onPressed: () {
-              if (chat.session == null) {
-                _initChatSession();
-              } else {
-                chat.refreshRooms();
-                final activeId = chat.activeRoomId;
-                if (activeId != null) {
-                  chat.pollNow(activeId);
-                }
-              }
-            },
-            icon: const Icon(Icons.refresh_rounded),
-          ),
-        ],
-      ),
-      body: nim.isEmpty
+          Expanded(
+            child: AdaptiveContentFrame(
+              child: nim.isEmpty
           ? Center(
               child: Padding(
                 padding: const EdgeInsets.all(24),
@@ -289,6 +341,10 @@ class _ChatHubScreenState extends State<ChatHubScreen> {
                         ),
                       ],
                     ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -309,12 +365,12 @@ class _SubTabButton extends StatelessWidget {
     final colors = context.appColors;
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(14),
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
         decoration: BoxDecoration(
           color: selected ? colors.accent : colors.surface,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(14),
           border: Border.all(
             color: selected ? colors.accent : colors.border,
           ),

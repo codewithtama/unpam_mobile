@@ -4,6 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
+import '../../../../core/widgets/campus_curved_header.dart';
+import '../../../../core/widgets/liquid_glass.dart';
+import '../../../../core/widgets/responsive_layout.dart';
 import '../../../../core/widgets/the_pams_toast.dart';
 import '../../../../theme/app_theme.dart';
 import '../../domain/models/chat_models.dart';
@@ -167,14 +170,14 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
               ListTile(
                 leading: Icon(
                   user.isBlocked ? Icons.lock_open_rounded : Icons.block_rounded,
-                  color: user.isBlocked ? Colors.teal : AppTheme.dangerRed,
+                  color: user.isBlocked ? AppTheme.successGreen : AppTheme.dangerRed,
                 ),
                 title: Text(
                   user.isBlocked
                       ? 'Buka Blokir (Unblock)'
                       : 'Blokir dari Aplikasi',
                   style: TextStyle(
-                    color: user.isBlocked ? Colors.teal : AppTheme.dangerRed,
+                    color: user.isBlocked ? AppTheme.successGreen : AppTheme.dangerRed,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -272,29 +275,29 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
     final filtered =
         data != null ? _filteredUsers(data.users) : const <AdminDashboardUser>[];
 
-    return Scaffold(
-      backgroundColor: colors.canvas,
-      appBar: AppBar(
-        backgroundColor: colors.headerSurface,
-        foregroundColor: Colors.white,
-        title: const Text(
-          'Dashboard Admin',
-          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-        ),
-        actions: [
-          IconButton(
-            tooltip: 'Keluar Mode Admin',
-            onPressed: _confirmExitAdminMode,
-            icon: const Icon(Icons.logout_rounded),
+    return LiquidGlassScaffold(
+      body: Column(
+        children: [
+          CampusCurvedHeader(
+            title: 'Dashboard Admin',
+            subtitle: 'Pantau aktivitas & moderasi pengguna',
+            showBackButton: true,
+            actions: [
+              IconButton(
+                tooltip: 'Keluar Mode Admin',
+                onPressed: _confirmExitAdminMode,
+                icon: const Icon(Icons.logout_rounded),
+              ),
+              IconButton(
+                tooltip: 'Muat ulang',
+                onPressed: () => _loadDashboard(),
+                icon: const Icon(Icons.refresh_rounded),
+              ),
+            ],
           ),
-          IconButton(
-            tooltip: 'Muat ulang',
-            onPressed: () => _loadDashboard(),
-            icon: const Icon(Icons.refresh_rounded),
-          ),
-        ],
-      ),
-      body: _isLoading && data == null
+          Expanded(
+            child: AdaptiveContentFrame(
+              child: _isLoading && data == null
           ? Center(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -456,6 +459,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                     ],
                   ),
                 ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
