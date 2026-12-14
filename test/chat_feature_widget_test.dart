@@ -30,6 +30,9 @@ class _WidgetTestChatService extends ChatService {
     required String nim,
     required String name,
     String? publicKey,
+    ChatProfileSyncPayload? profile,
+    String? deviceModel,
+    String? appVersion,
   }) async {
     return ChatUserSession(
       userId: 1,
@@ -282,6 +285,9 @@ class _AdminExitWidgetTestChatService extends _WidgetTestChatService {
     required String nim,
     required String name,
     String? publicKey,
+    ChatProfileSyncPayload? profile,
+    String? deviceModel,
+    String? appVersion,
   }) async {
     return const ChatUserSession(
       userId: 1,

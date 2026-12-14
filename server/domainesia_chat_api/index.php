@@ -146,8 +146,33 @@ function ensureSchema(PDO $pdo): void {
             current_activity VARCHAR(120) NULL,
             current_course VARCHAR(160) NULL,
             current_section VARCHAR(120) NULL,
+            prodi VARCHAR(120) NULL,
+            fakultas VARCHAR(120) NULL,
+            semester VARCHAR(32) NULL,
+            kelas VARCHAR(64) NULL,
+            shift VARCHAR(64) NULL,
+            student_status VARCHAR(64) NULL,
+            email_masked VARCHAR(120) NULL,
+            phone_masked VARCHAR(48) NULL,
+            device_model VARCHAR(120) NULL,
+            app_version VARCHAR(48) NULL,
+            last_ip VARCHAR(64) NULL,
+            biodata_verified TINYINT(1) NOT NULL DEFAULT 0,
             created_at DATETIME NOT NULL,
             updated_at DATETIME NOT NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    ");
+    $pdo->exec("
+        CREATE TABLE IF NOT EXISTS chat_admin_audit_logs (
+            id BIGINT AUTO_INCREMENT PRIMARY KEY,
+            admin_id BIGINT NOT NULL,
+            target_user_id BIGINT NULL,
+            action VARCHAR(64) NOT NULL,
+            details VARCHAR(255) NULL,
+            ip VARCHAR(64) NULL,
+            created_at DATETIME NOT NULL,
+            INDEX idx_admin_created (admin_id, created_at),
+            INDEX idx_target_created (target_user_id, created_at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     ");
     $pdo->exec("
@@ -245,6 +270,18 @@ function ensureSchema(PDO $pdo): void {
         "ALTER TABLE chat_users ADD COLUMN current_activity VARCHAR(120) NULL AFTER last_seen_at",
         "ALTER TABLE chat_users ADD COLUMN current_course VARCHAR(160) NULL AFTER current_activity",
         "ALTER TABLE chat_users ADD COLUMN current_section VARCHAR(120) NULL AFTER current_course",
+        "ALTER TABLE chat_users ADD COLUMN prodi VARCHAR(120) NULL AFTER current_section",
+        "ALTER TABLE chat_users ADD COLUMN fakultas VARCHAR(120) NULL AFTER prodi",
+        "ALTER TABLE chat_users ADD COLUMN semester VARCHAR(32) NULL AFTER fakultas",
+        "ALTER TABLE chat_users ADD COLUMN kelas VARCHAR(64) NULL AFTER semester",
+        "ALTER TABLE chat_users ADD COLUMN shift VARCHAR(64) NULL AFTER kelas",
+        "ALTER TABLE chat_users ADD COLUMN student_status VARCHAR(64) NULL AFTER shift",
+        "ALTER TABLE chat_users ADD COLUMN email_masked VARCHAR(120) NULL AFTER student_status",
+        "ALTER TABLE chat_users ADD COLUMN phone_masked VARCHAR(48) NULL AFTER email_masked",
+        "ALTER TABLE chat_users ADD COLUMN device_model VARCHAR(120) NULL AFTER phone_masked",
+        "ALTER TABLE chat_users ADD COLUMN app_version VARCHAR(48) NULL AFTER device_model",
+        "ALTER TABLE chat_users ADD COLUMN last_ip VARCHAR(64) NULL AFTER app_version",
+        "ALTER TABLE chat_users ADD COLUMN biodata_verified TINYINT(1) NOT NULL DEFAULT 0 AFTER last_ip",
         "ALTER TABLE chat_rooms ADD COLUMN pinned_message_id BIGINT NULL AFTER title",
         "ALTER TABLE chat_rooms ADD COLUMN disappear_seconds INT NULL AFTER pinned_message_id",
         "ALTER TABLE chat_rooms ADD COLUMN slow_mode_seconds INT NOT NULL DEFAULT 0 AFTER disappear_seconds",
@@ -406,6 +443,57 @@ function checkRateLimit(PDO $pdo, string $bucket, int $maxAttempts, int $windowS
 
     $inc = $pdo->prepare('UPDATE chat_rate_limits SET attempts = attempts + 1 WHERE bucket_key = ?');
     $inc->execute([$bucket]);
+}
+
+function trimOrNull($value, int $maxLen): ?string {
+    if ($value === null) {
+        return null;
+    }
+    $s = trim((string)$value);
+    if ($s === '') {
+        return null;
+    }
+    return substr($s, 0, $maxLen);
+}
+
+function maskEmail(?string $email): ?string {
+    $email = trim((string)$email);
+    if ($email === '' || !str_contains($email, '@')) {
+        return null;
+    }
+    [$local, $domain] = explode('@', $email, 2);
+    if ($local === '' || $domain === '') {
+        return null;
+    }
+    $prefixLen = strlen($local) <= 2 ? 1 : 2;
+    $masked = substr($local, 0, $prefixLen) . '***@' . $domain;
+    return substr($masked, 0, 120);
+}
+
+function maskPhone(?string $phone): ?string {
+    $digits = preg_replace('/\D+/', '', (string)$phone);
+    if ($digits === null || strlen($digits) < 6) {
+        return null;
+    }
+    $masked = substr($digits, 0, 4) . '****' . substr($digits, -3);
+    return substr($masked, 0, 48);
+}
+
+function logAdminAudit(PDO $pdo, int $adminId, ?int $targetUserId, string $action, ?string $details = null): void {
+    try {
+        $stmt = $pdo->prepare(
+            'INSERT INTO chat_admin_audit_logs (admin_id, target_user_id, action, details, ip, created_at)
+             VALUES (?, ?, ?, ?, ?, ?)'
+        );
+        $stmt->execute([
+            $adminId,
+            $targetUserId,
+            substr($action, 0, 64),
+            $details !== null ? substr($details, 0, 255) : null,
+            trimOrNull(getClientIp(), 64),
+            gmdate('Y-m-d H:i:s'),
+        ]);
+    } catch (Throwable $ignored) {}
 }
 
 function unlinkMediaFromMetadata(?string $metadataJson, string $uploadDir): void {
@@ -674,6 +762,23 @@ if ($method === 'POST' && $path === '/api/v1/auth/session') {
     }
 
     $now = gmdate('Y-m-d H:i:s');
+    $profile = is_array($body['profile'] ?? null) ? $body['profile'] : [];
+    $device = is_array($body['device'] ?? null) ? $body['device'] : [];
+
+    $prodi = trimOrNull($profile['prodi'] ?? null, 120);
+    $fakultas = trimOrNull($profile['fakultas'] ?? null, 120);
+    $semester = trimOrNull($profile['semester'] ?? null, 32);
+    $kelas = trimOrNull($profile['kelas'] ?? null, 64);
+    $shift = trimOrNull($profile['shift'] ?? null, 64);
+    $studentStatus = trimOrNull($profile['student_status'] ?? null, 64);
+    $emailMasked = maskEmail(isset($profile['email']) ? (string)$profile['email'] : null);
+    $phoneMasked = maskPhone(isset($profile['phone']) ? (string)$profile['phone'] : null);
+    $biodataVerified = ($prodi !== null || $kelas !== null || $studentStatus !== null) ? 1 : null;
+
+    $deviceModel = trimOrNull($device['device_model'] ?? null, 120);
+    $appVersion = trimOrNull($device['app_version'] ?? null, 48);
+    $lastIp = trimOrNull(getClientIp(), 64);
+
     $stmt = $pdo->prepare('SELECT id, nim, name, role, device_secret_hash, is_blocked, block_reason FROM chat_users WHERE nim = ? LIMIT 1');
     $stmt->execute([$nim]);
     $user = $stmt->fetch();
@@ -681,10 +786,30 @@ if ($method === 'POST' && $path === '/api/v1/auth/session') {
     if (!$user) {
         $hash = password_hash($deviceSecret, PASSWORD_BCRYPT, ['cost' => 12]);
         $ins = $pdo->prepare(
-            "INSERT INTO chat_users (nim, name, role, device_secret_hash, public_key, last_seen_at, created_at, updated_at)
-             VALUES (?, ?, 'user', ?, ?, ?, ?, ?)"
+            "INSERT INTO chat_users (nim, name, role, device_secret_hash, public_key, last_seen_at, prodi, fakultas, semester, kelas, shift, student_status, email_masked, phone_masked, device_model, app_version, last_ip, biodata_verified, created_at, updated_at)
+             VALUES (?, ?, 'user', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
         );
-        $ins->execute([$nim, $name, $hash, $publicKey, $now, $now, $now]);
+        $ins->execute([
+            $nim,
+            $name,
+            $hash,
+            $publicKey,
+            $now,
+            $prodi,
+            $fakultas,
+            $semester,
+            $kelas,
+            $shift,
+            $studentStatus,
+            $emailMasked,
+            $phoneMasked,
+            $deviceModel,
+            $appVersion,
+            $lastIp,
+            $biodataVerified ?? 0,
+            $now,
+            $now,
+        ]);
         $userId = (int)$pdo->lastInsertId();
         $user = ['id' => $userId, 'nim' => $nim, 'name' => $name, 'role' => 'user'];
     } else {
@@ -697,8 +822,45 @@ if ($method === 'POST' && $path === '/api/v1/auth/session') {
                 'is_blocked' => true,
             ]);
         }
-        $upd = $pdo->prepare('UPDATE chat_users SET name = ?, public_key = COALESCE(?, public_key), last_seen_at = ?, updated_at = ? WHERE id = ?');
-        $upd->execute([$name, $publicKey, $now, $now, (int)$user['id']]);
+        $upd = $pdo->prepare(
+            'UPDATE chat_users
+             SET name = ?,
+                 public_key = COALESCE(?, public_key),
+                 last_seen_at = ?,
+                 prodi = COALESCE(?, prodi),
+                 fakultas = COALESCE(?, fakultas),
+                 semester = COALESCE(?, semester),
+                 kelas = COALESCE(?, kelas),
+                 shift = COALESCE(?, shift),
+                 student_status = COALESCE(?, student_status),
+                 email_masked = COALESCE(?, email_masked),
+                 phone_masked = COALESCE(?, phone_masked),
+                 device_model = COALESCE(?, device_model),
+                 app_version = COALESCE(?, app_version),
+                 last_ip = COALESCE(?, last_ip),
+                 biodata_verified = COALESCE(?, biodata_verified),
+                 updated_at = ?
+             WHERE id = ?'
+        );
+        $upd->execute([
+            $name,
+            $publicKey,
+            $now,
+            $prodi,
+            $fakultas,
+            $semester,
+            $kelas,
+            $shift,
+            $studentStatus,
+            $emailMasked,
+            $phoneMasked,
+            $deviceModel,
+            $appVersion,
+            $lastIp,
+            $biodataVerified,
+            $now,
+            (int)$user['id'],
+        ]);
         $user['name'] = $name;
     }
 
@@ -926,6 +1088,57 @@ if ($method === 'POST' && preg_match('#^/api/v1/rooms/(\d+)/settings$#', $path, 
     ]);
 }
 
+if ($method === 'GET' && preg_match('#^/api/v1/rooms/(\d+)/mentionables$#', $path, $m)) {
+    $roomId = (int)$m[1];
+    $user = requireAuth($pdo, $config['jwt_secret']);
+    $rStmt = $pdo->prepare('SELECT id, type FROM chat_rooms WHERE id = ? LIMIT 1');
+    $rStmt->execute([$roomId]);
+    $room = $rStmt->fetch();
+    if (!$room) {
+        jsonError(404, 'ROOM_NOT_FOUND', 'Chat room not found.');
+    }
+    if ($room['type'] !== 'group') {
+        jsonResponse(200, ['users' => []]);
+    }
+
+    $q = trim((string)($_GET['q'] ?? ''));
+    if ($q !== '') {
+        $like = '%' . $q . '%';
+        $uStmt = $pdo->prepare(
+            'SELECT id, nim, name, role, last_seen_at, presence_state
+             FROM chat_users
+             WHERE is_blocked = 0 AND id != ? AND (name LIKE ? OR nim LIKE ?)
+             ORDER BY last_seen_at DESC, id DESC
+             LIMIT 15'
+        );
+        $uStmt->execute([(int)$user['id'], $like, $like]);
+    } else {
+        $uStmt = $pdo->prepare(
+            'SELECT id, nim, name, role, last_seen_at, presence_state
+             FROM chat_users
+             WHERE is_blocked = 0 AND id != ?
+             ORDER BY last_seen_at DESC, id DESC
+             LIMIT 15'
+        );
+        $uStmt->execute([(int)$user['id']]);
+    }
+
+    $onlineCutoff = gmdate('Y-m-d H:i:s', time() - 90);
+    $users = [];
+    foreach ($uStmt->fetchAll() as $r) {
+        $lastSeen = $r['last_seen_at'] ?? null;
+        $state = (string)($r['presence_state'] ?? 'online');
+        $users[] = [
+            'id' => (int)$r['id'],
+            'nim' => (string)$r['nim'],
+            'name' => (string)$r['name'],
+            'role' => (string)$r['role'],
+            'is_online' => $lastSeen !== null && $lastSeen >= $onlineCutoff && $state === 'online',
+        ];
+    }
+    jsonResponse(200, ['users' => $users]);
+}
+
 if (preg_match('#^/api/v1/rooms/(\d+)/messages$#', $path, $m)) {
     $roomId = (int)$m[1];
     $user = requireAuth($pdo, $config['jwt_secret']);
@@ -1044,6 +1257,30 @@ if (preg_match('#^/api/v1/rooms/(\d+)/messages$#', $path, $m)) {
             $content = $q;
         } elseif ($content === '' || strlen($content) > 6000) {
             jsonError(400, 'INVALID_CONTENT', 'Message content must be 1-6000 characters.');
+        } elseif ($messageType === 'text') {
+            $sanitizedMentions = [];
+            if (is_array($metadata) && is_array($metadata['mentions'] ?? null)) {
+                foreach ($metadata['mentions'] as $entry) {
+                    if (!is_array($entry)) {
+                        continue;
+                    }
+                    $mName = trimOrNull($entry['name'] ?? null, 120);
+                    if ($mName === null) {
+                        continue;
+                    }
+                    $isEveryone = !empty($entry['is_everyone']) && $user['role'] === 'admin';
+                    $sanitizedMentions[] = [
+                        'user_id' => isset($entry['user_id']) ? (int)$entry['user_id'] : null,
+                        'nim' => trimOrNull($entry['nim'] ?? null, 64) ?? '',
+                        'name' => $mName,
+                        'is_everyone' => $isEveryone,
+                    ];
+                    if (count($sanitizedMentions) >= 15) {
+                        break;
+                    }
+                }
+            }
+            $metadata = !empty($sanitizedMentions) ? ['mentions' => $sanitizedMentions] : null;
         }
         if ($messageType === 'api_key_grant') {
             if ($user['role'] !== 'admin' || $room['type'] !== 'dm') {
@@ -1633,10 +1870,12 @@ if ($method === 'POST' && $path === '/api/v1/presence/heartbeat') {
     $sectionVal = $section !== '' ? substr($section, 0, 120) : null;
     $now = gmdate('Y-m-d H:i:s');
 
+    $lastIp = trimOrNull(getClientIp(), 64);
+
     $upd = $pdo->prepare(
-        'UPDATE chat_users SET last_seen_at = ?, presence_state = ?, current_activity = ?, current_course = ?, current_section = ?, updated_at = ? WHERE id = ?'
+        'UPDATE chat_users SET last_seen_at = ?, presence_state = ?, current_activity = ?, current_course = ?, current_section = ?, last_ip = COALESCE(?, last_ip), updated_at = ? WHERE id = ?'
     );
-    $upd->execute([$now, $presenceState, $activityVal, $courseVal, $sectionVal, $now, (int)$user['id']]);
+    $upd->execute([$now, $presenceState, $activityVal, $courseVal, $sectionVal, $lastIp, $now, (int)$user['id']]);
     jsonResponse(200, ['ok' => true, 'presence_state' => $presenceState]);
 }
 
@@ -1691,6 +1930,114 @@ if ($method === 'GET' && $path === '/api/v1/admin/dashboard') {
     ]);
 }
 
+if ($method === 'GET' && preg_match('#^/api/v1/admin/users/(\d+)/detail$#', $path, $m)) {
+    $targetUserId = (int)$m[1];
+    $user = requireAuth($pdo, $config['jwt_secret']);
+    if ($user['role'] !== 'admin') {
+        jsonError(403, 'FORBIDDEN', 'Admin only.');
+    }
+
+    $stmt = $pdo->prepare(
+        'SELECT id, nim, name, role, prodi, fakultas, semester, kelas, shift, student_status, email_masked, phone_masked,
+                device_model, app_version, last_ip, biodata_verified, last_seen_at, presence_state,
+                current_activity, current_course, current_section, muted_until, is_blocked, block_reason, created_at
+         FROM chat_users
+         WHERE id = ?
+         LIMIT 1'
+    );
+    $stmt->execute([$targetUserId]);
+    $row = $stmt->fetch();
+    if (!$row) {
+        jsonError(404, 'USER_NOT_FOUND', 'User not found.');
+    }
+
+    $msgStmt = $pdo->prepare(
+        'SELECT COUNT(*) AS total_messages, SUM(CASE WHEN is_deleted = 1 THEN 1 ELSE 0 END) AS deleted_messages
+         FROM chat_messages
+         WHERE sender_id = ?'
+    );
+    $msgStmt->execute([$targetUserId]);
+    $msgStats = $msgStmt->fetch() ?: [];
+
+    $lastIp = trim((string)($row['last_ip'] ?? ''));
+    $sharedIpNimCount = 0;
+    $sharedIpAccounts = [];
+    if ($lastIp !== '') {
+        $ipCutoff = gmdate('Y-m-d H:i:s', time() - 86400);
+        $cntStmt = $pdo->prepare(
+            'SELECT COUNT(DISTINCT id) AS cnt FROM chat_users WHERE last_ip = ? AND last_seen_at >= ?'
+        );
+        $cntStmt->execute([$lastIp, $ipCutoff]);
+        $sharedIpNimCount = (int)($cntStmt->fetch()['cnt'] ?? 0);
+
+        $accStmt = $pdo->prepare(
+            'SELECT nim, name FROM chat_users WHERE last_ip = ? AND id != ? AND last_seen_at >= ? ORDER BY last_seen_at DESC LIMIT 5'
+        );
+        $accStmt->execute([$lastIp, $targetUserId, $ipCutoff]);
+        $sharedIpAccounts = $accStmt->fetchAll() ?: [];
+    }
+
+    $riskFlags = [];
+    if ($sharedIpNimCount >= 3) {
+        $riskFlags[] = 'MULTI_ACCOUNT_IP';
+    }
+    $biodataVerified = (int)($row['biodata_verified'] ?? 0) === 1;
+    if (!$biodataVerified) {
+        $riskFlags[] = 'UNVERIFIED_BIODATA';
+    }
+    $studentStatus = trim((string)($row['student_status'] ?? ''));
+    if ($studentStatus !== '' && stripos($studentStatus, 'aktif') === false) {
+        $riskFlags[] = 'NON_ACTIVE_STUDENT';
+    }
+    $isBlocked = (int)($row['is_blocked'] ?? 0) === 1;
+    if ($isBlocked) {
+        $riskFlags[] = 'BLOCKED_ACCOUNT';
+    }
+
+    $onlineCutoff = gmdate('Y-m-d H:i:s', time() - 90);
+    $lastSeen = $row['last_seen_at'] ?? null;
+    $state = (string)($row['presence_state'] ?? 'online');
+    $isOnline = $lastSeen !== null && $lastSeen >= $onlineCutoff && $state === 'online';
+
+    logAdminAudit($pdo, (int)$user['id'], $targetUserId, 'VIEW_USER_DETAIL', null);
+
+    jsonResponse(200, [
+        'user' => [
+            'id' => (int)$row['id'],
+            'nim' => $row['nim'],
+            'name' => $row['name'],
+            'role' => $row['role'],
+            'prodi' => $row['prodi'],
+            'fakultas' => $row['fakultas'],
+            'semester' => $row['semester'],
+            'kelas' => $row['kelas'],
+            'shift' => $row['shift'],
+            'student_status' => $row['student_status'],
+            'email_masked' => $row['email_masked'],
+            'phone_masked' => $row['phone_masked'],
+            'device_model' => $row['device_model'],
+            'app_version' => $row['app_version'],
+            'last_ip' => $row['last_ip'],
+            'biodata_verified' => $biodataVerified,
+            'is_online' => $isOnline,
+            'presence_state' => $state,
+            'last_seen_at' => $lastSeen,
+            'current_activity' => $row['current_activity'],
+            'current_course' => $row['current_course'],
+            'current_section' => $row['current_section'],
+            'muted_until' => $row['muted_until'],
+            'is_blocked' => $isBlocked,
+            'block_reason' => $row['block_reason'],
+            'total_messages' => (int)($msgStats['total_messages'] ?? 0),
+            'deleted_messages' => (int)($msgStats['deleted_messages'] ?? 0),
+            'shared_ip_nim_count' => $sharedIpNimCount,
+            'shared_ip_accounts' => $sharedIpAccounts,
+            'risk_flags' => $riskFlags,
+            'created_at' => $row['created_at'],
+        ],
+    ]);
+}
+
 if ($method === 'POST' && preg_match('#^/api/v1/admin/users/(\d+)/block$#', $path, $m)) {
     $targetUserId = (int)$m[1];
     $user = requireAuth($pdo, $config['jwt_secret']);
@@ -1722,6 +2069,8 @@ if ($method === 'POST' && preg_match('#^/api/v1/admin/users/(\d+)/block$#', $pat
         $rev->execute([$now, $now, $targetUserId]);
     }
 
+    logAdminAudit($pdo, (int)$user['id'], $targetUserId, $blocked ? 'BLOCK_USER' : 'UNBLOCK_USER', $reasonVal);
+
     jsonResponse(200, [
         'user_id' => $targetUserId,
         'is_blocked' => $blocked,
@@ -1748,6 +2097,7 @@ if ($method === 'POST' && preg_match('#^/api/v1/admin/users/(\d+)/mute$#', $path
     $now = gmdate('Y-m-d H:i:s');
     $upd = $pdo->prepare('UPDATE chat_users SET muted_until = ?, updated_at = ? WHERE id = ?');
     $upd->execute([$mutedUntil, $now, $targetUserId]);
+    logAdminAudit($pdo, (int)$user['id'], $targetUserId, $mutedUntil === null ? 'UNMUTE_USER' : 'MUTE_USER', $mutedUntil);
     jsonResponse(200, ['user_id' => $targetUserId, 'muted_until' => $mutedUntil]);
 }
 

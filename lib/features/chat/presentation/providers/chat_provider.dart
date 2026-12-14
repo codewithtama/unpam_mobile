@@ -3,7 +3,9 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/foundation.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -175,11 +177,45 @@ class ChatProvider extends ChangeNotifier {
 
   String? _lastNim;
   String? _lastName;
+  ChatProfileSyncPayload? _lastProfile;
+  String? _cachedDeviceModel;
+  String? _cachedAppVersion;
+  bool _deviceInfoCollected = false;
+
+  Future<void> _collectDeviceInfo() async {
+    if (_deviceInfoCollected) return;
+    _deviceInfoCollected = true;
+    try {
+      final pkg = await PackageInfo.fromPlatform();
+      if (pkg.version.isNotEmpty) {
+        _cachedAppVersion = '${pkg.version}+${pkg.buildNumber}';
+      }
+    } catch (_) {}
+    try {
+      final plugin = DeviceInfoPlugin();
+      if (!kIsWeb && Platform.isAndroid) {
+        final info = await plugin.androidInfo;
+        final brand = info.brand.trim();
+        final model = info.model.trim();
+        _cachedDeviceModel =
+            brand.isNotEmpty ? '$brand $model (Android ${info.version.release})' : model;
+      } else if (!kIsWeb && Platform.isIOS) {
+        final info = await plugin.iosInfo;
+        _cachedDeviceModel = '${info.utsname.machine} (iOS ${info.systemVersion})';
+      } else if (!kIsWeb && Platform.isWindows) {
+        _cachedDeviceModel = 'Windows';
+      }
+    } catch (_) {}
+  }
 
   Future<void> retryInitialize() async {
     final nim = _lastNim;
     if (nim == null || nim.isEmpty) return;
-    await initialize(nim: nim, name: _lastName ?? 'Mahasiswa UNPAM');
+    await initialize(
+      nim: nim,
+      name: _lastName ?? 'Mahasiswa UNPAM',
+      profile: _lastProfile,
+    );
   }
 
   bool _handleBlockedError(ChatApiException e) {
@@ -227,15 +263,20 @@ class ChatProvider extends ChangeNotifier {
   Future<void> initialize({
     required String nim,
     required String name,
+    ChatProfileSyncPayload? profile,
   }) async {
     _lastNim = nim;
     _lastName = name;
+    if (profile != null) {
+      _lastProfile = profile;
+    }
     if (_isInitializing) return;
     _isInitializing = true;
     _errorMessage = null;
     notifyListeners();
 
     try {
+      await _collectDeviceInfo();
       String? pubKey;
       try {
         pubKey = await _e2ee.getPublicKeyBase64();
@@ -244,6 +285,9 @@ class ChatProvider extends ChangeNotifier {
         nim: nim,
         name: name,
         publicKey: pubKey,
+        profile: _lastProfile,
+        deviceModel: _cachedDeviceModel,
+        appVersion: _cachedAppVersion,
       );
       _rooms = await _decryptRoomPreviews(await _service.fetchRooms());
       _seedSeenRooms(_rooms);
@@ -914,6 +958,7 @@ class ChatProvider extends ChangeNotifier {
     int roomId,
     String content, {
     ChatMessageModel? replyTo,
+    List<ChatMentionEntry> mentions = const [],
   }) async {
     final trimmed = content.trim();
     if (trimmed.isEmpty) return null;
@@ -931,6 +976,7 @@ class ChatProvider extends ChangeNotifier {
       replyToSenderName: replyTo?.senderName,
       content: trimmed,
       messageType: 'text',
+      mentions: mentions,
       createdAt: DateTime.now(),
       sendStatus: ChatSendStatus.sending,
     );
@@ -943,6 +989,9 @@ class ChatProvider extends ChangeNotifier {
         roomId,
         content: trimmed,
         replyToId: replyTo?.id,
+        metadata: mentions.isNotEmpty
+            ? {'mentions': mentions.map((m) => m.toJson()).toList(growable: false)}
+            : null,
         isEncrypted: false,
       );
       _replaceMessage(roomId, tempId, serverMsg);
@@ -1442,6 +1491,33 @@ class ChatProvider extends ChangeNotifier {
 
   Future<AdminDashboardData> fetchAdminDashboard() =>
       _service.fetchAdminDashboard();
+
+  Future<List<ChatMentionCandidate>> searchMentionables(
+    int roomId, {
+    String query = '',
+  }) async {
+    try {
+      return await _service.fetchMentionables(roomId, query: query);
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<({AdminUserDetailData? data, String? error})> fetchAdminUserDetail(
+    int userId,
+  ) async {
+    try {
+      final data = await _service.fetchAdminUserDetail(userId);
+      return (data: data, error: null);
+    } on ChatApiException catch (e) {
+      if (_handleBlockedError(e)) {
+        notifyListeners();
+      }
+      return (data: null, error: e.message);
+    } catch (_) {
+      return (data: null, error: 'Gagal memuat detail profil pengguna.');
+    }
+  }
 
   Future<String?> setUserBlocked(
     int userId, {

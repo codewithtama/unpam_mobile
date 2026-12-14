@@ -8,6 +8,7 @@ import '../../../../core/widgets/responsive_layout.dart';
 import '../../../../core/widgets/the_pams_toast.dart';
 import '../../../../theme/app_theme.dart';
 import '../../../academic/presentation/providers/academic_portal_provider.dart';
+import '../../domain/models/chat_models.dart';
 import '../providers/chat_provider.dart';
 import 'chat_room_screen.dart';
 
@@ -43,7 +44,11 @@ class _ChatHubScreenState extends State<ChatHubScreen> {
         (biodata?.namaMahasiswa ?? 'Mahasiswa UNPAM').trim();
 
     if (nim.isEmpty) return;
-    await chat.initialize(nim: nim, name: name);
+    await chat.initialize(
+      nim: nim,
+      name: name,
+      profile: ChatProfileSyncPayload.fromBiodata(biodata),
+    );
   }
 
   Future<void> _showAdminPassphraseDialog() async {

@@ -31,6 +31,9 @@ class _FakeChatService extends ChatService {
     required String nim,
     required String name,
     String? publicKey,
+    ChatProfileSyncPayload? profile,
+    String? deviceModel,
+    String? appVersion,
   }) async {
     return ChatUserSession(
       userId: 10,

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
@@ -17,6 +18,7 @@ import '../../../../theme/app_theme.dart';
 import '../../../ai_assistant/domain/models/ai_model_config.dart';
 import '../../domain/models/chat_models.dart';
 import '../providers/chat_provider.dart';
+import '../widgets/mention_text_controller.dart';
 
 class ChatRoomScreen extends StatelessWidget {
   final ChatRoomModel room;
@@ -55,7 +57,8 @@ class ChatRoomView extends StatefulWidget {
 
 class _ChatRoomViewState extends State<ChatRoomView>
     with WidgetsBindingObserver {
-  final TextEditingController _msgController = TextEditingController();
+  final MentionTextEditingController _msgController =
+      MentionTextEditingController();
   final TextEditingController _searchController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   late final ChatProvider _chatProvider;
@@ -69,8 +72,10 @@ class _ChatRoomViewState extends State<ChatRoomView>
   int? _highlightedMessageId;
   Timer? _highlightTimer;
   Timer? _slowModeTicker;
+  Timer? _mentionDebounce;
   DateTime? _lastTypingSentAt;
   String? _mentionQuery;
+  List<ChatMentionCandidate> _remoteMentionables = const [];
 
   @override
   void initState() {
@@ -126,6 +131,7 @@ class _ChatRoomViewState extends State<ChatRoomView>
     _chatProvider.stopPolling(forRoomId: widget.room.id);
     _highlightTimer?.cancel();
     _slowModeTicker?.cancel();
+    _mentionDebounce?.cancel();
     _msgController.removeListener(_onComposerChanged);
     _scrollController.removeListener(_onScroll);
     _msgController.dispose();
@@ -180,33 +186,35 @@ class _ChatRoomViewState extends State<ChatRoomView>
 
     final sel = _msgController.selection;
     final offset = sel.isValid ? sel.baseOffset : text.length;
-    final prefix = text.substring(0, offset.clamp(0, text.length));
-    final match = RegExp(r'(?:^|\s)@([^\s@]*)$').firstMatch(prefix);
-    final nextQuery = match?.group(1);
+    final nextQuery = MentionTextEditingController.extractMentionQuery(
+      text,
+      offset,
+    );
     if (nextQuery != _mentionQuery) {
       setState(() => _mentionQuery = nextQuery);
+      _mentionDebounce?.cancel();
+      if (nextQuery != null) {
+        _mentionDebounce = Timer(const Duration(milliseconds: 250), () async {
+          final remote = await _chatProvider.searchMentionables(
+            widget.room.id,
+            query: nextQuery,
+          );
+          if (!mounted || _mentionQuery == null) return;
+          setState(() => _remoteMentionables = remote);
+        });
+      } else if (_remoteMentionables.isNotEmpty) {
+        setState(() => _remoteMentionables = const []);
+      }
     }
   }
 
-  void _insertMention(String name) {
-    final text = _msgController.text;
-    final sel = _msgController.selection;
-    final offset = sel.isValid ? sel.baseOffset : text.length;
-    final safeOffset = offset.clamp(0, text.length);
-    final prefix = text.substring(0, safeOffset);
-    final suffix = text.substring(safeOffset);
-    final match = RegExp(r'(?:^|\s)@([^\s@]*)$').firstMatch(prefix);
-    if (match == null) return;
-    final atIndex = prefix.lastIndexOf('@');
-    if (atIndex < 0) return;
-    final inserted = '@$name ';
-    final updated = '${prefix.substring(0, atIndex)}$inserted$suffix';
-    final newCursor = atIndex + inserted.length;
-    _msgController.value = TextEditingValue(
-      text: updated,
-      selection: TextSelection.collapsed(offset: newCursor),
-    );
-    setState(() => _mentionQuery = null);
+  void _insertMentionCandidate(ChatMentionCandidate candidate) {
+    _msgController.insertMention(candidate);
+    _mentionDebounce?.cancel();
+    setState(() {
+      _mentionQuery = null;
+      _remoteMentionables = const [];
+    });
   }
 
   void _jumpToMessage(int targetId) {
@@ -253,12 +261,19 @@ class _ChatRoomViewState extends State<ChatRoomView>
     final text = _msgController.text.trim();
     if (text.isEmpty) return;
     final reply = _replyingTo;
+    final mentions = _msgController.activeMentions;
     _msgController.clear();
-    setState(() => _replyingTo = null);
+    _msgController.clearMentions();
+    setState(() {
+      _replyingTo = null;
+      _mentionQuery = null;
+      _remoteMentionables = const [];
+    });
     final sendFuture = _chatProvider.sendTextMessage(
       widget.room.id,
       text,
       replyTo: reply,
+      mentions: mentions,
     );
     _scrollToBottom();
     final err = await sendFuture;
@@ -1125,19 +1140,14 @@ class _ChatRoomViewState extends State<ChatRoomView>
     final typingUsers = provider.typingUsersFor(widget.room.id);
     final messages = _searchResults ?? provider.messagesFor(widget.room.id);
     final mentionCandidates = (_mentionQuery == null || !activeRoom.isGroup)
-        ? const <String>[]
-        : <String>{
-            'Admin',
-            ...messages
-                .where((m) =>
-                    m.senderId != session?.userId &&
-                    m.senderName.trim().isNotEmpty)
-                .map((m) => m.senderName.trim()),
-          }
-            .where((n) =>
-                n.toLowerCase().contains(_mentionQuery!.toLowerCase()))
-            .take(5)
-            .toList(growable: false);
+        ? const <ChatMentionCandidate>[]
+        : _buildMentionCandidates(
+            query: _mentionQuery!,
+            isAdmin: isAdmin,
+            currentUserId: session?.userId,
+            messages: messages,
+            remote: _remoteMentionables,
+          );
     final isLoading = provider.isLoadingRoom(widget.room.id);
     final showLoadOlder = _searchResults == null &&
         messages.length >= 30 &&
@@ -1652,35 +1662,10 @@ class _ChatRoomViewState extends State<ChatRoomView>
             ),
           ),
         if (mentionCandidates.isNotEmpty && !announcementsLocked)
-          Container(
-            width: double.infinity,
-            height: 42,
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            decoration: BoxDecoration(
-              color: colors.surface,
-              border: Border(top: BorderSide(color: colors.border)),
-            ),
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: mentionCandidates.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 6),
-              itemBuilder: (_, idx) {
-                final candidate = mentionCandidates[idx];
-                return ActionChip(
-                  label: Text(
-                    '@$candidate',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: colors.accent,
-                    ),
-                  ),
-                  backgroundColor: colors.accentMuted,
-                  side: BorderSide(color: colors.border),
-                  onPressed: () => _insertMention(candidate),
-                );
-              },
-            ),
+          _MentionSuggestionPanel(
+            candidates: mentionCandidates,
+            query: _mentionQuery ?? '',
+            onSelect: _insertMentionCandidate,
           ),
         if (announcementsLocked)
           Container(
@@ -2042,7 +2027,25 @@ class _ChatBubble extends StatelessWidget {
                   caption: message.content,
                 )
               else
-                _ExpandableMessageText(text: message.content),
+                _ExpandableMessageText(
+                  text: message.content,
+                  mentions: message.mentions,
+                  isSelfMentioned: message.mentionsUser(
+                    userId: context.read<ChatProvider>().session?.userId,
+                    nim: context.read<ChatProvider>().session?.nim,
+                    name: context.read<ChatProvider>().session?.name,
+                  ),
+                  onMentionTap: (entry) {
+                    ThePamsToast.info(
+                      context,
+                      entry.isEveryone
+                          ? 'Mention semua anggota grup'
+                          : (entry.nim.isNotEmpty
+                              ? '${entry.name} (NIM ${entry.nim})'
+                              : entry.name),
+                    );
+                  },
+                ),
               const SizedBox(height: 4),
               if (message.reactions.isNotEmpty)
                 Padding(
@@ -2138,9 +2141,17 @@ class _ChatBubble extends StatelessWidget {
 
 class _ExpandableMessageText extends StatefulWidget {
   final String text;
+  final List<ChatMentionEntry> mentions;
+  final bool isSelfMentioned;
+  final ValueChanged<ChatMentionEntry>? onMentionTap;
   static const int collapseThreshold = 350;
 
-  const _ExpandableMessageText({required this.text});
+  const _ExpandableMessageText({
+    required this.text,
+    this.mentions = const [],
+    this.isSelfMentioned = false,
+    this.onMentionTap,
+  });
 
   @override
   State<_ExpandableMessageText> createState() => _ExpandableMessageTextState();
@@ -2148,9 +2159,23 @@ class _ExpandableMessageText extends StatefulWidget {
 
 class _ExpandableMessageTextState extends State<_ExpandableMessageText> {
   bool _expanded = false;
+  final List<TapGestureRecognizer> _recognizers = [];
+
+  @override
+  void dispose() {
+    for (final r in _recognizers) {
+      r.dispose();
+    }
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
+    for (final r in _recognizers) {
+      r.dispose();
+    }
+    _recognizers.clear();
+
     final colors = context.appColors;
     final isLong = widget.text.length > _ExpandableMessageText.collapseThreshold;
     final displayed = (!isLong || _expanded)
@@ -2165,15 +2190,50 @@ class _ExpandableMessageTextState extends State<_ExpandableMessageText> {
     final mentionStyle = baseStyle.copyWith(
       fontWeight: FontWeight.w800,
       color: colors.accent,
+      backgroundColor: widget.isSelfMentioned ? colors.accentMuted : null,
     );
+
+    final entryByLowerToken = <String, ChatMentionEntry>{};
+    for (final m in widget.mentions) {
+      entryByLowerToken['@${m.name.toLowerCase()}'] = m;
+    }
+
+    final RegExp mentionRegex;
+    if (widget.mentions.isNotEmpty) {
+      final escaped = widget.mentions
+          .map((m) => RegExp.escape('@${m.name}'))
+          .toList(growable: false)
+        ..sort((a, b) => b.length.compareTo(a.length));
+      mentionRegex = RegExp(
+        '(?:(?<=^)|(?<=\\s))(?:${escaped.join('|')}|@[A-Za-z0-9_.-]+)(?=\\s|\$|[.,!?:;])',
+      );
+    } else {
+      mentionRegex = RegExp(
+        r'(?:(?<=^)|(?<=\s))@[A-Za-z0-9_.-]+(?=\s|$|[.,!?:;])',
+      );
+    }
+
     final spans = <InlineSpan>[];
-    final mentionRegex = RegExp(r'@\S+');
     var lastEnd = 0;
     for (final m in mentionRegex.allMatches(displayed)) {
       if (m.start > lastEnd) {
         spans.add(TextSpan(text: displayed.substring(lastEnd, m.start)));
       }
-      spans.add(TextSpan(text: m.group(0), style: mentionStyle));
+      final token = m.group(0)!;
+      final matchedEntry = entryByLowerToken[token.toLowerCase()];
+      TapGestureRecognizer? recognizer;
+      if (widget.onMentionTap != null && matchedEntry != null) {
+        recognizer = TapGestureRecognizer()
+          ..onTap = () => widget.onMentionTap!(matchedEntry);
+        _recognizers.add(recognizer);
+      }
+      spans.add(
+        TextSpan(
+          text: token,
+          style: mentionStyle,
+          recognizer: recognizer,
+        ),
+      );
       lastEnd = m.end;
     }
     if (lastEnd < displayed.length) {
@@ -2604,6 +2664,234 @@ class _PollMessageCard extends StatelessWidget {
               color: colors.textMuted,
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+List<ChatMentionCandidate> _buildMentionCandidates({
+  required String query,
+  required bool isAdmin,
+  required int? currentUserId,
+  required List<ChatMessageModel> messages,
+  required List<ChatMentionCandidate> remote,
+}) {
+  final q = query.trim().toLowerCase();
+  final seen = <String>{};
+  final candidates = <ChatMentionCandidate>[];
+
+  void addIfMatch(ChatMentionCandidate c) {
+    final key = c.isEveryone
+        ? '__everyone__'
+        : (c.nim.isNotEmpty ? c.nim : c.name.toLowerCase());
+    if (seen.contains(key)) return;
+    if (q.isEmpty ||
+        c.name.toLowerCase().contains(q) ||
+        c.nim.toLowerCase().contains(q)) {
+      seen.add(key);
+      candidates.add(c);
+    }
+  }
+
+  if (isAdmin) {
+    addIfMatch(
+      const ChatMentionCandidate(
+        nim: '',
+        name: 'semua',
+        role: 'admin',
+        isEveryone: true,
+      ),
+    );
+  }
+
+  addIfMatch(
+    const ChatMentionCandidate(
+      nim: 'admin',
+      name: 'Admin',
+      role: 'admin',
+      isOnline: true,
+    ),
+  );
+
+  for (final r in remote) {
+    if (r.userId != currentUserId && r.name.trim().isNotEmpty) {
+      addIfMatch(r);
+    }
+  }
+
+  for (final m in messages.reversed) {
+    if (m.senderId != currentUserId && m.senderName.trim().isNotEmpty) {
+      addIfMatch(
+        ChatMentionCandidate(
+          userId: m.senderId,
+          nim: m.senderNim,
+          name: m.senderName.trim(),
+          role: m.senderRole,
+        ),
+      );
+    }
+  }
+
+  return candidates.take(12).toList(growable: false);
+}
+
+class _MentionSuggestionPanel extends StatelessWidget {
+  final List<ChatMentionCandidate> candidates;
+  final String query;
+  final ValueChanged<ChatMentionCandidate> onSelect;
+
+  const _MentionSuggestionPanel({
+    required this.candidates,
+    required this.query,
+    required this.onSelect,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Container(
+      constraints: const BoxConstraints(maxHeight: 200),
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: colors.surface,
+        border: Border(top: BorderSide(color: colors.border)),
+      ),
+      child: ListView.separated(
+        shrinkWrap: true,
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        itemCount: candidates.length,
+        separatorBuilder: (_, __) => Divider(height: 1, color: colors.border),
+        itemBuilder: (_, idx) {
+          final c = candidates[idx];
+          final initial = c.isEveryone
+              ? '@'
+              : (c.name.trim().isNotEmpty
+                  ? c.name.trim().characters.first.toUpperCase()
+                  : '?');
+          final subtitle = c.isEveryone
+              ? 'Semua anggota grup'
+              : (c.isAdmin
+                  ? 'Admin'
+                  : (c.nim.isNotEmpty ? 'NIM ${c.nim}' : 'Mahasiswa'));
+          return InkWell(
+            onTap: () => onSelect(c),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              child: Row(
+                children: [
+                  Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      CircleAvatar(
+                        radius: 16,
+                        backgroundColor: colors.accentMuted,
+                        child: Text(
+                          initial,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                            color: colors.accent,
+                          ),
+                        ),
+                      ),
+                      if (c.isOnline)
+                        Positioned(
+                          right: -1,
+                          bottom: -1,
+                          child: Container(
+                            width: 10,
+                            height: 10,
+                            decoration: BoxDecoration(
+                              color: AppTheme.successGreen,
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: colors.surface,
+                                width: 1.5,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _HighlightedName(
+                          name: c.name,
+                          query: query,
+                          baseColor: colors.textPrimary,
+                          highlightColor: colors.accent,
+                        ),
+                        Text(
+                          subtitle,
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: colors.textMuted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(
+                    Icons.north_west_rounded,
+                    size: 16,
+                    color: colors.textMuted,
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _HighlightedName extends StatelessWidget {
+  final String name;
+  final String query;
+  final Color baseColor;
+  final Color highlightColor;
+
+  const _HighlightedName({
+    required this.name,
+    required this.query,
+    required this.baseColor,
+    required this.highlightColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final q = query.trim();
+    final baseStyle = TextStyle(
+      fontSize: 13,
+      fontWeight: FontWeight.w600,
+      color: baseColor,
+    );
+    if (q.isEmpty) {
+      return Text(name, style: baseStyle);
+    }
+    final idx = name.toLowerCase().indexOf(q.toLowerCase());
+    if (idx < 0) {
+      return Text(name, style: baseStyle);
+    }
+    return Text.rich(
+      TextSpan(
+        style: baseStyle,
+        children: [
+          if (idx > 0) TextSpan(text: name.substring(0, idx)),
+          TextSpan(
+            text: name.substring(idx, idx + q.length),
+            style: baseStyle.copyWith(
+              fontWeight: FontWeight.w800,
+              color: highlightColor,
+            ),
+          ),
+          if (idx + q.length < name.length)
+            TextSpan(text: name.substring(idx + q.length)),
         ],
       ),
     );

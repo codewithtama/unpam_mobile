@@ -138,6 +138,9 @@ class _PresenceTestChatService extends ChatService {
     required String nim,
     required String name,
     String? publicKey,
+    ChatProfileSyncPayload? profile,
+    String? deviceModel,
+    String? appVersion,
   }) async {
     if (failEnsureSession) {
       throw const ChatApiException('NETWORK_ERROR', 'Offline');

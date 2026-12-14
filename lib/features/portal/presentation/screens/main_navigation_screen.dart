@@ -13,6 +13,7 @@ import '../../../../core/widgets/liquid_glass.dart';
 import '../../../../core/widgets/responsive_layout.dart';
 import '../../../../theme/app_theme.dart';
 import '../../../academic/presentation/providers/academic_portal_provider.dart';
+import '../../../chat/domain/models/chat_models.dart';
 import '../../../academic/presentation/screens/academic_hub_screen.dart';
 import '../../../academic/presentation/screens/attendance_screen.dart';
 import '../../../ai_assistant/presentation/providers/ai_provider.dart';
@@ -566,16 +567,19 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
       if (!chat.isInitializing && !chat.isBlockedFromApp) {
         String bioNim = '';
         String bioName = '';
+        ChatProfileSyncPayload? bioProfile;
         try {
           final bioIdentity = context.select<AcademicPortalProvider,
-              ({String nim, String name})>(
+              ({String nim, String name, ChatProfileSyncPayload? profile})>(
             (p) => (
               nim: (p.biodata.data?.nim ?? '').trim(),
               name: (p.biodata.data?.namaMahasiswa ?? '').trim(),
+              profile: ChatProfileSyncPayload.fromBiodata(p.biodata.data),
             ),
           );
           bioNim = bioIdentity.nim;
           bioName = bioIdentity.name;
+          bioProfile = bioIdentity.profile;
         } on ProviderNotFoundException {
           // Ignored in isolated widget tests without AcademicPortalProvider.
         }
@@ -584,7 +588,8 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
         final effectiveName =
             bioName.isNotEmpty ? bioName : 'Mahasiswa UNPAM';
         if (effectiveNim.isNotEmpty) {
-          final identityKey = '$effectiveNim|$effectiveName';
+          final identityKey =
+              '$effectiveNim|$effectiveName|${bioProfile?.syncKey ?? ''}';
           final needsInit = chat.session == null;
           final needsNameUpgrade = chat.session != null &&
               chat.session!.nim == effectiveNim &&
@@ -603,9 +608,11 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
             WidgetsBinding.instance.addPostFrameCallback((_) {
               if (!mounted) return;
               unawaited(
-                context
-                    .read<ChatProvider>()
-                    .initialize(nim: effectiveNim, name: effectiveName),
+                context.read<ChatProvider>().initialize(
+                      nim: effectiveNim,
+                      name: effectiveName,
+                      profile: bioProfile,
+                    ),
               );
             });
           }

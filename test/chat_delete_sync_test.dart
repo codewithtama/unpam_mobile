@@ -287,6 +287,9 @@ class _SyncTestChatService extends ChatService {
     required String nim,
     required String name,
     String? publicKey,
+    ChatProfileSyncPayload? profile,
+    String? deviceModel,
+    String? appVersion,
   }) async {
     return ChatUserSession(
       userId: isAdmin ? 1 : 10,

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:unpam_mobile/features/academic/domain/models/student_biodata_model.dart';
 import 'package:unpam_mobile/features/chat/data/chat_service.dart';
 import 'package:unpam_mobile/features/chat/domain/models/chat_models.dart';
 import 'package:unpam_mobile/features/chat/presentation/providers/chat_provider.dart';
@@ -33,6 +34,40 @@ class _DashAdapter implements HttpClientAdapter {
     Stream<Uint8List>? requestStream,
     Future<void>? cancelFuture,
   ) async {
+    if (options.path.contains('/detail')) {
+      return ResponseBody.fromString(
+        jsonEncode({
+          'user': {
+            'id': 1,
+            'nim': '202410101',
+            'name': 'Budi Santoso',
+            'role': 'user',
+            'prodi': 'Teknik Informatika',
+            'semester': '6',
+            'kelas': '06TPLP001',
+            'shift': 'Reguler A',
+            'student_status': 'Aktif',
+            'email_masked': 'bu***@student.unpam.ac.id',
+            'phone_masked': '0812****789',
+            'device_model': 'Samsung SM-A546E',
+            'app_version': '1.0.154+3154',
+            'last_ip': '103.10.10.1',
+            'biodata_verified': 1,
+            'is_online': true,
+            'presence_state': 'online',
+            'total_messages': 12,
+            'deleted_messages': 1,
+            'shared_ip_nim_count': 1,
+            'shared_ip_accounts': [],
+            'risk_flags': [],
+          },
+        }),
+        200,
+        headers: {
+          Headers.contentTypeHeader: [Headers.jsonContentType],
+        },
+      );
+    }
     return ResponseBody.fromString(
       jsonEncode({
         'summary': {
@@ -146,7 +181,11 @@ void main() {
 
     await tester.tap(find.text('Budi Santoso'));
     await tester.pumpAndSettle();
-    expect(find.text('Blokir dari Aplikasi'), findsOneWidget);
+    expect(find.text('Biodata Akademik'), findsOneWidget);
+    expect(find.text('Teknik Informatika'), findsOneWidget);
+    expect(find.text('06TPLP001'), findsOneWidget);
+    expect(find.text('bu***@student.unpam.ac.id'), findsOneWidget);
+    expect(find.text('Blokir'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
@@ -166,6 +205,84 @@ void main() {
     expect(user.id, 42);
     expect(user.isBlocked, isTrue);
     expect(user.blockReason, 'Spam chat');
+  });
+
+  test('ChatProfileSyncPayload.fromBiodata excludes sensitive PII', () {
+    final biodata = StudentBiodata(
+      nim: '202410101',
+      namaMahasiswa: 'Budi Santoso',
+      alamatMahasiswa: 'Jl. Rahasia No. 1',
+      tanggalLahirMahasiswa: '2004-01-01',
+      noIdentitas: '3674000000000001',
+      namaIbuKandung: 'Ibu Rahasia',
+      noHpMahasiswa: '08123456789',
+      alamatEmail: 'budi@student.unpam.ac.id',
+      semester: '6',
+      idKelas: '06TPLP001',
+      shift: StudentShift(idShift: '1', namaShift: 'Reguler A'),
+      statusMahasiswa:
+          StudentStatus(idStatusMahasiswa: 'A', namaStatusMahasiswa: 'Aktif'),
+      programStudi: StudentProgramStudi(
+        idProdi: '55201',
+        namaProdi: 'Teknik Informatika',
+        fakultas: StudentFakultas(
+          idFakultas: '1',
+          namaFakultas: 'Ilmu Komputer',
+        ),
+      ),
+    );
+
+    final payload = ChatProfileSyncPayload.fromBiodata(biodata);
+    expect(payload, isNotNull);
+    final json = payload!.toJson();
+    expect(json['prodi'], 'Teknik Informatika');
+    expect(json['fakultas'], 'Ilmu Komputer');
+    expect(json['semester'], '6');
+    expect(json['kelas'], '06TPLP001');
+    expect(json['shift'], 'Reguler A');
+    expect(json['student_status'], 'Aktif');
+    expect(json['email'], 'budi@student.unpam.ac.id');
+    expect(json['phone'], '08123456789');
+    expect(json.containsKey('noIdentitas'), isFalse);
+    expect(json.containsKey('nik'), isFalse);
+    expect(json.containsKey('namaIbuKandung'), isFalse);
+    expect(json.containsKey('alamatMahasiswa'), isFalse);
+    expect(json.containsKey('tanggalLahirMahasiswa'), isFalse);
+  });
+
+  test('AdminUserDetailData.fromJson parses biodata, telemetry & risk flags',
+      () {
+    final detail = AdminUserDetailData.fromJson({
+      'id': 7,
+      'nim': '202410101',
+      'name': 'Budi Santoso',
+      'role': 'user',
+      'prodi': 'Teknik Informatika',
+      'semester': '6',
+      'kelas': '06TPLP001',
+      'email_masked': 'bu***@student.unpam.ac.id',
+      'phone_masked': '0812****789',
+      'device_model': 'Samsung SM-A546E',
+      'app_version': '1.0.154+3154',
+      'last_ip': '103.10.10.1',
+      'biodata_verified': 1,
+      'is_online': true,
+      'total_messages': 15,
+      'deleted_messages': 2,
+      'shared_ip_nim_count': 3,
+      'shared_ip_accounts': [
+        {'nim': '202410102', 'name': 'Ani'},
+      ],
+      'risk_flags': ['MULTI_ACCOUNT_IP'],
+    });
+
+    expect(detail.id, 7);
+    expect(detail.biodataVerified, isTrue);
+    expect(detail.sharedIpNimCount, 3);
+    expect(detail.sharedIpAccounts.length, 1);
+    expect(detail.sharedIpAccounts.first.nim, '202410102');
+    expect(detail.riskFlags, ['MULTI_ACCOUNT_IP']);
+    expect(detail.hasRiskFlags, isTrue);
   });
 
   test('ChatProvider.reportActivity sets isBlockedFromApp when USER_BLOCKED',
@@ -191,6 +308,9 @@ class _BlockedHeartbeatChatService extends ChatService {
     required String nim,
     required String name,
     String? publicKey,
+    ChatProfileSyncPayload? profile,
+    String? deviceModel,
+    String? appVersion,
   }) async {
     return const ChatUserSession(
       userId: 10,
@@ -239,6 +359,9 @@ class _DemoteTestChatService extends ChatService {
     required String nim,
     required String name,
     String? publicKey,
+    ChatProfileSyncPayload? profile,
+    String? deviceModel,
+    String? appVersion,
   }) async {
     return const ChatUserSession(
       userId: 1,

@@ -85,9 +85,19 @@ class ChatService {
     required String nim,
     required String name,
     String? publicKey,
+    ChatProfileSyncPayload? profile,
+    String? deviceModel,
+    String? appVersion,
   }) async {
     try {
       final secret = await _getOrCreateDeviceSecret();
+      final deviceMap = <String, dynamic>{};
+      if (deviceModel != null && deviceModel.trim().isNotEmpty) {
+        deviceMap['device_model'] = deviceModel.trim();
+      }
+      if (appVersion != null && appVersion.trim().isNotEmpty) {
+        deviceMap['app_version'] = appVersion.trim();
+      }
       final res = await _dio.post<Map<String, dynamic>>(
         '/api/v1/auth/session',
         data: {
@@ -95,6 +105,8 @@ class ChatService {
           'name': name.trim(),
           'device_secret': secret,
           if (publicKey != null && publicKey.isNotEmpty) 'public_key': publicKey,
+          if (profile != null && !profile.isEmpty) 'profile': profile.toJson(),
+          if (deviceMap.isNotEmpty) 'device': deviceMap,
         },
       );
       final data = res.data ?? const <String, dynamic>{};
@@ -654,6 +666,48 @@ class ChatService {
         );
       });
       return AdminDashboardData.fromJson(res.data ?? const <String, dynamic>{});
+    } on DioException catch (e) {
+      throw _mapDioError(e);
+    }
+  }
+
+  Future<AdminUserDetailData> fetchAdminUserDetail(int userId) async {
+    try {
+      final res = await _authorizedRequest<Map<String, dynamic>>(() async {
+        final token = await _secureStorage.read(key: _accessTokenKey);
+        return _dio.get<Map<String, dynamic>>(
+          '/api/v1/admin/users/$userId/detail',
+          options: Options(headers: {'Authorization': 'Bearer $token'}),
+        );
+      });
+      final raw =
+          (res.data?['user'] as Map?)?.cast<String, dynamic>() ?? const {};
+      return AdminUserDetailData.fromJson(raw);
+    } on DioException catch (e) {
+      throw _mapDioError(e);
+    }
+  }
+
+  Future<List<ChatMentionCandidate>> fetchMentionables(
+    int roomId, {
+    String query = '',
+  }) async {
+    try {
+      final res = await _authorizedRequest<Map<String, dynamic>>(() async {
+        final token = await _secureStorage.read(key: _accessTokenKey);
+        return _dio.get<Map<String, dynamic>>(
+          '/api/v1/rooms/$roomId/mentionables',
+          queryParameters: {
+            if (query.trim().isNotEmpty) 'q': query.trim(),
+          },
+          options: Options(headers: {'Authorization': 'Bearer $token'}),
+        );
+      });
+      final rawList = (res.data?['users'] as List?) ?? const [];
+      return rawList
+          .whereType<Map>()
+          .map((m) => ChatMentionCandidate.fromJson(m.cast<String, dynamic>()))
+          .toList(growable: false);
     } on DioException catch (e) {
       throw _mapDioError(e);
     }

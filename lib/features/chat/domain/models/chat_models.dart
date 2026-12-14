@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../../../academic/domain/models/student_biodata_model.dart';
 import '../../../ai_assistant/domain/models/ai_model_config.dart';
 
 class ChatUserSession {
@@ -294,6 +295,76 @@ class ChatPollPayload {
 
 enum ChatSendStatus { sent, sending, failed }
 
+class ChatMentionEntry {
+  final int? userId;
+  final String nim;
+  final String name;
+  final bool isEveryone;
+
+  const ChatMentionEntry({
+    this.userId,
+    required this.nim,
+    required this.name,
+    this.isEveryone = false,
+  });
+
+  String get triggerText => '@$name';
+
+  factory ChatMentionEntry.fromJson(Map<String, dynamic> json) {
+    return ChatMentionEntry(
+      userId: _parseInt(json['user_id']),
+      nim: (json['nim'] ?? '').toString(),
+      name: (json['name'] ?? '').toString(),
+      isEveryone: _parseBool(json['is_everyone']),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        if (userId != null) 'user_id': userId,
+        'nim': nim,
+        'name': name,
+        if (isEveryone) 'is_everyone': true,
+      };
+}
+
+class ChatMentionCandidate {
+  final int? userId;
+  final String nim;
+  final String name;
+  final String role;
+  final bool isOnline;
+  final bool isEveryone;
+
+  const ChatMentionCandidate({
+    this.userId,
+    required this.nim,
+    required this.name,
+    this.role = 'user',
+    this.isOnline = false,
+    this.isEveryone = false,
+  });
+
+  bool get isAdmin => role.toLowerCase() == 'admin';
+
+  factory ChatMentionCandidate.fromJson(Map<String, dynamic> json) {
+    return ChatMentionCandidate(
+      userId: _parseInt(json['id']),
+      nim: (json['nim'] ?? '').toString(),
+      name: (json['name'] ?? '').toString(),
+      role: (json['role'] ?? 'user').toString(),
+      isOnline: _parseBool(json['is_online']),
+      isEveryone: _parseBool(json['is_everyone']),
+    );
+  }
+
+  ChatMentionEntry toEntry() => ChatMentionEntry(
+        userId: userId,
+        nim: nim,
+        name: name,
+        isEveryone: isEveryone,
+      );
+}
+
 class ChatMessageModel {
   final int id;
   final int roomId;
@@ -315,6 +386,7 @@ class ChatMessageModel {
   final DateTime? expiresAt;
   final DateTime? readAt;
   final Map<String, int> reactions;
+  final List<ChatMentionEntry> mentions;
   final bool isDeleted;
   final DateTime createdAt;
   final ChatSendStatus sendStatus;
@@ -340,12 +412,31 @@ class ChatMessageModel {
     this.expiresAt,
     this.readAt,
     this.reactions = const {},
+    this.mentions = const [],
     this.isDeleted = false,
     required this.createdAt,
     this.sendStatus = ChatSendStatus.sent,
   });
 
   bool get isAdminSender => senderRole.toLowerCase() == 'admin';
+
+  bool mentionsUser({int? userId, String? nim, String? name}) {
+    for (final m in mentions) {
+      if (m.isEveryone) return true;
+      if (userId != null && m.userId == userId) return true;
+      if (nim != null && nim.isNotEmpty && m.nim == nim) return true;
+    }
+    if (name != null && name.trim().isNotEmpty) {
+      final escaped = RegExp.escape(name.trim());
+      if (RegExp(
+        '(?:^|\\s)@$escaped(?=\\s|\$|[.,!?:;])',
+        caseSensitive: false,
+      ).hasMatch(content)) {
+        return true;
+      }
+    }
+    return false;
+  }
   bool get isApiKeyGrant => messageType == 'api_key_grant' && apiKeyGrant != null;
   bool get isImageMessage =>
       messageType == 'image' &&
@@ -414,6 +505,10 @@ class ChatMessageModel {
             'mime': imagePayload!.mime,
           },
         if (documentPayload != null) 'metadata_json': documentPayload!.toJson(),
+        if (mentions.isNotEmpty && messageType == 'text')
+          'metadata_json': {
+            'mentions': mentions.map((m) => m.toJson()).toList(growable: false),
+          },
         'is_deleted': isDeleted ? 1 : 0,
         'created_at': createdAt.toUtc().toIso8601String(),
       };
@@ -451,6 +546,18 @@ class ChatMessageModel {
         poll = ChatPollPayload.fromJson(metaMap, rawVotes);
       }
     }
+    final parsedMentions = <ChatMentionEntry>[];
+    final rawMentions = metaMap?['mentions'];
+    if (rawMentions is List) {
+      for (final item in rawMentions) {
+        if (item is Map) {
+          final entry = ChatMentionEntry.fromJson(item.cast<String, dynamic>());
+          if (entry.name.trim().isNotEmpty) {
+            parsedMentions.add(entry);
+          }
+        }
+      }
+    }
 
     final parsedReactions = <String, int>{};
     if (json['reactions'] is Map) {
@@ -481,6 +588,7 @@ class ChatMessageModel {
       expiresAt: _parseUtcDate(json['expires_at']),
       readAt: _parseUtcDate(json['read_at']),
       reactions: parsedReactions,
+      mentions: parsedMentions,
       isDeleted: _parseBool(json['is_deleted']),
       createdAt: _parseUtcDate(json['created_at']) ?? DateTime.now(),
     );
@@ -588,6 +696,202 @@ class AdminDashboardData {
           .whereType<Map>()
           .map((m) => AdminDashboardUser.fromJson(m.cast<String, dynamic>()))
           .toList(growable: false),
+    );
+  }
+}
+
+class ChatProfileSyncPayload {
+  final String? prodi;
+  final String? fakultas;
+  final String? semester;
+  final String? kelas;
+  final String? shift;
+  final String? studentStatus;
+  final String? email;
+  final String? phone;
+
+  const ChatProfileSyncPayload({
+    this.prodi,
+    this.fakultas,
+    this.semester,
+    this.kelas,
+    this.shift,
+    this.studentStatus,
+    this.email,
+    this.phone,
+  });
+
+  static String? _clean(String? value) {
+    final trimmed = value?.trim();
+    return (trimmed == null || trimmed.isEmpty) ? null : trimmed;
+  }
+
+  static ChatProfileSyncPayload? fromBiodata(StudentBiodata? biodata) {
+    if (biodata == null) return null;
+    final payload = ChatProfileSyncPayload(
+      prodi: _clean(biodata.programStudi?.namaProdi),
+      fakultas: _clean(biodata.programStudi?.fakultas?.namaFakultas),
+      semester: _clean(biodata.semester),
+      kelas: _clean(biodata.idKelas),
+      shift: _clean(biodata.shift?.namaShift),
+      studentStatus: _clean(biodata.statusMahasiswa?.namaStatusMahasiswa),
+      email: _clean(biodata.alamatEmail),
+      phone: _clean(biodata.noHpMahasiswa),
+    );
+    return payload.isEmpty ? null : payload;
+  }
+
+  Map<String, dynamic> toJson() {
+    final map = <String, dynamic>{};
+    void put(String key, String? val) {
+      final cleaned = _clean(val);
+      if (cleaned != null) map[key] = cleaned;
+    }
+
+    put('prodi', prodi);
+    put('fakultas', fakultas);
+    put('semester', semester);
+    put('kelas', kelas);
+    put('shift', shift);
+    put('student_status', studentStatus);
+    put('email', email);
+    put('phone', phone);
+    return map;
+  }
+
+  bool get isEmpty => toJson().isEmpty;
+
+  String get syncKey =>
+      '${prodi ?? ''}|${fakultas ?? ''}|${semester ?? ''}|${kelas ?? ''}|${shift ?? ''}|${studentStatus ?? ''}';
+}
+
+class AdminSharedIpAccount {
+  final String nim;
+  final String name;
+
+  const AdminSharedIpAccount({
+    required this.nim,
+    required this.name,
+  });
+
+  factory AdminSharedIpAccount.fromJson(Map<String, dynamic> json) {
+    return AdminSharedIpAccount(
+      nim: (json['nim'] ?? '').toString(),
+      name: (json['name'] ?? '').toString(),
+    );
+  }
+}
+
+class AdminUserDetailData {
+  final int id;
+  final String nim;
+  final String name;
+  final String role;
+  final String? prodi;
+  final String? fakultas;
+  final String? semester;
+  final String? kelas;
+  final String? shift;
+  final String? studentStatus;
+  final String? emailMasked;
+  final String? phoneMasked;
+  final String? deviceModel;
+  final String? appVersion;
+  final String? lastIp;
+  final bool biodataVerified;
+  final bool isOnline;
+  final String presenceState;
+  final DateTime? lastSeenAt;
+  final String? currentActivity;
+  final String? currentCourse;
+  final String? currentSection;
+  final DateTime? mutedUntil;
+  final bool isBlocked;
+  final String? blockReason;
+  final int totalMessages;
+  final int deletedMessages;
+  final int sharedIpNimCount;
+  final List<AdminSharedIpAccount> sharedIpAccounts;
+  final List<String> riskFlags;
+  final DateTime? createdAt;
+
+  const AdminUserDetailData({
+    required this.id,
+    required this.nim,
+    required this.name,
+    required this.role,
+    this.prodi,
+    this.fakultas,
+    this.semester,
+    this.kelas,
+    this.shift,
+    this.studentStatus,
+    this.emailMasked,
+    this.phoneMasked,
+    this.deviceModel,
+    this.appVersion,
+    this.lastIp,
+    this.biodataVerified = false,
+    this.isOnline = false,
+    this.presenceState = 'offline',
+    this.lastSeenAt,
+    this.currentActivity,
+    this.currentCourse,
+    this.currentSection,
+    this.mutedUntil,
+    this.isBlocked = false,
+    this.blockReason,
+    this.totalMessages = 0,
+    this.deletedMessages = 0,
+    this.sharedIpNimCount = 0,
+    this.sharedIpAccounts = const [],
+    this.riskFlags = const [],
+    this.createdAt,
+  });
+
+  bool get isAdmin => role.toLowerCase() == 'admin';
+  bool get isMuted =>
+      mutedUntil != null && mutedUntil!.isAfter(DateTime.now().toUtc());
+  bool get hasRiskFlags => riskFlags.isNotEmpty;
+
+  factory AdminUserDetailData.fromJson(Map<String, dynamic> json) {
+    final rawAccounts = (json['shared_ip_accounts'] as List?) ?? const [];
+    final rawFlags = (json['risk_flags'] as List?) ?? const [];
+    return AdminUserDetailData(
+      id: _parseInt(json['id']) ?? 0,
+      nim: (json['nim'] ?? '').toString(),
+      name: (json['name'] ?? '').toString(),
+      role: (json['role'] ?? 'user').toString(),
+      prodi: json['prodi']?.toString(),
+      fakultas: json['fakultas']?.toString(),
+      semester: json['semester']?.toString(),
+      kelas: json['kelas']?.toString(),
+      shift: json['shift']?.toString(),
+      studentStatus: json['student_status']?.toString(),
+      emailMasked: json['email_masked']?.toString(),
+      phoneMasked: json['phone_masked']?.toString(),
+      deviceModel: json['device_model']?.toString(),
+      appVersion: json['app_version']?.toString(),
+      lastIp: json['last_ip']?.toString(),
+      biodataVerified: _parseBool(json['biodata_verified']),
+      isOnline: _parseBool(json['is_online']),
+      presenceState: (json['presence_state'] ?? 'offline').toString(),
+      lastSeenAt: _parseUtcDate(json['last_seen_at']),
+      currentActivity: json['current_activity']?.toString(),
+      currentCourse: json['current_course']?.toString(),
+      currentSection: json['current_section']?.toString(),
+      mutedUntil: _parseUtcDate(json['muted_until']),
+      isBlocked: _parseBool(json['is_blocked']),
+      blockReason: json['block_reason']?.toString(),
+      totalMessages: _parseInt(json['total_messages']) ?? 0,
+      deletedMessages: _parseInt(json['deleted_messages']) ?? 0,
+      sharedIpNimCount: _parseInt(json['shared_ip_nim_count']) ?? 0,
+      sharedIpAccounts: rawAccounts
+          .whereType<Map>()
+          .map((m) => AdminSharedIpAccount.fromJson(m.cast<String, dynamic>()))
+          .toList(growable: false),
+      riskFlags: rawFlags.map((e) => e.toString()).toList(growable: false),
+      createdAt: _parseUtcDate(json['created_at']),
     );
   }
 }
