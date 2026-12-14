@@ -1,6 +1,13 @@
 # Catatan Pembaruan Rilis The PAMs
 
-## Versi 1.0.154 (Terbaru)
+## Versi 1.0.155 (Terbaru)
+- **Tema Chat & Admin Selaras Presensi/Jadwal:** Header bersih sesuai tema aktif lengkap dengan tombol toggle Dark/Light mode.
+- **Lampiran Kamera & Dokumen:** Mendukung ambil foto langsung dari kamera serta unggah/unduh/buka dokumen (PDF, Word, Excel, PPT, TXT, ZIP) dengan indikator progres.
+- **Detail Profil Mahasiswa & Anti-Fraud (Admin):** Ketuk pengguna di Dashboard Admin untuk melihat biodata akademik terverifikasi, kontak ter-mask, telemetri perangkat/IP, deteksi multi-akun IP, serta audit log moderasi.
+- **Penyempurnaan `@mention`:** Pencarian member grup dari server, dukung nama multi-kata, highlight solid di input & bubble, *atomic backspace*, `@semua` (Admin), serta penanda khusus *self-mention*.
+- **Stabilitas & Sinkronisasi:** Perbaikan *anti-zombie message*, pelacakan kehadiran online lintas halaman aplikasi, tombol Keluar dari Mode Admin, serta dukungan ikon penuh (`--no-tree-shake-icons`) untuk stabilitas Shorebird Patch berikutnya.
+
+## Versi 1.0.154
 - **Dashboard Admin Real-Time:** Memantau pengguna yang sedang online, mata kuliah & pertemuan Mentari yang sedang dikerjakan, pencarian & filter pengguna, serta aksi **Blokir / Buka Blokir (Unblock)** akses aplikasi langsung dari Dashboard Admin.
 - **Notifikasi Chat Masuk (DM & Komunitas):** Notifikasi pop-up (*heads-up*) otomatis saat ada pesan baru di Chat Admin (DM) maupun Grup Komunitas, lengkap dengan badge jumlah belum dibaca di ikon tab Chat dan ketuk notifikasi untuk langsung membuka Chat.
 - **Keamanan & Privasi Admin:** Menyembunyikan ikon Mode Admin dari bilah atas Chat (aktivasi tetap tersedia secara tersembunyi melalui tekan tahan judul `"Chat & Bantuan"`), serta penegakan blokir otomatis sejak startup dan saat berpindah halaman.
