@@ -73,7 +73,7 @@ jobs:
           if [ -n "$SHOREBIRD_TOKEN" ] && [ -n "$APP_ID" ]; then
             echo "Menggunakan Shorebird Engine (app_id=$APP_ID)"
             if [ "$DISPATCH_MODE" = "patch" ] || echo "$TAG_NAME" | grep -qE '\-patch[0-9]*$'; then
-              shorebird patch android --track=stable --release-version=latest --allow-asset-diffs -- --no-tree-shake-icons
+              shorebird patch android --track=stable --release-version=latest --allow-asset-diffs --allow-native-diffs -- --no-tree-shake-icons
               echo "PATCH_ONLY=true" >> "$GITHUB_ENV"
             else
               shorebird release android --artifact apk --target-platform=android-arm64 -- --no-tree-shake-icons
