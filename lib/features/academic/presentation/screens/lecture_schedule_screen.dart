@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../../../core/widgets/pams_segmented_tabs.dart';
 import '../../../../core/widgets/pastel_card_tone.dart';
 import '../../../../core/widgets/the_pams_toast.dart';
 import '../../../../theme/app_theme.dart';
@@ -113,7 +114,27 @@ class _LectureScheduleScreenState extends State<LectureScheduleScreen> {
           PortalSyncBanner(message: resource.error!, onRetry: retry),
         _buildSemesterHeader(context, data),
         const SizedBox(height: 14),
-        _buildPeriodSegment(colors),
+        PamsSegmentedTabs(
+          tabs: const [
+            PamsSegmentedTabItem(label: 'Semua'),
+            PamsSegmentedTabItem(label: 'Daring'),
+            PamsSegmentedTabItem(label: 'Luring'),
+          ],
+          selectedIndex: switch (_selectedPeriod) {
+            'daring' => 1,
+            'luring' => 2,
+            _ => 0,
+          },
+          onSelected: (idx) {
+            setState(() {
+              _selectedPeriod = switch (idx) {
+                1 => 'daring',
+                2 => 'luring',
+                _ => 'all',
+              };
+            });
+          },
+        ),
         const SizedBox(height: 12),
         _buildDayFilterChips(daysList, colors),
         const SizedBox(height: 16),
@@ -192,54 +213,6 @@ class _LectureScheduleScreenState extends State<LectureScheduleScreen> {
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildPeriodSegment(AppColorTokens colors) {
-    return Container(
-      decoration: BoxDecoration(
-        color: colors.surfaceAlt,
-        borderRadius: BorderRadius.circular(14),
-      ),
-      padding: const EdgeInsets.all(4),
-      child: Row(
-        children: [
-          _buildPeriodButton('all', 'Semua', colors),
-          _buildPeriodButton('daring', 'Daring', colors),
-          _buildPeriodButton('luring', 'Luring', colors),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildPeriodButton(
-    String periodKey,
-    String label,
-    AppColorTokens colors,
-  ) {
-    final isSelected = _selectedPeriod == periodKey;
-    return Expanded(
-      child: GestureDetector(
-        onTap: () => setState(() => _selectedPeriod = periodKey),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
-          padding: const EdgeInsets.symmetric(vertical: 9),
-          decoration: BoxDecoration(
-            color: isSelected ? colors.accent : colors.surfaceAlt,
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Center(
-            child: Text(
-              label,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
-                color: isSelected ? Colors.white : colors.textMuted,
-              ),
-            ),
-          ),
-        ),
       ),
     );
   }

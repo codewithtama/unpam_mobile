@@ -1,4 +1,3 @@
-import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
@@ -10,6 +9,7 @@ import 'package:unpam_mobile/features/ai_assistant/presentation/providers/ai_pro
 import 'package:unpam_mobile/theme/app_theme.dart';
 import '../widgets/ai_message_content_view.dart';
 import '../widgets/ai_model_config_sheet.dart';
+import '../widgets/ai_thinking_indicator.dart';
 import 'ai_paraphrase_screen.dart';
 
 import 'package:unpam_mobile/core/widgets/the_pams_toast.dart';
@@ -25,112 +25,6 @@ class AiAssistantScreen extends StatefulWidget {
 
   @override
   State<AiAssistantScreen> createState() => _AiAssistantScreenState();
-}
-
-class _AiThinkingIndicator extends StatefulWidget {
-  const _AiThinkingIndicator();
-
-  @override
-  State<_AiThinkingIndicator> createState() => _AiThinkingIndicatorState();
-}
-
-class _AiThinkingIndicatorState extends State<_AiThinkingIndicator>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1200),
-    )..repeat();
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  double _dotScale(double t, double shift) {
-    final wave = math.sin((t * math.pi * 2) + shift);
-    return 0.75 + ((wave + 1) * 0.17);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.appColors;
-    return RepaintBoundary(
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: colors.surface,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: colors.border),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          child: Row(
-            children: [
-              Container(
-                width: 28,
-                height: 28,
-                decoration: BoxDecoration(
-                  color: colors.accentMuted,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(
-                  Icons.psychology_alt_rounded,
-                  color: colors.accent,
-                  size: 18,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  'The PAMs AI sedang merangkai jawaban terbaik...',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: colors.textMuted,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ),
-              AnimatedBuilder(
-                animation: _controller,
-                builder: (_, __) {
-                  final t = _controller.value;
-                  return Row(
-                    children: [
-                      _buildDot(_dotScale(t, 0), colors.accent),
-                      const SizedBox(width: 4),
-                      _buildDot(_dotScale(t, math.pi / 1.9), colors.accent),
-                      const SizedBox(width: 4),
-                      _buildDot(_dotScale(t, math.pi / 0.95), colors.accent),
-                    ],
-                  );
-                },
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildDot(double scale, Color color) {
-    return Transform.scale(
-      scale: scale,
-      child: Container(
-        width: 7,
-        height: 7,
-        decoration: BoxDecoration(
-          color: color,
-          borderRadius: BorderRadius.circular(999),
-        ),
-      ),
-    );
-  }
 }
 
 class _AiAssistantScreenState extends State<AiAssistantScreen> {
@@ -475,7 +369,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                 ? const Padding(
                     key: ValueKey('ai_loading_indicator'),
                     padding: EdgeInsets.fromLTRB(16, 6, 16, 10),
-                    child: _AiThinkingIndicator(),
+                    child: AiThinkingIndicator(),
                   )
                 : const SizedBox.shrink(key: ValueKey('ai_loading_empty')),
           ),

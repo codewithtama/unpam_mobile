@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/widgets/campus_curved_header.dart';
 import '../../../../core/widgets/liquid_glass.dart';
-import '../../../../core/widgets/pastel_card_tone.dart';
+import '../../../../core/widgets/pams_segmented_tabs.dart';
 import '../../../../core/widgets/responsive_layout.dart';
 import '../../../../core/widgets/the_pams_loading.dart';
 import '../../../../core/widgets/the_pams_toast.dart';
@@ -12,6 +11,7 @@ import '../../../../theme/app_theme.dart';
 import '../../../academic/presentation/providers/academic_portal_provider.dart';
 import '../../domain/models/chat_models.dart';
 import '../providers/chat_provider.dart';
+import '../widgets/admin_inbox_list.dart';
 import 'chat_room_screen.dart';
 
 class ChatHubScreen extends StatefulWidget {
@@ -258,36 +258,22 @@ class _ChatHubScreenState extends State<ChatHubScreen> {
                       children: [
                         Padding(
                           padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
-                          child: Container(
-                            padding: const EdgeInsets.all(4),
-                            decoration: BoxDecoration(
-                              color: colors.surfaceAlt,
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: _SubTabButton(
-                                    label: 'Grup Komunitas',
-                                    unreadCount: chat.groupUnreadCount,
-                                    selected: _selectedSubTab == 0,
-                                    onTap: () =>
-                                        setState(() => _selectedSubTab = 0),
-                                  ),
-                                ),
-                                Expanded(
-                                  child: _SubTabButton(
-                                    label: isAdmin
-                                        ? 'Inbox Pengguna (${chat.adminDmRooms.length})'
-                                        : 'Chat Admin',
-                                    unreadCount: chat.dmUnreadCount,
-                                    selected: _selectedSubTab == 1,
-                                    onTap: () =>
-                                        setState(() => _selectedSubTab = 1),
-                                  ),
-                                ),
-                              ],
-                            ),
+                          child: PamsSegmentedTabs(
+                            tabs: [
+                              PamsSegmentedTabItem(
+                                label: 'Grup Komunitas',
+                                badgeCount: chat.groupUnreadCount,
+                              ),
+                              PamsSegmentedTabItem(
+                                label: isAdmin
+                                    ? 'Inbox Pengguna (${chat.adminDmRooms.length})'
+                                    : 'Chat Admin',
+                                badgeCount: chat.dmUnreadCount,
+                              ),
+                            ],
+                            selectedIndex: _selectedSubTab,
+                            onSelected: (idx) =>
+                                setState(() => _selectedSubTab = idx),
                           ),
                         ),
                         Expanded(
@@ -300,7 +286,7 @@ class _ChatHubScreenState extends State<ChatHubScreen> {
                                     )
                                   : const SizedBox.shrink())
                               : isAdmin
-                                  ? _AdminInboxList(chat: chat)
+                                  ? AdminInboxList(chat: chat)
                                   : (chat.personalDmRoom != null
                                       ? ChatRoomView(
                                           key: ValueKey(
@@ -321,238 +307,3 @@ class _ChatHubScreenState extends State<ChatHubScreen> {
   }
 }
 
-class _SubTabButton extends StatelessWidget {
-  final String label;
-  final int unreadCount;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _SubTabButton({
-    required this.label,
-    this.unreadCount = 0,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.appColors;
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
-        padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 10),
-        decoration: BoxDecoration(
-          color: selected ? colors.accent : colors.surfaceAlt,
-          borderRadius: BorderRadius.circular(10),
-        ),
-        alignment: Alignment.center,
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Flexible(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
-                  color: selected ? Colors.white : colors.textMuted,
-                ),
-              ),
-            ),
-            if (unreadCount > 0) ...[
-              const SizedBox(width: 6),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
-                decoration: BoxDecoration(
-                  color: selected ? Colors.white : AppTheme.dangerRed,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  unreadCount > 99 ? '99+' : '$unreadCount',
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w800,
-                    color: selected ? colors.accent : Colors.white,
-                  ),
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _AdminInboxList extends StatelessWidget {
-  final ChatProvider chat;
-
-  const _AdminInboxList({required this.chat});
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.appColors;
-    final rooms = chat.adminDmRooms;
-    if (rooms.isEmpty) {
-      return Center(
-        child: Text(
-          'Belum ada pesan masuk dari mahasiswa.',
-          style: TextStyle(color: colors.textMuted, fontSize: 13),
-        ),
-      );
-    }
-
-    return ThePamsRefreshIndicator(
-      color: colors.accent,
-      onRefresh: chat.refreshRooms,
-      child: ListView.builder(
-        padding: const EdgeInsets.fromLTRB(12, 4, 12, 20),
-        itemCount: rooms.length,
-        itemBuilder: (ctx, idx) {
-          final room = rooms[idx];
-          final tone = PastelCardTone.of(ctx, idx);
-          final name = room.ownerName ?? room.title;
-          final timeStr = room.lastMessageAt != null
-              ? DateFormat('dd/MM HH:mm').format(room.lastMessageAt!)
-              : '';
-          final unread = chat.unreadCountForRoom(room.id);
-          return ThePamsStaggeredEntry(
-            key: ValueKey('admin-inbox-${room.id}'),
-            index: idx,
-            child: Container(
-              margin: const EdgeInsets.only(bottom: 10),
-              decoration: BoxDecoration(
-                color: tone.background,
-                borderRadius: BorderRadius.circular(18),
-              ),
-              child: Material(
-                color: tone.background,
-                borderRadius: BorderRadius.circular(18),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(18),
-                  onTap: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => ChatRoomScreen(room: room),
-                      ),
-                    );
-                  },
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 12,
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 42,
-                          height: 42,
-                          decoration: BoxDecoration(
-                            color: Color.lerp(
-                              tone.background,
-                              tone.accent,
-                              0.16,
-                            )!,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          alignment: Alignment.center,
-                          child: Text(
-                            name.isNotEmpty ? name[0].toUpperCase() : 'M',
-                            style: TextStyle(
-                              color: tone.accent,
-                              fontSize: 16,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                  color: colors.textPrimary,
-                                  fontSize: 13.5,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                room.lastMessageType == 'image'
-                                    ? '📷 Gambar'
-                                    : (room.lastMessagePreview
-                                                ?.trim()
-                                                .isNotEmpty ==
-                                            true
-                                        ? (room.lastMessagePreview!
-                                                .startsWith('e2ee_v1:')
-                                            ? '🔒 Pesan terenkripsi'
-                                            : room.lastMessagePreview!)
-                                        : 'NIM ${room.ownerNim ?? '-'}'),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: colors.textMuted,
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              timeStr,
-                              style: TextStyle(
-                                color: colors.textMuted,
-                                fontSize: 11,
-                              ),
-                            ),
-                            if (unread > 0) ...[
-                              const SizedBox(height: 5),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 7,
-                                  vertical: 2,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: tone.accent,
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
-                                child: Text(
-                                  unread > 99 ? '99+' : '$unread',
-                                  style: const TextStyle(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w800,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-}

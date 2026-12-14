@@ -1,9 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import '../../../mentari/data/mentari_web_fetcher.dart';
 import '../../../updater/data/update_checker_service.dart';
@@ -23,7 +21,6 @@ import '../../../chat/presentation/providers/chat_provider.dart';
 import '../../../chat/presentation/screens/admin_dashboard_screen.dart';
 import '../widgets/gpa_chart_card.dart';
 import '../../../../core/widgets/campus_curved_header.dart';
-import '../../../../core/widgets/pastel_card_tone.dart';
 import '../../../../core/widgets/responsive_layout.dart';
 import '../../../../core/widgets/the_pams_loading.dart';
 import '../../../../core/widgets/the_pams_toast.dart';
@@ -33,6 +30,11 @@ import '../widgets/student_id_card_sheet.dart';
 import 'academic_grades_screen.dart';
 import 'student_finance_screen.dart';
 import 'student_profile_screen.dart';
+import '../widgets/about_developer_dialog.dart';
+import '../widgets/academic_hub_widgets.dart';
+
+export '../widgets/about_developer_dialog.dart';
+export '../widgets/academic_hub_widgets.dart';
 
 class AcademicHubScreen extends StatefulWidget {
   final void Function(String url)? onOpenDeadlineUrl;
@@ -693,7 +695,7 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
                   child: Row(
                     children: [
                       Expanded(
-                        child: _ProfileMetricCard(
+                        child: ProfileMetricCard(
                           icon: Icons.workspace_premium_outlined,
                           iconColor: const Color(0xFFD97706),
                           value: ipkText,
@@ -710,7 +712,7 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
                       ),
                       const SizedBox(width: 10),
                       Expanded(
-                        child: _ProfileMetricCard(
+                        child: ProfileMetricCard(
                           icon: Icons.credit_card_rounded,
                           iconColor: AppTheme.primaryLight,
                           value: sksText,
@@ -727,7 +729,7 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
                       ),
                       const SizedBox(width: 10),
                       Expanded(
-                        child: _ProfileMetricCard(
+                        child: ProfileMetricCard(
                           icon: Icons.calendar_month_outlined,
                           iconColor: AppTheme.successGreen,
                           value: semesterPadded,
@@ -807,25 +809,25 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
                           ],
                         ),
                         const SizedBox(height: 14),
-                        _AcademicDataRow(
+                        AcademicDataRow(
                           icon: Icons.school_outlined,
                           label: 'Program Studi',
                           value: prodiName.toUpperCase(),
                           isLoading: isInitialBiodataLoading,
                         ),
-                        _AcademicDataRow(
+                        AcademicDataRow(
                           icon: Icons.badge_outlined,
                           label: 'ID Kelas',
                           value: idKelas,
                           isLoading: isInitialBiodataLoading,
                         ),
-                        _AcademicDataRow(
+                        AcademicDataRow(
                           icon: Icons.calendar_today_outlined,
                           label: 'Semester Terakhir',
                           value: semesterPadded,
                           isLoading: isInitialBiodataLoading,
                         ),
-                        _AcademicDataRow(
+                        AcademicDataRow(
                           icon: Icons.verified_user_outlined,
                           label: 'Status',
                           value: statusText,
@@ -1155,7 +1157,7 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
                             if (!isAdmin) return const SizedBox.shrink();
                             return Column(
                               children: [
-                                _ProfileActionTile(
+                                ProfileActionTile(
                                   icon: Icons.dashboard_rounded,
                                   title: 'Dashboard Admin',
                                   onTap: () => Navigator.of(ctx).push(
@@ -1170,13 +1172,13 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
                             );
                           },
                         ),
-                        _ProfileActionTile(
+                        ProfileActionTile(
                           icon: Icons.fingerprint_rounded,
                           title: 'Biometric Vault',
                           onTap: () => BiometricVaultSheet.show(context),
                         ),
                         Divider(height: 1, color: colors.border),
-                        _ProfileActionTile(
+                        ProfileActionTile(
                           icon: Icons.auto_awesome_rounded,
                           title: 'Pengaturan AI (Gemini, Groq, OpenRouter)',
                           onTap: () => Navigator.of(context).push(
@@ -1226,7 +1228,7 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
                           },
                         ),
                         Divider(height: 1, color: colors.border),
-                        _ProfileActionTile(
+                        ProfileActionTile(
                           icon: Icons.system_update_rounded,
                           title: _isCheckingUpdate
                               ? 'Memeriksa Pembaruan...'
@@ -1238,19 +1240,19 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
                               : _checkForUpdatesManually,
                         ),
                         Divider(height: 1, color: colors.border),
-                        _ProfileActionTile(
+                        ProfileActionTile(
                           icon: Icons.info_outline_rounded,
                           title: 'Tentang Pengembang',
                           onTap: _showAboutDialog,
                         ),
                         Divider(height: 1, color: colors.border),
-                        _ProfileActionTile(
+                        ProfileActionTile(
                           icon: Icons.cleaning_services_rounded,
                           title: 'Hapus Cache Aplikasi',
                           onTap: _confirmClearCache,
                         ),
                         Divider(height: 1, color: colors.border),
-                        _ProfileActionTile(
+                        ProfileActionTile(
                           icon: Icons.logout_rounded,
                           title: 'Keluar Akun',
                           isDanger: true,
@@ -1270,465 +1272,3 @@ class _AcademicHubScreenState extends State<AcademicHubScreen> {
   }
 }
 
-class ProfileIdentitySkeleton extends StatelessWidget {
-  const ProfileIdentitySkeleton({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return const ThePamsShimmer(
-      child: Column(
-        children: [
-          ShimmerSkeletonBox(width: 184, height: 18, borderRadius: 6),
-          SizedBox(height: 6),
-          ShimmerSkeletonBox(width: 132, height: 12, borderRadius: 6),
-          SizedBox(height: 10),
-          ShimmerSkeletonBox(width: 152, height: 24, borderRadius: 10),
-        ],
-      ),
-    );
-  }
-}
-
-class _ProfileMetricCard extends StatelessWidget {
-  final IconData icon;
-  final Color iconColor;
-  final String value;
-  final String label;
-  final int toneIndex;
-  final bool isLoading;
-  final VoidCallback onTap;
-
-  const _ProfileMetricCard({
-    required this.icon,
-    required this.iconColor,
-    required this.value,
-    required this.label,
-    this.toneIndex = 0,
-    this.isLoading = false,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.appColors;
-    final tone = PastelCardTone.of(context, toneIndex);
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(18),
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 10),
-        decoration: BoxDecoration(
-          color: tone.background,
-          borderRadius: BorderRadius.circular(18),
-        ),
-        child: Column(
-          children: [
-            Container(
-              width: 34,
-              height: 34,
-              decoration: BoxDecoration(
-                color: Color.lerp(tone.background, tone.accent, 0.14)!,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Icon(icon, color: tone.accent, size: 18),
-            ),
-            const SizedBox(height: 8),
-            isLoading
-                ? const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 3),
-                    child: ThePamsShimmer(
-                      child: ShimmerSkeletonBox(
-                        width: 44,
-                        height: 18,
-                        borderRadius: 6,
-                      ),
-                    ),
-                  )
-                : Text(
-                    value,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                      color: colors.textPrimary,
-                    ),
-                  ),
-            const SizedBox(height: 2),
-            Text(
-              label,
-              style: TextStyle(fontSize: 11.5, color: colors.textMuted),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _AcademicDataRow extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final String value;
-  final Color? valueColor;
-  final bool showDivider;
-  final bool isLoading;
-
-  const _AcademicDataRow({
-    required this.icon,
-    required this.label,
-    required this.value,
-    this.valueColor,
-    this.showDivider = true,
-    this.isLoading = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.appColors;
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          child: Row(
-            children: [
-              Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(
-                  color: colors.surfaceAlt,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(icon, size: 17, color: colors.textMuted),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      label,
-                      style: TextStyle(fontSize: 11, color: colors.textMuted),
-                    ),
-                    const SizedBox(height: 1),
-                    isLoading
-                        ? const Padding(
-                            padding: EdgeInsets.only(top: 3),
-                            child: ThePamsShimmer(
-                              child: ShimmerSkeletonBox(
-                                width: 132,
-                                height: 14,
-                                borderRadius: 6,
-                              ),
-                            ),
-                          )
-                        : Text(
-                            value,
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w800,
-                              color: valueColor ?? colors.textPrimary,
-                            ),
-                          ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-        if (showDivider) Divider(height: 1, color: colors.border),
-      ],
-    );
-  }
-}
-
-class _ProfileActionTile extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final bool isDanger;
-  final bool showChevron;
-  final bool isLoading;
-  final String? subtitle;
-  final VoidCallback onTap;
-
-  const _ProfileActionTile({
-    required this.icon,
-    required this.title,
-    this.isDanger = false,
-    this.showChevron = true,
-    this.isLoading = false,
-    this.subtitle,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.appColors;
-    final fg = isDanger ? AppTheme.dangerRed : colors.textPrimary;
-    return ListTile(
-      leading: Icon(icon,
-          color: isDanger ? AppTheme.dangerRed : colors.textMuted, size: 20),
-      title: Text(
-        title,
-        style: TextStyle(
-          fontSize: 14,
-          fontWeight: FontWeight.w700,
-          color: fg,
-        ),
-      ),
-      subtitle: subtitle == null
-          ? null
-          : Text(
-              subtitle!,
-              style: TextStyle(fontSize: 12, color: colors.textMuted),
-            ),
-      trailing: isLoading
-          ? const ThePamsMiniLoader(
-              size: 18,
-              assetPath: ThePamsLottieAssets.refresh,
-            )
-          : showChevron
-              ? Icon(
-                  Icons.chevron_right_rounded,
-                  color: colors.textMuted,
-                  size: 20,
-                )
-              : null,
-      onTap: onTap,
-    );
-  }
-}
-
-/// Dialog informasi aplikasi, versi terpasang, serta identitas & kontak pengembang.
-class AboutDeveloperDialog extends StatefulWidget {
-  static const String developerName = 'codewithtama';
-  static const String developerEmail = 'tamavons12@gmail.com';
-
-  const AboutDeveloperDialog({super.key});
-
-  @override
-  State<AboutDeveloperDialog> createState() => _AboutDeveloperDialogState();
-}
-
-class _AboutDeveloperDialogState extends State<AboutDeveloperDialog> {
-  String? _versionLabel;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadPackageInfo();
-  }
-
-  Future<void> _loadPackageInfo() async {
-    try {
-      final info = await PackageInfo.fromPlatform();
-      if (!mounted) return;
-      final label = info.buildNumber.isNotEmpty
-          ? 'v${info.version} (Build ${info.buildNumber})'
-          : 'v${info.version}';
-      setState(() => _versionLabel = label);
-    } catch (_) {
-      // Abaikan jika PackageInfo belum tersedia di lingkungan pengujian.
-    }
-  }
-
-  Future<void> _copyEmail() async {
-    await Clipboard.setData(
-      const ClipboardData(text: AboutDeveloperDialog.developerEmail),
-    );
-    if (mounted) {
-      ThePamsToast.success(context, 'Email pengembang disalin.');
-    }
-  }
-
-  Future<void> _sendFeedbackEmail() async {
-    final versionSuffix =
-        _versionLabel != null ? ' ($_versionLabel)' : '';
-    final uri = Uri(
-      scheme: 'mailto',
-      path: AboutDeveloperDialog.developerEmail,
-      queryParameters: {
-        'subject': 'Masukan The PAMs Mobile$versionSuffix',
-      },
-    );
-    try {
-      final launched = await launchUrl(
-        uri,
-        mode: LaunchMode.externalApplication,
-      );
-      if (!launched) {
-        await _copyEmail();
-      }
-    } catch (_) {
-      await _copyEmail();
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.appColors;
-    return AlertDialog(
-      backgroundColor: colors.surface,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-      title: Row(
-        children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: colors.accentMuted,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(
-              Icons.school_rounded,
-              color: context.appColors.accent,
-              size: 20,
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Tentang The PAMs Mobile',
-                  style: TextStyle(
-                    fontSize: 15.5,
-                    fontWeight: FontWeight.w800,
-                    color: colors.textPrimary,
-                  ),
-                ),
-                if (_versionLabel != null)
-                  Text(
-                    _versionLabel!,
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                      color: colors.textMuted,
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ],
-      ),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Aplikasi perkuliahan dan akademik terpadu untuk mahasiswa Universitas Pamulang. Terhubung langsung dengan Satu UNPAM, My UNPAM, dan Mentari.',
-            style: TextStyle(
-              fontSize: 13,
-              height: 1.45,
-              color: colors.textPrimary,
-            ),
-          ),
-          const SizedBox(height: 14),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: colors.surfaceAlt,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: colors.border),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Icon(
-                      Icons.person_outline_rounded,
-                      size: 16,
-                      color: context.appColors.accent,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Pengembang',
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: colors.textMuted,
-                            ),
-                          ),
-                          Text(
-                            AboutDeveloperDialog.developerName,
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              color: colors.textPrimary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                InkWell(
-                  borderRadius: BorderRadius.circular(8),
-                  onTap: _copyEmail,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 2),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.email_outlined,
-                          size: 16,
-                          color: context.appColors.accent,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Email',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  color: colors.textMuted,
-                                ),
-                              ),
-                              Text(
-                                AboutDeveloperDialog.developerEmail,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                  color: colors.textPrimary,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Icon(
-                          Icons.copy_rounded,
-                          size: 15,
-                          color: colors.textMuted,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-      actions: [
-        TextButton.icon(
-          onPressed: _sendFeedbackEmail,
-          icon: const Icon(Icons.mail_outline_rounded, size: 17),
-          label: const Text('Kirim Masukan'),
-        ),
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Tutup'),
-        ),
-      ],
-    );
-  }
-}
