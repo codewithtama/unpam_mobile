@@ -6,7 +6,9 @@ import 'package:provider/provider.dart';
 
 import '../../../../core/widgets/campus_curved_header.dart';
 import '../../../../core/widgets/liquid_glass.dart';
+import '../../../../core/widgets/pastel_card_tone.dart';
 import '../../../../core/widgets/responsive_layout.dart';
+import '../../../../core/widgets/the_pams_loading.dart';
 import '../../../../core/widgets/the_pams_toast.dart';
 import '../../../../theme/app_theme.dart';
 import '../../domain/models/chat_models.dart';
@@ -263,18 +265,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
           Expanded(
             child: AdaptiveContentFrame(
               child: _isLoading && data == null
-          ? Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  CircularProgressIndicator(color: colors.accent),
-                  const SizedBox(height: 10),
-                  Text(
-                    'Memuat data pengguna...',
-                    style: TextStyle(color: colors.textMuted, fontSize: 13),
-                  ),
-                ],
-              ),
+          ? const ShimmerSkeletonList(
+              message: 'Memuat data pengguna...',
+              itemCount: 5,
+              showHeaderCard: true,
             )
           : _error != null && data == null
               ? Center(
@@ -298,7 +292,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                     ),
                   ),
                 )
-              : RefreshIndicator(
+              : ThePamsRefreshIndicator(
+                  color: colors.accent,
                   onRefresh: () => _loadDashboard(),
                   child: CustomScrollView(
                     cacheExtent: 500,
@@ -314,7 +309,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                                     child: _StatCard(
                                       label: 'Online Sekarang',
                                       value: '${data?.onlineCount ?? 0}',
-                                      accent: Colors.teal,
+                                      toneIndex: 1,
                                     ),
                                   ),
                                   const SizedBox(width: 8),
@@ -322,7 +317,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                                     child: _StatCard(
                                       label: 'Di Mentari',
                                       value: '${data?.activeMentariCount ?? 0}',
-                                      accent: colors.accent,
+                                      toneIndex: 2,
                                     ),
                                   ),
                                 ],
@@ -334,7 +329,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                                     child: _StatCard(
                                       label: 'Aktif Hari Ini',
                                       value: '${data?.activeTodayCount ?? 0}',
-                                      accent: colors.textPrimary,
+                                      toneIndex: 3,
                                     ),
                                   ),
                                   const SizedBox(width: 8),
@@ -342,7 +337,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                                     child: _StatCard(
                                       label: 'Total User',
                                       value: '${data?.totalUsers ?? 0}',
-                                      accent: colors.textMuted,
+                                      toneIndex: 0,
                                     ),
                                   ),
                                 ],
@@ -359,35 +354,50 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                                   filled: true,
                                   fillColor: colors.surface,
                                   border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(12),
+                                    borderRadius: BorderRadius.circular(14),
+                                    borderSide: BorderSide(color: colors.border),
+                                  ),
+                                  enabledBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(14),
                                     borderSide: BorderSide(color: colors.border),
                                   ),
                                 ),
                               ),
                               const SizedBox(height: 10),
-                              Row(
-                                children: [
-                                  _FilterChip(
-                                    label: 'Semua',
-                                    selected: _filterIndex == 0,
-                                    onTap: () =>
-                                        setState(() => _filterIndex = 0),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  _FilterChip(
-                                    label: 'Online',
-                                    selected: _filterIndex == 1,
-                                    onTap: () =>
-                                        setState(() => _filterIndex = 1),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  _FilterChip(
-                                    label: 'Di Mentari',
-                                    selected: _filterIndex == 2,
-                                    onTap: () =>
-                                        setState(() => _filterIndex = 2),
-                                  ),
-                                ],
+                              Container(
+                                padding: const EdgeInsets.all(4),
+                                decoration: BoxDecoration(
+                                  color: colors.surfaceAlt,
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: _FilterChip(
+                                        label: 'Semua',
+                                        selected: _filterIndex == 0,
+                                        onTap: () =>
+                                            setState(() => _filterIndex = 0),
+                                      ),
+                                    ),
+                                    Expanded(
+                                      child: _FilterChip(
+                                        label: 'Online',
+                                        selected: _filterIndex == 1,
+                                        onTap: () =>
+                                            setState(() => _filterIndex = 1),
+                                      ),
+                                    ),
+                                    Expanded(
+                                      child: _FilterChip(
+                                        label: 'Di Mentari',
+                                        selected: _filterIndex == 2,
+                                        onTap: () =>
+                                            setState(() => _filterIndex = 2),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ],
                           ),
@@ -435,23 +445,23 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
 class _StatCard extends StatelessWidget {
   final String label;
   final String value;
-  final Color accent;
+  final int toneIndex;
 
   const _StatCard({
     required this.label,
     required this.value,
-    required this.accent,
+    required this.toneIndex,
   });
 
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
+    final tone = PastelCardTone.of(context, toneIndex);
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: colors.border),
+        color: tone.background,
+        borderRadius: BorderRadius.circular(18),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -459,9 +469,9 @@ class _StatCard extends StatelessWidget {
           Text(
             value,
             style: TextStyle(
-              fontSize: 20,
+              fontSize: 22,
               fontWeight: FontWeight.w800,
-              color: accent,
+              color: tone.accent,
             ),
           ),
           const SizedBox(height: 2),
@@ -493,22 +503,22 @@ class _FilterChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    return InkWell(
+    return GestureDetector(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(999),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(vertical: 9),
         decoration: BoxDecoration(
-          color: selected ? colors.accent : colors.surface,
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: selected ? colors.accent : colors.border),
+          color: selected ? colors.accent : colors.surfaceAlt,
+          borderRadius: BorderRadius.circular(10),
         ),
+        alignment: Alignment.center,
         child: Text(
           label,
           style: TextStyle(
             fontSize: 12,
-            fontWeight: FontWeight.w700,
-            color: selected ? Colors.white : colors.textPrimary,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+            color: selected ? Colors.white : colors.textMuted,
           ),
         ),
       ),
@@ -549,13 +559,13 @@ class _UserActivityTile extends StatelessWidget {
         : 'Belum ada aktivitas';
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 8),
+      margin: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
         color: colors.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: user.isBlocked ? AppTheme.dangerRed : colors.border,
-        ),
+        borderRadius: BorderRadius.circular(18),
+        border: user.isBlocked
+            ? Border.all(color: AppTheme.dangerRed, width: 1.5)
+            : null,
       ),
       child: InkWell(
         onTap: onTap,
@@ -569,7 +579,7 @@ class _UserActivityTile extends StatelessWidget {
             height: 10,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: user.isOnline ? Colors.teal : colors.textMuted,
+              color: user.isOnline ? AppTheme.successGreen : colors.textMuted,
             ),
           ),
           const SizedBox(width: 10),
