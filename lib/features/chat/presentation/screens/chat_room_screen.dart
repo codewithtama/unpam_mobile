@@ -492,7 +492,38 @@ class _ChatRoomViewState extends State<ChatRoomView>
 
   Future<void> _openSendApiKeySheet() async {
     final colors = context.appColors;
+    final storage = context.read<StorageService>();
+    final installedKeys = <({
+      AiProviderType provider,
+      String apiKey,
+      int poolIndex,
+      int poolTotal,
+    })>[];
+    for (final p in AiProviderType.values) {
+      if (p == AiProviderType.freeCloud) continue;
+      final pool = storage.getProviderKeyPool(p);
+      for (var i = 0; i < pool.length; i++) {
+        installedKeys.add((
+          provider: p,
+          apiKey: pool[i],
+          poolIndex: i + 1,
+          poolTotal: pool.length,
+        ));
+      }
+    }
+
+    String maskApiKey(String raw) {
+      if (raw.length <= 10) {
+        final tail = raw.length > 4 ? raw.substring(raw.length - 4) : raw;
+        return '••••$tail';
+      }
+      return '${raw.substring(0, 6)}••••${raw.substring(raw.length - 4)}';
+    }
+
+    int mode = installedKeys.isNotEmpty ? 0 : 1;
+    final selectedIndexes = <int>{if (installedKeys.isNotEmpty) 0};
     AiProviderType selectedProvider = AiProviderType.gemini;
+    bool isSubmitting = false;
     final keyController = TextEditingController();
     final noteController = TextEditingController();
 
@@ -506,6 +537,8 @@ class _ChatRoomViewState extends State<ChatRoomView>
       builder: (ctx) {
         return StatefulBuilder(
           builder: (ctx, setSheetState) {
+            final allSelected = installedKeys.isNotEmpty &&
+                selectedIndexes.length == installedKeys.length;
             return Padding(
               padding: EdgeInsets.fromLTRB(
                 16,
@@ -518,7 +551,7 @@ class _ChatRoomViewState extends State<ChatRoomView>
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    'Kirim API Key ke Pengguna',
+                    'Bagikan API Key ke Pengguna',
                     style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w800,
@@ -526,49 +559,286 @@ class _ChatRoomViewState extends State<ChatRoomView>
                     ),
                   ),
                   const SizedBox(height: 12),
-                  DropdownButtonFormField<AiProviderType>(
-                    initialValue: selectedProvider,
-                    dropdownColor: colors.surface,
-                    decoration: InputDecoration(
-                      labelText: 'Provider AI',
-                      filled: true,
-                      fillColor: colors.surfaceAlt,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide(color: colors.border),
-                      ),
+                  Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      color: colors.surfaceAlt,
+                      borderRadius: BorderRadius.circular(14),
                     ),
-                    items: AiProviderType.values
-                        .map(
-                          (p) => DropdownMenuItem(
-                            value: p,
-                            child: Text(p.name.toUpperCase()),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: GestureDetector(
+                            onTap: isSubmitting
+                                ? null
+                                : () => setSheetState(() => mode = 0),
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 160),
+                              padding: const EdgeInsets.symmetric(vertical: 9),
+                              decoration: BoxDecoration(
+                                color: mode == 0
+                                    ? colors.accent
+                                    : colors.surfaceAlt,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              alignment: Alignment.center,
+                              child: Text(
+                                'Terpasang (${installedKeys.length})',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: mode == 0
+                                      ? FontWeight.w700
+                                      : FontWeight.w600,
+                                  color: mode == 0
+                                      ? Colors.white
+                                      : colors.textMuted,
+                                ),
+                              ),
+                            ),
                           ),
-                        )
-                        .toList(),
-                    onChanged: (v) {
-                      if (v != null) {
-                        setSheetState(() => selectedProvider = v);
-                      }
-                    },
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: keyController,
-                    decoration: InputDecoration(
-                      labelText: 'API Key',
-                      hintText: 'Tempel API key di sini...',
-                      filled: true,
-                      fillColor: colors.surfaceAlt,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide(color: colors.border),
-                      ),
+                        ),
+                        Expanded(
+                          child: GestureDetector(
+                            onTap: isSubmitting
+                                ? null
+                                : () => setSheetState(() => mode = 1),
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 160),
+                              padding: const EdgeInsets.symmetric(vertical: 9),
+                              decoration: BoxDecoration(
+                                color: mode == 1
+                                    ? colors.accent
+                                    : colors.surfaceAlt,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              alignment: Alignment.center,
+                              child: Text(
+                                'Input Manual',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: mode == 1
+                                      ? FontWeight.w700
+                                      : FontWeight.w600,
+                                  color: mode == 1
+                                      ? Colors.white
+                                      : colors.textMuted,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
+                  const SizedBox(height: 12),
+                  if (mode == 0) ...[
+                    if (installedKeys.isEmpty)
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: colors.surfaceAlt,
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Text(
+                          'Belum ada API Key yang terpasang di HP Anda. Gunakan tab Input Manual untuk menempel API Key.',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: colors.textMuted,
+                            height: 1.4,
+                          ),
+                        ),
+                      )
+                    else ...[
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'Pilih API Key yang terpasang di HP Anda',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: colors.textMuted,
+                              ),
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: isSubmitting
+                                ? null
+                                : () {
+                                    setSheetState(() {
+                                      if (allSelected) {
+                                        selectedIndexes.clear();
+                                      } else {
+                                        selectedIndexes.addAll(
+                                          List.generate(
+                                            installedKeys.length,
+                                            (i) => i,
+                                          ),
+                                        );
+                                      }
+                                    });
+                                  },
+                            child: Text(
+                              allSelected ? 'Hapus Pilihan' : 'Pilih Semua',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: colors.accent,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxHeight: 240),
+                        child: ListView.builder(
+                          shrinkWrap: true,
+                          itemCount: installedKeys.length,
+                          itemBuilder: (itemCtx, idx) {
+                            final item = installedKeys[idx];
+                            final tone = PastelCardTone.of(itemCtx, idx);
+                            final isSelected = selectedIndexes.contains(idx);
+                            final title =
+                                '${item.provider.name.toUpperCase()}${item.poolTotal > 1 ? ' #${item.poolIndex}' : ''}';
+                            return GestureDetector(
+                              onTap: isSubmitting
+                                  ? null
+                                  : () {
+                                      setSheetState(() {
+                                        if (isSelected) {
+                                          selectedIndexes.remove(idx);
+                                        } else {
+                                          selectedIndexes.add(idx);
+                                        }
+                                      });
+                                    },
+                              child: Container(
+                                margin: const EdgeInsets.only(bottom: 8),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 10,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: tone.background,
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: isSelected
+                                      ? Border.all(
+                                          color: tone.accent,
+                                          width: 1.5,
+                                        )
+                                      : null,
+                                ),
+                                child: Row(
+                                  children: [
+                                    Container(
+                                      width: 34,
+                                      height: 34,
+                                      decoration: BoxDecoration(
+                                        color: Color.lerp(
+                                          tone.background,
+                                          tone.accent,
+                                          0.16,
+                                        )!,
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                      child: Icon(
+                                        Icons.vpn_key_rounded,
+                                        size: 17,
+                                        color: tone.accent,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            title,
+                                            style: TextStyle(
+                                              fontSize: 12.5,
+                                              fontWeight: FontWeight.w800,
+                                              color: colors.textPrimary,
+                                            ),
+                                          ),
+                                          Text(
+                                            maskApiKey(item.apiKey),
+                                            style: TextStyle(
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w600,
+                                              color: colors.textMuted,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    Icon(
+                                      isSelected
+                                          ? Icons.check_circle_rounded
+                                          : Icons.radio_button_unchecked_rounded,
+                                      color: isSelected
+                                          ? tone.accent
+                                          : colors.textMuted,
+                                      size: 20,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ],
+                  ] else ...[
+                    DropdownButtonFormField<AiProviderType>(
+                      initialValue: selectedProvider,
+                      dropdownColor: colors.surface,
+                      decoration: InputDecoration(
+                        labelText: 'Provider AI',
+                        filled: true,
+                        fillColor: colors.surfaceAlt,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide(color: colors.border),
+                        ),
+                      ),
+                      items: AiProviderType.values
+                          .where((p) => p != AiProviderType.freeCloud)
+                          .map(
+                            (p) => DropdownMenuItem(
+                              value: p,
+                              child: Text(p.name.toUpperCase()),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: isSubmitting
+                          ? null
+                          : (v) {
+                              if (v != null) {
+                                setSheetState(() => selectedProvider = v);
+                              }
+                            },
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: keyController,
+                      enabled: !isSubmitting,
+                      decoration: InputDecoration(
+                        labelText: 'API Key',
+                        hintText: 'Tempel API key di sini...',
+                        filled: true,
+                        fillColor: colors.surfaceAlt,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide(color: colors.border),
+                        ),
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 10),
                   TextField(
                     controller: noteController,
+                    enabled: !isSubmitting,
                     decoration: InputDecoration(
                       labelText: 'Catatan (opsional)',
                       hintText: 'Mis. Kuota gratis untuk tugas kuliah',
@@ -582,27 +852,75 @@ class _ChatRoomViewState extends State<ChatRoomView>
                   ),
                   const SizedBox(height: 14),
                   FilledButton.icon(
-                    onPressed: () async {
-                      final key = keyController.text.trim();
-                      if (key.isEmpty) {
-                        ThePamsToast.error(ctx, 'API Key wajib diisi.');
-                        return;
-                      }
-                      final err = await _chatProvider.sendApiKeyGrant(
-                        widget.room.id,
-                        provider: selectedProvider,
-                        apiKey: key,
-                        note: noteController.text.trim(),
-                      );
-                      if (!ctx.mounted) return;
-                      if (err != null) {
-                        ThePamsToast.error(ctx, err);
-                      } else {
-                        Navigator.of(ctx).pop(true);
-                      }
-                    },
-                    icon: const Icon(Icons.vpn_key_rounded),
-                    label: const Text('Kirim Sekarang'),
+                    onPressed: isSubmitting
+                        ? null
+                        : () async {
+                            final note = noteController.text.trim();
+                            if (mode == 0) {
+                              if (selectedIndexes.isEmpty) {
+                                ThePamsToast.error(
+                                  ctx,
+                                  'Pilih minimal satu API Key.',
+                                );
+                                return;
+                              }
+                              setSheetState(() => isSubmitting = true);
+                              final sorted = selectedIndexes.toList()..sort();
+                              for (final idx in sorted) {
+                                final item = installedKeys[idx];
+                                final err =
+                                    await _chatProvider.sendApiKeyGrant(
+                                  widget.room.id,
+                                  provider: item.provider,
+                                  apiKey: item.apiKey,
+                                  note: note,
+                                );
+                                if (!ctx.mounted) return;
+                                if (err != null) {
+                                  setSheetState(() => isSubmitting = false);
+                                  ThePamsToast.error(ctx, err);
+                                  return;
+                                }
+                              }
+                              Navigator.of(ctx).pop(true);
+                              return;
+                            }
+
+                            final key = keyController.text.trim();
+                            if (key.isEmpty) {
+                              ThePamsToast.error(ctx, 'API Key wajib diisi.');
+                              return;
+                            }
+                            setSheetState(() => isSubmitting = true);
+                            final err = await _chatProvider.sendApiKeyGrant(
+                              widget.room.id,
+                              provider: selectedProvider,
+                              apiKey: key,
+                              note: note,
+                            );
+                            if (!ctx.mounted) return;
+                            if (err != null) {
+                              setSheetState(() => isSubmitting = false);
+                              ThePamsToast.error(ctx, err);
+                            } else {
+                              Navigator.of(ctx).pop(true);
+                            }
+                          },
+                    icon: isSubmitting
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(Icons.vpn_key_rounded),
+                    label: Text(
+                      mode == 0 && selectedIndexes.length > 1
+                          ? 'Bagikan ${selectedIndexes.length} API Key'
+                          : 'Bagikan Sekarang',
+                    ),
                   ),
                 ],
               ),
@@ -1988,28 +2306,16 @@ class _ChatBubble extends StatelessWidget {
     this.onOpenDocument,
   });
 
-  static const _senderPaletteLight = <Color>[
-    Color(0xFF1D4ED8),
-    Color(0xFF047857),
-    Color(0xFFB45309),
-    Color(0xFF7E22CE),
-    Color(0xFFBE185D),
-    Color(0xFF0F766E),
-  ];
-
-  static const _senderPaletteDark = <Color>[
-    Color(0xFF93C5FD),
-    Color(0xFF86EFAC),
-    Color(0xFFFCD34D),
-    Color(0xFFD8B4FE),
-    Color(0xFFF9A8D4),
-    Color(0xFF5EEAD4),
-  ];
-
-  Color _senderColor(BuildContext context, int senderId) {
-    final palette =
-        context.isDarkMode ? _senderPaletteDark : _senderPaletteLight;
-    return palette[senderId.abs() % palette.length];
+  PastelCardTone _bubbleTone(BuildContext context) {
+    if (message.isPollMessage) return PastelCardTone.of(context, 3);
+    if (message.isApiKeyGrant) return PastelCardTone.of(context, 1);
+    if (isMine) return PastelCardTone.of(context, 2);
+    if (!isGroupRoom) return PastelCardTone.of(context, 1);
+    const incomingTones = [0, 1, 3];
+    return PastelCardTone.of(
+      context,
+      incomingTones[message.senderId.abs() % incomingTones.length],
+    );
   }
 
   BorderRadius _bubbleRadius() {
@@ -2043,19 +2349,11 @@ class _ChatBubble extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    final isCardMessage = message.isPollMessage || message.isApiKeyGrant;
-    final baseBubbleBg = isCardMessage
-        ? colors.surface
-        : (isMine ? colors.accentMuted : colors.surface);
+    final tone = _bubbleTone(context);
     final bubbleBg = message.isDeleted
-        ? Color.lerp(baseBubbleBg, AppTheme.dangerRed, 0.14)!
-        : baseBubbleBg;
+        ? Color.lerp(tone.background, AppTheme.dangerRed, 0.16)!
+        : tone.background;
     final metaColor = colors.textMuted;
-    final borderColor = message.isDeleted
-        ? AppTheme.dangerRed
-        : (isMine && !isCardMessage
-            ? Color.lerp(colors.accentMuted, colors.accent, 0.22)!
-            : colors.border);
     final showSenderHeader = !isMine &&
         (groupPos == _BubbleGroupPos.standalone ||
             groupPos == _BubbleGroupPos.first);
@@ -2079,10 +2377,9 @@ class _ChatBubble extends StatelessWidget {
       decoration: BoxDecoration(
         color: bubbleBg,
         borderRadius: _bubbleRadius(),
-        border: Border.all(
-          color: borderColor,
-          width: message.isDeleted ? 1.5 : 1.0,
-        ),
+        border: message.isDeleted
+            ? Border.all(color: AppTheme.dangerRed, width: 1.5)
+            : null,
       ),
       child: Column(
         crossAxisAlignment:
@@ -2105,7 +2402,7 @@ class _ChatBubble extends StatelessWidget {
                         fontWeight: FontWeight.w800,
                         color: message.isAdminSender
                             ? AppTheme.successGreen
-                            : _senderColor(context, message.senderId),
+                            : tone.accent,
                       ),
                     ),
                   ),
@@ -2142,13 +2439,11 @@ class _ChatBubble extends StatelessWidget {
                   margin: const EdgeInsets.only(bottom: 6),
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: isMine
-                        ? Color.lerp(colors.accentMuted, colors.accent, 0.10)!
-                        : colors.surfaceAlt,
+                    color: Color.lerp(tone.background, tone.accent, 0.10)!,
                     borderRadius: BorderRadius.circular(10),
                     border: Border(
                       left: BorderSide(
-                        color: colors.accent,
+                        color: tone.accent,
                         width: 3,
                       ),
                     ),
@@ -2161,7 +2456,7 @@ class _ChatBubble extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 10.5,
                           fontWeight: FontWeight.w800,
-                          color: colors.accent,
+                          color: tone.accent,
                         ),
                       ),
                       Text(
@@ -2303,7 +2598,7 @@ class _ChatBubble extends StatelessWidget {
                         ? Icons.done_all_rounded
                         : Icons.done_rounded,
                     size: 14,
-                    color: message.isReadByOthers ? colors.accent : metaColor,
+                    color: message.isReadByOthers ? tone.accent : metaColor,
                   ),
                   if (isGroupRoom && message.readCount > 0) ...[
                     const SizedBox(width: 2),
@@ -2312,7 +2607,7 @@ class _ChatBubble extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 9.5,
                         fontWeight: FontWeight.w700,
-                        color: colors.accent,
+                        color: tone.accent,
                       ),
                     ),
                   ],
@@ -2341,9 +2636,9 @@ class _ChatBubble extends StatelessWidget {
                         height: 30,
                         decoration: BoxDecoration(
                           color: Color.lerp(
-                            colors.surface,
-                            _senderColor(context, message.senderId),
-                            context.isDarkMode ? 0.22 : 0.14,
+                            tone.background,
+                            tone.accent,
+                            0.16,
                           )!,
                           borderRadius: BorderRadius.circular(10),
                         ),
@@ -2359,7 +2654,7 @@ class _ChatBubble extends StatelessWidget {
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w800,
-                            color: _senderColor(context, message.senderId),
+                            color: tone.accent,
                           ),
                         ),
                       )
