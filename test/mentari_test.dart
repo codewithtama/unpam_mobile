@@ -1406,6 +1406,88 @@ void main() {
       expect(ok, isTrue);
       expect(methodsCalled, ['PATCH /api/assigment']);
     });
+
+    test('Old completed UTS does not override later meetings while completed UAS stays active', () async {
+      SharedPreferences.setMockInitialValues({});
+      final storage = await StorageService.getInstance();
+      final service = MentariService(storage);
+
+      final courseOldUts = MentariCourseModel.fromJson({
+        'id': 901,
+        'kode_course': '20261-04SIFE001-UTS',
+        'nama_mata_kuliah': 'MEDIA SOSIAL DAN PERIKLANAN',
+        'coursename': '[3] MEDIA SOSIAL DAN PERIKLANAN',
+      });
+      final utsSec = MentariSectionModel.fromJson({
+        'id': 9011,
+        'kode_section': 'UTS',
+        'nama_section': 'UTS',
+        'sub_section': [
+          {
+            'id': 'uts-1',
+            'judul': 'UTS',
+            'kode_template': 'ASSIGMENT',
+            'completion': 1,
+          },
+        ],
+      });
+      final p8Sec = MentariSectionModel.fromJson({
+        'id': 9012,
+        'kode_section': 'PERTEMUAN_8',
+        'nama_section': 'Pertemuan 8',
+        'sub_section': [
+          {
+            'id': 'forum-p8',
+            'judul': 'Forum Diskusi',
+            'kode_template': 'FORUM_DISKUSI',
+            'completion': 1,
+          },
+        ],
+      });
+      await storage.saveMentariCachedCourses(jsonEncode([courseOldUts.toJson()]));
+      await storage.saveMentariCachedCourseDetail(
+        courseOldUts.id,
+        jsonEncode([utsSec.toJson(), p8Sec.toJson()]),
+      );
+
+      final provider = MentariProvider(service, storage);
+      await provider.fetchCourses(forceRefresh: false);
+      expect(provider.hasOpenExam(courseOldUts), isFalse);
+      expect(provider.getCourseStepStatus(courseOldUts).isActiveSectionExam, isFalse);
+
+      // Sekarang uji UAS selesai di posisi akhir
+      final courseUas = MentariCourseModel.fromJson({
+        'id': 902,
+        'kode_course': '20261-04SIFE001-UAS',
+        'nama_mata_kuliah': 'SISTEM PENUNJANG KEPUTUSAN',
+        'coursename': '[3] SISTEM PENUNJANG KEPUTUSAN',
+      });
+      final uasSec = MentariSectionModel.fromJson({
+        'id': 9021,
+        'kode_section': 'UAS',
+        'nama_section': 'UAS',
+        'sub_section': [
+          {
+            'id': 'uas-spk-902',
+            'judul': 'UAS SPK online',
+            'kode_template': 'ASSIGMENT',
+            'completion': 1,
+          },
+        ],
+      });
+      await storage.saveMentariCachedCourses(jsonEncode([courseUas.toJson()]));
+      await storage.saveMentariCachedCourseDetail(
+        courseUas.id,
+        jsonEncode([p8Sec.toJson(), uasSec.toJson()]),
+      );
+      final provider2 = MentariProvider(service, storage);
+      await provider2.fetchCourses(forceRefresh: false);
+      expect(provider2.hasOpenExam(courseUas), isTrue);
+      final statusUas = provider2.getCourseStepStatus(courseUas);
+      expect(statusUas.isActiveSectionExam, isTrue);
+      expect(statusUas.examDone, isTrue);
+      expect(statusUas.activeExamModuleName, 'UAS SPK online');
+    });
   });
 }
 

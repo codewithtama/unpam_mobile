@@ -160,21 +160,40 @@ class MentariProvider extends ChangeNotifier {
     return false;
   }
 
+  bool _isCurrentActiveExamSection(List<MentariSectionModel> secs, int index) {
+    final sec = secs[index];
+    if (!sec.isExamSection) return false;
+    final examMods = sec.modules
+        .where(
+          (mod) =>
+              mod.rawId.isNotEmpty &&
+              !mod.isLockedByWarning &&
+              (mod.type == MentariModuleType.assign ||
+                  mod.type == MentariModuleType.quiz),
+        )
+        .toList();
+    if (examMods.isEmpty) return false;
+    if (examMods.any((mod) => !isModuleCompleted(mod))) {
+      return true;
+    }
+    // Jika ujian sudah selesai, anggap aktif hanya jika belum ada pertemuan lebih baru yang berjalan/selesai.
+    for (var j = index + 1; j < secs.length; j++) {
+      final hasNewerActivity = secs[j].modules.any(
+            (m) =>
+                isModuleCompleted(m) ||
+                (m.rawId.isNotEmpty && isForumVerifiedActive(m.rawId)),
+          );
+      if (hasNewerActivity) return false;
+    }
+    return true;
+  }
+
   /// Mengembalikan true jika mata kuliah memiliki section ujian (UTS/UAS)
-  /// yang terbuka (baik belum maupun sudah dikumpulkan).
+  /// yang sedang aktif (belum selesai, atau sudah selesai di posisi terbaru).
   bool hasOpenExam(MentariCourseModel course) {
     final secs = _courseSections[course.id] ?? course.sections;
-    for (final sec in secs) {
-      if (!sec.isExamSection) continue;
-      final hasUnlockedExamModule = sec.modules.any(
-        (mod) =>
-            mod.rawId.isNotEmpty &&
-            !mod.isLockedByWarning &&
-            (mod.type == MentariModuleType.assign ||
-                mod.type == MentariModuleType.quiz ||
-                mod.type == MentariModuleType.forum),
-      );
-      if (hasUnlockedExamModule) return true;
+    for (var i = 0; i < secs.length; i++) {
+      if (_isCurrentActiveExamSection(secs, i)) return true;
     }
     return false;
   }
@@ -276,6 +295,7 @@ class MentariProvider extends ChangeNotifier {
     int totalMeetingsCount,
     String? activeSectionName,
     String? activeSectionKode,
+    String? activeExamModuleName,
   }) getCourseStepStatus(MentariCourseModel course) {
     final sections = _courseSections[course.id] ?? course.sections;
     if (sections.isEmpty) {
@@ -295,6 +315,7 @@ class MentariProvider extends ChangeNotifier {
         totalMeetingsCount: 0,
         activeSectionName: null,
         activeSectionKode: null,
+        activeExamModuleName: null,
       );
     }
 
@@ -374,12 +395,11 @@ class MentariProvider extends ChangeNotifier {
       }
     }
 
-    // 1b. Jika tidak ada forum aktif yang belum selesai, cek section ujian (UAS/UTS) yang sudah selesai
+    // 1b. Jika tidak ada forum aktif yang belum selesai, cek section ujian (UAS/UTS) yang sudah selesai di posisi terbaru
     if (activeSection == null) {
       for (var i = sections.length - 1; i >= 0; i--) {
-        final s = sections[i];
-        if (s.isExamSection && s.modules.any(isExamInteractive)) {
-          activeSection = s;
+        if (_isCurrentActiveExamSection(sections, i)) {
+          activeSection = sections[i];
           break;
         }
       }
@@ -445,6 +465,8 @@ class MentariProvider extends ChangeNotifier {
     final examMods = mods.where(isExamInteractive).toList();
     final examDone =
         isActiveSectionExam && examMods.isNotEmpty && examMods.every(isModuleCompleted);
+    final activeExamModuleName =
+        isActiveSectionExam && examMods.isNotEmpty ? examMods.first.name : null;
 
     final activeMeetingNumber = (activeSection?.sectionNumber ?? 0) > 0
         ? activeSection!.sectionNumber
@@ -466,6 +488,7 @@ class MentariProvider extends ChangeNotifier {
       totalMeetingsCount: totalMeetingsCount,
       activeSectionName: activeSection?.name,
       activeSectionKode: activeSection?.kodeSection,
+      activeExamModuleName: activeExamModuleName,
     );
   }
 

@@ -895,18 +895,20 @@ class _MentariCourseDetailScreenState extends State<MentariCourseDetailScreen> {
                               color: context.appColors.successMuted,
                               borderRadius: BorderRadius.circular(99),
                             ),
-                            child: const Row(
+                            child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Icon(
+                                const Icon(
                                   Icons.check_circle_rounded,
                                   size: 13,
                                   color: AppTheme.successGreen,
                                 ),
-                                SizedBox(width: 5),
+                                const SizedBox(width: 5),
                                 Text(
-                                  'E-Learning - Selesai',
-                                  style: TextStyle(
+                                  section.isExamSection
+                                      ? '${section.name} - Selesai'
+                                      : 'E-Learning - Selesai',
+                                  style: const TextStyle(
                                     fontSize: 10.5,
                                     fontWeight: FontWeight.w700,
                                     color: AppTheme.successGreen,

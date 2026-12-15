@@ -243,6 +243,8 @@ class VerticalMentariCoursesSection extends StatelessWidget {
                                     examDone: stepStatus.examDone,
                                     activeSectionName:
                                         stepStatus.activeSectionName,
+                                    activeExamModuleName:
+                                        stepStatus.activeExamModuleName,
                                     activeMeetingNumber:
                                         stepStatus.activeMeetingNumber,
                                     totalMeetingsCount:
@@ -296,6 +298,7 @@ class _VerticalCourseCard extends StatelessWidget {
   final bool isActiveSectionExam;
   final bool examDone;
   final String? activeSectionName;
+  final String? activeExamModuleName;
   final int activeMeetingNumber;
   final int totalMeetingsCount;
   final String? courseTime;
@@ -313,6 +316,7 @@ class _VerticalCourseCard extends StatelessWidget {
     this.isActiveSectionExam = false,
     this.examDone = false,
     this.activeSectionName,
+    this.activeExamModuleName,
     required this.activeMeetingNumber,
     required this.totalMeetingsCount,
     this.courseTime,
@@ -455,29 +459,79 @@ class _VerticalCourseCard extends StatelessWidget {
                     Row(
                       children: [
                         Expanded(
-                          child: Wrap(
-                            spacing: 6,
-                            runSpacing: 6,
-                            children: [
-                              _MiniStepChip(
-                                label: 'Pretest',
-                                done: pretestDone,
-                              ),
-                              _MiniStepChip(
-                                label: isAmber ? 'Forum (Belum)' : 'Forum',
-                                done: forumDone,
-                                isWarning: isAmber,
-                              ),
-                              _MiniStepChip(
-                                label: 'Posttest',
-                                done: posttestDone,
-                              ),
-                              _MiniStepChip(
-                                label: 'Kuesioner',
-                                done: questionnaireDone,
-                              ),
-                            ],
-                          ),
+                          child: isActiveSectionExam
+                              ? Wrap(
+                                  spacing: 6,
+                                  runSpacing: 6,
+                                  children: [
+                                    _MiniStepChip(
+                                      label: examDone
+                                          ? '${meetingLabel ?? 'Ujian'} Selesai'
+                                          : '${meetingLabel ?? 'Ujian'} Belum Dikumpulkan',
+                                      done: examDone,
+                                      isWarning: !examDone,
+                                    ),
+                                    if (activeExamModuleName != null &&
+                                        activeExamModuleName!.trim().isNotEmpty)
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 4,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: colors.surfaceAlt,
+                                          borderRadius:
+                                              BorderRadius.circular(8),
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Icon(
+                                              Icons.assignment_outlined,
+                                              size: 12,
+                                              color: colors.textMuted,
+                                            ),
+                                            const SizedBox(width: 4),
+                                            Flexible(
+                                              child: Text(
+                                                activeExamModuleName!.trim(),
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: colors.textPrimary,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                  ],
+                                )
+                              : Wrap(
+                                  spacing: 6,
+                                  runSpacing: 6,
+                                  children: [
+                                    _MiniStepChip(
+                                      label: 'Pretest',
+                                      done: pretestDone,
+                                    ),
+                                    _MiniStepChip(
+                                      label: isAmber ? 'Forum (Belum)' : 'Forum',
+                                      done: forumDone,
+                                      isWarning: isAmber,
+                                    ),
+                                    _MiniStepChip(
+                                      label: 'Posttest',
+                                      done: posttestDone,
+                                    ),
+                                    _MiniStepChip(
+                                      label: 'Kuesioner',
+                                      done: questionnaireDone,
+                                    ),
+                                  ],
+                                ),
                         ),
                         const SizedBox(width: 8),
                         Icon(

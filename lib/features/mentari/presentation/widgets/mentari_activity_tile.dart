@@ -253,10 +253,13 @@ class MentariActivityTile extends StatelessWidget {
         if (hasWarning && !module.isCompleted) {
           return const _LockedStatusBadge(label: 'Belum dibuka');
         }
-        return ElevatedButton.icon(
+        final hasFile =
+            module.fileUrl != null && module.fileUrl!.trim().isNotEmpty;
+        final primaryBtn = ElevatedButton.icon(
           style: ElevatedButton.styleFrom(
-            backgroundColor: colors.accent,
-            foregroundColor: Colors.white,
+            backgroundColor:
+                module.isCompleted ? colors.accentMuted : colors.accent,
+            foregroundColor: module.isCompleted ? colors.accent : Colors.white,
             elevation: 0,
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             minimumSize: const Size(0, 34),
@@ -266,11 +269,50 @@ class MentariActivityTile extends StatelessWidget {
             ),
           ),
           onPressed: _triggerPrimaryAction,
-          icon: const Icon(Icons.assignment_outlined, size: 15),
-          label: const Text(
-            'Buka Tugas',
-            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+          icon: Icon(
+            module.isCompleted
+                ? Icons.visibility_outlined
+                : Icons.assignment_outlined,
+            size: 15,
           ),
+          label: Text(
+            module.isCompleted ? 'Lihat / Edit' : 'Buka Tugas',
+            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+          ),
+        );
+        if (!hasFile) return primaryBtn;
+        return Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          alignment: WrapAlignment.end,
+          children: [
+            ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: colors.accentMuted,
+                foregroundColor: colors.accent,
+                elevation: 0,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+                minimumSize: const Size(0, 34),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              onPressed: () {
+                FileDownloadService().downloadAndOpenFile(
+                  url: module.fileUrl!.trim(),
+                  customFileName: module.fileName ?? '${module.name}.pdf',
+                );
+              },
+              icon: const Icon(Icons.description_outlined, size: 15),
+              label: const Text(
+                'File Soal',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+              ),
+            ),
+            primaryBtn,
+          ],
         );
     }
   }
