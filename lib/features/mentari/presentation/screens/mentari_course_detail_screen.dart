@@ -27,12 +27,14 @@ import 'package:unpam_mobile/core/widgets/the_pams_toast.dart';
 class MentariCourseDetailScreen extends StatefulWidget {
   final MentariCourseModel course;
   final int? initialMeetingNumber;
+  final String? initialSectionKode;
   final bool autoOpenNextPendingActivity;
 
   const MentariCourseDetailScreen({
     super.key,
     required this.course,
     this.initialMeetingNumber,
+    this.initialSectionKode,
     this.autoOpenNextPendingActivity = false,
   });
 
@@ -61,6 +63,15 @@ class _MentariCourseDetailScreenState extends State<MentariCourseDetailScreen> {
       );
       if (!mounted) return;
       _tryExpandAndOpenInitialActivity();
+      // Refresh latar belakang agar section UAS/UTS baru dari dosen langsung terlihat tanpa pull-to-refresh manual.
+      await provider.fetchCourseSections(
+        widget.course.id,
+        courseCode: _resolvedCourseCode,
+        forceRefresh: true,
+      );
+      if (mounted) {
+        _tryExpandAndOpenInitialActivity();
+      }
     });
   }
 
@@ -72,7 +83,17 @@ class _MentariCourseDetailScreenState extends State<MentariCourseDetailScreen> {
 
     _didHandleInitialAction = true;
     MentariSectionModel? targetSection;
-    if (widget.initialMeetingNumber != null) {
+    final targetKode = widget.initialSectionKode?.trim().toUpperCase();
+    if (targetKode != null && targetKode.isNotEmpty) {
+      for (final s in sections) {
+        if (s.kodeSection.toUpperCase() == targetKode ||
+            ((targetKode == 'UAS' || targetKode == 'UTS') && s.isExamSection)) {
+          targetSection = s;
+          break;
+        }
+      }
+    }
+    if (targetSection == null && widget.initialMeetingNumber != null) {
       for (final s in sections) {
         if (s.sectionNumber == widget.initialMeetingNumber) {
           targetSection = s;

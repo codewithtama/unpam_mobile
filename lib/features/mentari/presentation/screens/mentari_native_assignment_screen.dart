@@ -109,10 +109,16 @@ class _MentariNativeAssignmentScreenState
   String? _generatedDocxPath;
   String? _extractedModuleDigest;
   String? _extractedTaskText;
+  String? _existingSubmissionId;
+  String? _remoteQuestionHtml;
+  String? _remoteQuestionFileUrl;
   final List<({String id, String name})> _uploadedFiles = [];
 
   String get _cleanInstructions {
-    final raw = widget.module.description ?? '';
+    final raw = (widget.module.description != null &&
+            widget.module.description!.trim().isNotEmpty)
+        ? widget.module.description!
+        : (_remoteQuestionHtml ?? '');
     final cleaned = MentariQuizQuestionModel.stripHtml(raw);
     if (cleaned.isNotEmpty) return cleaned;
     return 'Kerjakan penugasan terstruktur pada ${widget.sectionTitle} sesuai arahan dosen pengampu mata kuliah ${widget.courseTitle}.';
@@ -136,6 +142,7 @@ class _MentariNativeAssignmentScreenState
         // Ignored in isolated widget tests without ChatProvider.
       }
       _hydrateStudentMetadata();
+      _loadAssignmentDetail();
       if (widget.autoStartAiSolve && !_isSubmitted) {
         _autoSolveAndSubmitWithAi();
       }
@@ -181,9 +188,58 @@ class _MentariNativeAssignmentScreenState
     super.dispose();
   }
 
+  Future<void> _loadAssignmentDetail() async {
+    final subSectionId = widget.module.rawId.trim();
+    if (subSectionId.isEmpty) return;
+    try {
+      final detail =
+          await context.read<MentariProvider>().service.fetchAssignmentDetail(
+                subSectionId,
+              );
+      if (!mounted || detail == null) return;
+      setState(() {
+        _existingSubmissionId = detail.submissionId;
+        if (detail.isSubmitted) {
+          _isSubmitted = true;
+        }
+        if (detail.questionHtml != null && detail.questionHtml!.isNotEmpty) {
+          _remoteQuestionHtml = detail.questionHtml;
+          if (_promptController.text.trim().startsWith('Kerjakan penugasan')) {
+            _promptController.text =
+                MentariQuizQuestionModel.stripHtml(detail.questionHtml!);
+          }
+        }
+        if (detail.questionFileUrl != null &&
+            detail.questionFileUrl!.isNotEmpty) {
+          _remoteQuestionFileUrl = detail.questionFileUrl;
+        }
+        if (detail.title != null &&
+            detail.title!.isNotEmpty &&
+            _titleController.text.trim() == 'Jawaban ${widget.module.name}') {
+          _titleController.text = detail.title!;
+        }
+        if (detail.contentHtml != null &&
+            detail.contentHtml!.isNotEmpty &&
+            _answerController.text.trim().isEmpty) {
+          _answerController.text =
+              MentariQuizQuestionModel.stripHtml(detail.contentHtml!);
+        }
+        if (detail.link != null &&
+            detail.link!.isNotEmpty &&
+            _linkController.text.trim().isEmpty) {
+          _linkController.text = detail.link!;
+        }
+        if (detail.submittedFiles.isNotEmpty && _uploadedFiles.isEmpty) {
+          _uploadedFiles.addAll(detail.submittedFiles);
+        }
+      });
+    } catch (_) {}
+  }
+
   Future<void> _readPdfContext({bool silentIfNone = false}) async {
     if (_isReadingPdf) return;
-    final taskPdfUrl = (widget.module.fileUrl ?? '').trim();
+    final taskPdfUrl =
+        (widget.module.fileUrl ?? _remoteQuestionFileUrl ?? '').trim();
     final modPdfUrl = (widget.modulePdfUrl ?? '').trim();
     if (taskPdfUrl.isEmpty && modPdfUrl.isEmpty) {
       if (!silentIfNone && mounted) {
@@ -397,7 +453,7 @@ class _MentariNativeAssignmentScreenState
     if (!mounted || _answerController.text.trim().isEmpty) return;
     await _exportAndOpenDocx(openAfterSave: false);
     if (!mounted) return;
-    await _submitAssignment();
+    await _submitAssignment(skipConfirmation: true);
   }
 
   Future<void> _pickAndUploadAttachment() async {
@@ -433,7 +489,7 @@ class _MentariNativeAssignmentScreenState
     }
   }
 
-  Future<void> _submitAssignment() async {
+  Future<void> _submitAssignment({bool skipConfirmation = false}) async {
     final answer = _answerController.text.trim();
     final link = _linkController.text.trim();
     if (answer.isEmpty && link.isEmpty && _uploadedFiles.isEmpty) {
@@ -442,6 +498,26 @@ class _MentariNativeAssignmentScreenState
         'Klik "Susun Jawaban AI", isi jawaban, atau lampirkan file terlebih dahulu.',
       );
       return;
+    }
+
+    if (!skipConfirmation) {
+      final summaryParts = <String>[
+        if (answer.isNotEmpty) 'teks jawaban',
+        if (_uploadedFiles.isNotEmpty) '${_uploadedFiles.length} file lampiran',
+        if (link.isNotEmpty) 'tautan eksternal',
+      ];
+      final proceed = await ThePamsConfirmDialog.show(
+        context,
+        assetPath: ThePamsLottieAssets.submit,
+        title: _isSubmitted ? 'Perbarui Pengumpulan?' : 'Kirim Jawaban Tugas/UAS?',
+        message:
+            'Pastikan ${summaryParts.join(', ')} sudah benar sebelum dikirim ke Mentari.',
+        confirmLabel: _isSubmitted ? 'Ya, Perbarui' : 'Ya, Kirim',
+        cancelLabel: 'Batal',
+        confirmColor: context.appColors.accent,
+        fallbackIcon: Icons.send_rounded,
+      );
+      if (proceed != true || !mounted) return;
     }
 
     setState(() => _isSubmitting = true);
@@ -465,6 +541,7 @@ class _MentariNativeAssignmentScreenState
         fileIds: fileIds,
         fileLink: link.isNotEmpty ? link : null,
         fileName: _generatedDocxPath?.split(RegExp(r'[/\\]')).last,
+        existingSubmissionId: _existingSubmissionId,
       );
       provider.markModuleCompleted(widget.module.id);
 
@@ -487,7 +564,8 @@ class _MentariNativeAssignmentScreenState
   }
 
   Future<void> _downloadAttachment() async {
-    final rawUrl = (widget.module.fileUrl ?? '').trim();
+    final rawUrl =
+        (widget.module.fileUrl ?? _remoteQuestionFileUrl ?? '').trim();
     if (rawUrl.isEmpty) return;
     final messenger = ScaffoldMessenger.of(context);
     final service = context.read<MentariProvider>().service;

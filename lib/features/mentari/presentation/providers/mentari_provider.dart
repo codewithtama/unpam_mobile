@@ -160,6 +160,29 @@ class MentariProvider extends ChangeNotifier {
     return false;
   }
 
+  /// Mengembalikan true jika mata kuliah memiliki section ujian (UTS/UAS)
+  /// yang terbuka (baik belum maupun sudah dikumpulkan).
+  bool hasOpenExam(MentariCourseModel course) {
+    final secs = _courseSections[course.id] ?? course.sections;
+    for (final sec in secs) {
+      if (!sec.isExamSection) continue;
+      final hasUnlockedExamModule = sec.modules.any(
+        (mod) =>
+            mod.rawId.isNotEmpty &&
+            !mod.isLockedByWarning &&
+            (mod.type == MentariModuleType.assign ||
+                mod.type == MentariModuleType.quiz ||
+                mod.type == MentariModuleType.forum),
+      );
+      if (hasUnlockedExamModule) return true;
+    }
+    return false;
+  }
+
+  /// Mengembalikan true jika mata kuliah memiliki forum diskusi atau ujian (UTS/UAS) terbuka.
+  bool hasActiveCourseSection(MentariCourseModel course) =>
+      hasOpenForum(course) || hasOpenExam(course);
+
   List<MentariParticipantModel> getParticipantsForCourse(int courseId) {
     final list = List<MentariParticipantModel>.from(
       _courseParticipants[courseId] ?? const [],
@@ -244,12 +267,15 @@ class MentariProvider extends ChangeNotifier {
     bool forumNotOpenedByLecturer,
     bool posttestDone,
     bool questionnaireDone,
+    bool isActiveSectionExam,
+    bool examDone,
     int progressPercent,
     int completedActivitiesCount,
     int totalActivitiesCount,
     int activeMeetingNumber,
     int totalMeetingsCount,
     String? activeSectionName,
+    String? activeSectionKode,
   }) getCourseStepStatus(MentariCourseModel course) {
     final sections = _courseSections[course.id] ?? course.sections;
     if (sections.isEmpty) {
@@ -260,12 +286,15 @@ class MentariProvider extends ChangeNotifier {
         forumNotOpenedByLecturer: false,
         posttestDone: false,
         questionnaireDone: false,
+        isActiveSectionExam: false,
+        examDone: false,
         progressPercent: course.calculatedProgress,
         completedActivitiesCount: 0,
         totalActivitiesCount: 0,
         activeMeetingNumber: 0,
         totalMeetingsCount: 0,
         activeSectionName: null,
+        activeSectionKode: null,
       );
     }
 
@@ -312,19 +341,47 @@ class MentariProvider extends ChangeNotifier {
       return true;
     }
 
+    bool isExamInteractive(MentariModuleModel m) =>
+        m.rawId.isNotEmpty &&
+        !m.isLockedByWarning &&
+        (m.type == MentariModuleType.assign || m.type == MentariModuleType.quiz);
+
     MentariSectionModel? activeSection;
-    // 1. Prioritaskan pertemuan TERBARU (dari belakang) yang forumnya sudah terverifikasi dibuka dosen & belum selesai
+    // 0. Prioritaskan section ujian (UAS/UTS) yang terbuka & belum selesai
     for (var i = sections.length - 1; i >= 0; i--) {
       final s = sections[i];
-      if (s.modules.any((m) =>
-          m.rawId.isNotEmpty &&
-          isForum(m) &&
-          !m.isLockedByWarning &&
-          !isForumVerifiedEmpty(m.rawId) &&
-          isForumVerifiedActive(m.rawId) &&
-          !isModuleCompleted(m))) {
+      if (s.isExamSection &&
+          s.modules.any((m) => isExamInteractive(m) && !isModuleCompleted(m))) {
         activeSection = s;
         break;
+      }
+    }
+
+    // 1. Prioritaskan pertemuan TERBARU (dari belakang) yang forumnya sudah terverifikasi dibuka dosen & belum selesai
+    if (activeSection == null) {
+      for (var i = sections.length - 1; i >= 0; i--) {
+        final s = sections[i];
+        if (s.modules.any((m) =>
+            m.rawId.isNotEmpty &&
+            isForum(m) &&
+            !m.isLockedByWarning &&
+            !isForumVerifiedEmpty(m.rawId) &&
+            isForumVerifiedActive(m.rawId) &&
+            !isModuleCompleted(m))) {
+          activeSection = s;
+          break;
+        }
+      }
+    }
+
+    // 1b. Jika tidak ada forum aktif yang belum selesai, cek section ujian (UAS/UTS) yang sudah selesai
+    if (activeSection == null) {
+      for (var i = sections.length - 1; i >= 0; i--) {
+        final s = sections[i];
+        if (s.isExamSection && s.modules.any(isExamInteractive)) {
+          activeSection = s;
+          break;
+        }
       }
     }
 
@@ -384,9 +441,14 @@ class MentariProvider extends ChangeNotifier {
           isModuleCompleted(m),
     );
 
+    final isActiveSectionExam = activeSection?.isExamSection ?? false;
+    final examMods = mods.where(isExamInteractive).toList();
+    final examDone =
+        isActiveSectionExam && examMods.isNotEmpty && examMods.every(isModuleCompleted);
+
     final activeMeetingNumber = (activeSection?.sectionNumber ?? 0) > 0
         ? activeSection!.sectionNumber
-        : 1;
+        : (isActiveSectionExam ? 0 : 1);
 
     return (
       hasLoadedSections: true,
@@ -395,12 +457,15 @@ class MentariProvider extends ChangeNotifier {
       forumNotOpenedByLecturer: forumNotOpenedByLecturer,
       posttestDone: posttestDone,
       questionnaireDone: questionnaireDone,
+      isActiveSectionExam: isActiveSectionExam,
+      examDone: examDone,
       progressPercent: progressPercent,
       completedActivitiesCount: completedActivitiesCount,
       totalActivitiesCount: totalActivitiesCount,
       activeMeetingNumber: activeMeetingNumber,
       totalMeetingsCount: totalMeetingsCount,
       activeSectionName: activeSection?.name,
+      activeSectionKode: activeSection?.kodeSection,
     );
   }
 
@@ -469,13 +534,15 @@ class MentariProvider extends ChangeNotifier {
                       m.rawId.isNotEmpty,
                   orElse: () => null,
                 );
-        // Hanya hitung pertemuan jika forum diskusi sudah dibuka dosen.
-        // Jika forum diskusi belum dibuka, maka dianggap belum ada tugas.
+        // Hanya hitung pertemuan reguler jika forum diskusi sudah dibuka dosen.
+        // Section ujian (UTS/UAS) tidak memiliki forum diskusi, jadi tetap dihitung.
         final hasOpenedTopic =
             forumMod != null && isForumVerifiedActive(forumMod.rawId);
-        if (!hasOpenedTopic) continue;
+        if (!section.isExamSection && !hasOpenedTopic) continue;
         if (section.isElearningCompleted) continue;
-        if (isForumVerifiedEmpty(forumMod.rawId)) {
+        if (!section.isExamSection &&
+            forumMod != null &&
+            isForumVerifiedEmpty(forumMod.rawId)) {
           continue;
         }
 
@@ -487,7 +554,9 @@ class MentariProvider extends ChangeNotifier {
             continue;
           }
           // Jika forum pada pertemuan ini belum dibuka dosen, hanya penugasan yang punya soal/file yang masuk notifikasi
-          if (!hasOpenedTopic && mod.type != MentariModuleType.assign) {
+          if (!section.isExamSection &&
+              !hasOpenedTopic &&
+              mod.type != MentariModuleType.assign) {
             continue;
           }
           final isInteractive = mod.type == MentariModuleType.quiz ||
@@ -496,8 +565,9 @@ class MentariProvider extends ChangeNotifier {
               mod.type == MentariModuleType.assign;
           if (!isInteractive) continue;
 
-          // Untuk PENUGASAN_TERSTRUKTUR, pastikan memiliki konten/soal seperti isValidAssignmentSub di taskSnapshot.js
-          if (mod.type == MentariModuleType.assign) {
+          // Untuk PENUGASAN_TERSTRUKTUR reguler, pastikan memiliki konten/soal seperti isValidAssignmentSub di taskSnapshot.js.
+          // Untuk section ujian (UTS/UAS), tetap tampilkan karena detail soal/file dapat dimuat dari /api/assignment/{uuid}.
+          if (mod.type == MentariModuleType.assign && !section.isExamSection) {
             final hasTaskContent = (mod.fileUrl?.trim().isNotEmpty == true) ||
                 (mod.description != null &&
                     MentariQuizQuestionModel.stripHtml(mod.description!)
@@ -560,7 +630,7 @@ class MentariProvider extends ChangeNotifier {
                 );
         final hasOpenedTopic =
             forumMod != null && isForumVerifiedActive(forumMod.rawId);
-        if (!hasOpenedTopic) continue;
+        if (!section.isExamSection && !hasOpenedTopic) continue;
         if (section.isElearningCompleted) continue;
 
         for (final mod in section.modules) {
@@ -575,7 +645,8 @@ class MentariProvider extends ChangeNotifier {
           } else if (mod.type == MentariModuleType.forum) {
             forumCount++;
           } else if (mod.type == MentariModuleType.assign) {
-            final hasTaskContent = (mod.fileUrl?.trim().isNotEmpty == true) ||
+            final hasTaskContent = section.isExamSection ||
+                (mod.fileUrl?.trim().isNotEmpty == true) ||
                 (mod.description != null &&
                     MentariQuizQuestionModel.stripHtml(mod.description!)
                         .isNotEmpty);

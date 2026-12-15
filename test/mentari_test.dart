@@ -1221,6 +1221,192 @@ void main() {
       },
     );
   });
+
+  group('UAS / UTS Exam & Assignment Safety Tests', () {
+    test('MentariSectionModel.isExamSection and isElearningCompleted detect UAS/UTS', () {
+      final pendingUas = MentariSectionModel.fromJson({
+        'id': 9001,
+        'kode_section': 'UAS',
+        'nama_section': 'UAS',
+        'sub_section': [
+          {
+            'id': 'uas-sub-1',
+            'judul': 'UAS SPK online',
+            'kode_template': 'ASSIGMENT',
+            'completion': 0,
+          },
+        ],
+      });
+      expect(pendingUas.isExamSection, isTrue);
+      expect(pendingUas.isElearningCompleted, isFalse);
+
+      final doneUas = MentariSectionModel.fromJson({
+        'id': 9002,
+        'kode_section': '',
+        'nama_section': 'UAS',
+        'sub_section': [
+          {
+            'id': 'uas-sub-2',
+            'judul': 'UAS SPK online',
+            'kode_template': 'UAS',
+            'completion': 1,
+          },
+        ],
+      });
+      expect(doneUas.isExamSection, isTrue);
+      expect(doneUas.isElearningCompleted, isTrue);
+
+      final utsCode = MentariSectionModel.fromJson({
+        'id': 9003,
+        'kode_section': 'UTS_1',
+        'nama_section': 'Ujian Tengah Semester',
+        'sub_section': const [],
+      });
+      expect(utsCode.isExamSection, isTrue);
+    });
+
+    test('MentariModuleModel.parseModuleType handles ASSIGMENT, UAS, UTS, and setting_quiz', () {
+      expect(MentariModuleModel.parseModuleType('ASSIGMENT'), MentariModuleType.assign);
+      expect(MentariModuleModel.parseModuleType('UAS'), MentariModuleType.assign);
+      expect(MentariModuleModel.parseModuleType('UTS'), MentariModuleType.assign);
+      expect(MentariModuleModel.parseModuleType('TUGAS_UAS'), MentariModuleType.assign);
+      expect(MentariModuleModel.parseModuleType('SOAL_UAS'), MentariModuleType.assign);
+      expect(MentariModuleModel.parseModuleType('QUIZ_UAS'), MentariModuleType.quiz);
+
+      final quizUasMod = MentariModuleModel.fromJson({
+        'id': 'uas-quiz-1',
+        'judul': 'UAS Pilihan Ganda',
+        'kode_template': 'UAS',
+        'setting_quiz': {'duration': 90, 'one_page_per_question': true},
+      });
+      expect(quizUasMod.type, MentariModuleType.quiz);
+      expect(quizUasMod.quizDurationMinutes, 90);
+    });
+
+    test('MentariAssignmentDetailModel.fromJson parses GET /api/assignment/{uuid}', () {
+      final detail = MentariAssignmentDetailModel.fromJson({
+        'data': {
+          'konten': '<p>Kerjakan dengan tulisan tangan</p>',
+          'file': 'soal_uas.pdf',
+          'submission': {
+            'id': 'sub-uuid-123',
+            'judul': 'Jawaban UAS SPK',
+            'konten': '<p>Terlampir PDF</p>',
+            'link': 'https://drive.google.com/example',
+            'files': ['/api/file/file-uuid-1'],
+            'nilai': 95,
+          },
+        },
+      });
+      expect(detail.submissionId, 'sub-uuid-123');
+      expect(detail.isSubmitted, isTrue);
+      expect(detail.title, 'Jawaban UAS SPK');
+      expect(detail.questionFileUrl, 'soal_uas.pdf');
+      expect(detail.submittedFiles, hasLength(1));
+      expect(detail.submittedFiles.first.id, '/api/file/file-uuid-1');
+      expect(detail.score, 95);
+    });
+
+    test('MentariProvider detects UAS without FORUM_DISKUSI in Home & Deadlines', () async {
+      SharedPreferences.setMockInitialValues({});
+      final storage = await StorageService.getInstance();
+      final service = MentariService(storage);
+
+      final course = MentariCourseModel.fromJson({
+        'id': 777,
+        'kode_course': '20261-04SIFE001-UAS',
+        'nama_mata_kuliah': 'SISTEM PENDUKUNG KEPUTUSAN',
+        'coursename': '[3] SISTEM PENDUKUNG KEPUTUSAN',
+      });
+      final uasSectionPending = MentariSectionModel.fromJson({
+        'id': 7771,
+        'kode_section': 'UAS',
+        'nama_section': 'UAS',
+        'sub_section': [
+          {
+            'id': 'uas-spk-1',
+            'judul': 'UAS SPK online',
+            'kode_template': 'ASSIGMENT',
+            'completion': 0,
+          },
+        ],
+      });
+
+      await storage.saveMentariCachedCourses(jsonEncode([course.toJson()]));
+      await storage.saveMentariCachedCourseDetail(
+        course.id,
+        jsonEncode([uasSectionPending.toJson()]),
+      );
+
+      final hydrated = MentariProvider(service, storage);
+      await hydrated.fetchCourses(forceRefresh: false);
+      expect(hydrated.hasOpenExam(course), isTrue);
+      expect(hydrated.hasActiveCourseSection(course), isTrue);
+
+      final stepPending = hydrated.getCourseStepStatus(course);
+      expect(stepPending.isActiveSectionExam, isTrue);
+      expect(stepPending.examDone, isFalse);
+      expect(stepPending.activeSectionKode, 'UAS');
+
+      final deadlines = hydrated.extractPendingDeadlines();
+      expect(deadlines, hasLength(1));
+      expect(deadlines.first.namaTugas, contains('UAS SPK online'));
+      expect(hydrated.getPendingSummaryCounts().tugas, 1);
+
+      hydrated.markModuleCompleted(uasSectionPending.modules.first.id);
+      final stepDone = hydrated.getCourseStepStatus(course);
+      expect(stepDone.examDone, isTrue);
+      expect(hydrated.hasOpenExam(course), isTrue);
+      expect(hydrated.extractPendingDeadlines(), isEmpty);
+    });
+
+    test('MentariService.submitAssignment rejects empty input and uses PATCH when existingSubmissionId is set', () async {
+      SharedPreferences.setMockInitialValues({});
+      final storage = await StorageService.getInstance();
+      await storage.saveMentariToken('header.payload.sig');
+
+      final methodsCalled = <String>[];
+      final dio = Dio(BaseOptions(validateStatus: (_) => true));
+      dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) {
+            methodsCalled.add('${options.method} ${options.path}');
+            handler.resolve(
+              Response(
+                requestOptions: options,
+                statusCode: 200,
+                data: {'ok': true},
+              ),
+            );
+          },
+        ),
+      );
+
+      final service = MentariService(storage, dio: dio);
+      const mod = MentariModuleModel(
+        id: 888,
+        rawId: 'uas-sub-888',
+        name: 'UAS SPK online',
+        type: MentariModuleType.assign,
+        kodeTemplate: 'ASSIGMENT',
+      );
+
+      await expectLater(
+        () => service.submitAssignment(mod, content: '   ', fileIds: const []),
+        throwsA(isA<MentariAuthException>()),
+      );
+      expect(methodsCalled, isEmpty);
+
+      final ok = await service.submitAssignment(
+        mod,
+        content: 'Jawaban terlampir',
+        fileIds: const ['/api/file/abc'],
+        existingSubmissionId: 'sub-999',
+      );
+      expect(ok, isTrue);
+      expect(methodsCalled, ['PATCH /api/assigment']);
+    });
+  });
 }
 
 class _FakeForumSyncMentariService extends MentariService {

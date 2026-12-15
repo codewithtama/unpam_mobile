@@ -887,3 +887,122 @@ class MentariQuestionnaireBundle {
     this.feedbackNote = '',
   });
 }
+
+/// Detail tugas/ujian (`GET /api/assignment/{uuid}`) termasuk soal, lampiran, dan status pengumpulan.
+class MentariAssignmentDetailModel {
+  final String? submissionId;
+  final String? title;
+  final String? contentHtml;
+  final String? link;
+  final List<({String id, String name})> submittedFiles;
+  final String? questionHtml;
+  final String? questionFileUrl;
+  final bool isSubmitted;
+  final num? score;
+
+  const MentariAssignmentDetailModel({
+    this.submissionId,
+    this.title,
+    this.contentHtml,
+    this.link,
+    this.submittedFiles = const [],
+    this.questionHtml,
+    this.questionFileUrl,
+    this.isSubmitted = false,
+    this.score,
+  });
+
+  factory MentariAssignmentDetailModel.fromJson(Map<String, dynamic> json) {
+    Map<String, dynamic> root = json;
+    if (root['data'] is Map<String, dynamic>) {
+      root = root['data'] as Map<String, dynamic>;
+    }
+    final subMap = (root['submission'] ??
+            root['assigment'] ??
+            root['assignment'] ??
+            root['jawaban']) is Map<String, dynamic>
+        ? (root['submission'] ??
+            root['assigment'] ??
+            root['assignment'] ??
+            root['jawaban']) as Map<String, dynamic>
+        : root;
+
+    final rawSubId = (subMap['id'] ??
+            subMap['id_trx_assigment'] ??
+            subMap['id_trx_assignment'] ??
+            subMap['submission_id'])
+        ?.toString()
+        .trim();
+    final submissionId =
+        (rawSubId != null && rawSubId.isNotEmpty && rawSubId != 'null')
+            ? rawSubId
+            : null;
+
+    final files = <({String id, String name})>[];
+    final rawFiles = subMap['files'] ?? root['files'];
+    if (rawFiles is List) {
+      for (var i = 0; i < rawFiles.length; i++) {
+        final item = rawFiles[i];
+        if (item is String && item.trim().isNotEmpty) {
+          final id = item.trim();
+          final name = id.split('/').last;
+          files.add((id: id, name: name.isNotEmpty ? name : 'Lampiran ${i + 1}'));
+        } else if (item is Map) {
+          final id = (item['id'] ?? item['path'] ?? item['url'] ?? item['file'] ?? '')
+              .toString()
+              .trim();
+          final name = (item['name'] ??
+                  item['file_name'] ??
+                  item['filename'] ??
+                  (id.isNotEmpty ? id.split('/').last : 'Lampiran ${i + 1}'))
+              .toString()
+              .trim();
+          if (id.isNotEmpty) {
+            files.add((id: id, name: name));
+          }
+        }
+      }
+    }
+
+    final rawTitle = (subMap['judul'] ?? subMap['title'])?.toString().trim();
+    final rawContent =
+        (subMap['konten'] ?? subMap['content'] ?? subMap['jawaban'])
+            ?.toString()
+            .trim();
+    final rawLink = (subMap['link'] ?? subMap['url'])?.toString().trim();
+    final rawQuestionHtml =
+        (root['konten'] ?? root['deskripsi'] ?? root['description'] ?? root['soal'])
+            ?.toString()
+            .trim();
+    final rawQuestionFile =
+        (root['file'] ?? root['file_url'] ?? root['fileUrl'] ?? root['lampiran'])
+            ?.toString()
+            .trim();
+    final rawScore = subMap['nilai'] ?? subMap['score'] ?? root['nilai'];
+    final score = rawScore is num ? rawScore : num.tryParse(rawScore?.toString() ?? '');
+    final isSubmitted = submissionId != null ||
+        subMap['is_submitted'] == true ||
+        root['is_submitted'] == true ||
+        (rawContent != null && rawContent.isNotEmpty && subMap != root) ||
+        files.isNotEmpty;
+
+    return MentariAssignmentDetailModel(
+      submissionId: submissionId,
+      title: (rawTitle != null && rawTitle.isNotEmpty) ? rawTitle : null,
+      contentHtml:
+          (rawContent != null && rawContent.isNotEmpty) ? rawContent : null,
+      link: (rawLink != null && rawLink.isNotEmpty) ? rawLink : null,
+      submittedFiles: files,
+      questionHtml: (rawQuestionHtml != null && rawQuestionHtml.isNotEmpty)
+          ? rawQuestionHtml
+          : null,
+      questionFileUrl: (rawQuestionFile != null &&
+              rawQuestionFile.isNotEmpty &&
+              rawQuestionFile != 'null')
+          ? rawQuestionFile
+          : null,
+      isSubmitted: isSubmitted,
+      score: score,
+    );
+  }
+}

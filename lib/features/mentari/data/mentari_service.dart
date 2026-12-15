@@ -2441,6 +2441,54 @@ class MentariService {
     return '<p>$escaped</p>';
   }
 
+  Future<MentariAssignmentDetailModel?> fetchAssignmentDetail(
+    String subSectionId,
+  ) async {
+    final cleanId = subSectionId.trim();
+    if (cleanId.isEmpty) return null;
+
+    try {
+      final headers = await _buildHeaders();
+      final res = await _dio.get(
+        '/api/assignment/$cleanId',
+        options: Options(headers: headers),
+      );
+      if (res.statusCode == 200 && res.data != null) {
+        final raw = res.data is String ? jsonDecode(res.data) : res.data;
+        if (raw is Map<String, dynamic>) {
+          return MentariAssignmentDetailModel.fromJson(raw);
+        }
+        if (raw is Map) {
+          return MentariAssignmentDetailModel.fromJson(
+            Map<String, dynamic>.from(raw),
+          );
+        }
+      }
+    } catch (err) {
+      AppLogger.warn('MentariService', err);
+    }
+
+    if (webFetcher != null) {
+      try {
+        final res = await webFetcher!.get('/api/assignment/$cleanId', null);
+        if (res.statusCode == 200 && res.data != null) {
+          final raw = res.data is String ? jsonDecode(res.data) : res.data;
+          if (raw is Map<String, dynamic>) {
+            return MentariAssignmentDetailModel.fromJson(raw);
+          }
+          if (raw is Map) {
+            return MentariAssignmentDetailModel.fromJson(
+              Map<String, dynamic>.from(raw),
+            );
+          }
+        }
+      } catch (err) {
+        AppLogger.warn('MentariService', err);
+      }
+    }
+    return null;
+  }
+
   Future<bool> submitAssignment(
     MentariModuleModel module, {
     required String content,
@@ -2448,15 +2496,27 @@ class MentariService {
     List<String> fileIds = const [],
     String? fileLink,
     String? fileName,
+    String? existingSubmissionId,
   }) async {
+    final hasText = content.trim().isNotEmpty;
+    final hasFiles = fileIds.any((id) => id.trim().isNotEmpty);
+    final hasLink = fileLink != null && fileLink.trim().isNotEmpty;
+    if (!hasText && !hasFiles && !hasLink) {
+      throw const MentariAuthException(
+        'Jawaban, lampiran file, atau tautan tidak boleh kosong semua.',
+      );
+    }
+
     final subSectionId = module.rawId;
     final cleanTitle = (title != null && title.trim().isNotEmpty)
         ? title.trim()
         : 'Jawaban ${module.name}';
     final htmlContent = _wrapAssignmentHtml(content);
 
-    // Payload resmi Mentari UNPAM (terverifikasi dari myprofil.har.json -> POST /api/assigment HTTP 201)
+    // Payload resmi Mentari UNPAM (POST / PATCH /api/assigment)
     final officialPayload = <String, dynamic>{
+      if (existingSubmissionId != null && existingSubmissionId.trim().isNotEmpty)
+        'id': existingSubmissionId.trim(),
       'id_trx_course_sub_section': subSectionId,
       'judul': cleanTitle,
       'konten': htmlContent,
@@ -2481,17 +2541,47 @@ class MentariService {
     if (subSectionId.isNotEmpty) {
       try {
         final headers = await _buildHeaders();
-        // 1. Jalur utama resmi: POST /api/assigment (ejaan asli server UNPAM)
-        final officialRes = await _dio.post(
-          '/api/assigment',
-          data: jsonEncode(officialPayload),
-          options: Options(
-            headers: headers,
-            contentType: 'application/json',
-          ),
-        );
-        if (officialRes.statusCode == 200 || officialRes.statusCode == 201) {
-          return true;
+        final preferPatch = existingSubmissionId != null &&
+            existingSubmissionId.trim().isNotEmpty;
+        // 1. Jalur utama resmi: PATCH (jika update) atau POST /api/assigment
+        try {
+          final primaryRes = preferPatch
+              ? await _dio.patch(
+                  '/api/assigment',
+                  data: jsonEncode(officialPayload),
+                  options: Options(
+                    headers: headers,
+                    contentType: 'application/json',
+                  ),
+                )
+              : await _dio.post(
+                  '/api/assigment',
+                  data: jsonEncode(officialPayload),
+                  options: Options(
+                    headers: headers,
+                    contentType: 'application/json',
+                  ),
+                );
+          if (primaryRes.statusCode == 200 || primaryRes.statusCode == 201) {
+            return true;
+          }
+        } on DioException catch (e) {
+          final code = e.response?.statusCode ?? 0;
+          if (!preferPatch && (code == 400 || code == 409 || code == 422)) {
+            final patchRes = await _dio.patch(
+              '/api/assigment',
+              data: jsonEncode(officialPayload),
+              options: Options(
+                headers: headers,
+                contentType: 'application/json',
+              ),
+            );
+            if (patchRes.statusCode == 200 || patchRes.statusCode == 201) {
+              return true;
+            }
+          } else {
+            rethrow;
+          }
         }
 
         // 2. Fallback endpoint alternatif jika server berubah
@@ -2524,6 +2614,7 @@ class MentariService {
           fileIds: fileIds,
           fileLink: fileLink,
           fileName: fileName,
+          existingSubmissionId: existingSubmissionId,
         );
         if (ok) return true;
       }

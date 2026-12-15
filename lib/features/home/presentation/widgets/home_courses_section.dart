@@ -127,7 +127,7 @@ class VerticalMentariCoursesSection extends StatelessWidget {
       });
 
     final openForumCourses =
-        sortedCourses.where(mentari.hasOpenForum).toList();
+        sortedCourses.where(mentari.hasActiveCourseSection).toList();
 
     final filtered = searchQuery.isEmpty
         ? openForumCourses
@@ -200,8 +200,8 @@ class VerticalMentariCoursesSection extends StatelessWidget {
                           Expanded(
                             child: Text(
                               searchQuery.isEmpty
-                                  ? 'Belum ada mata kuliah dengan forum diskusi terbuka saat ini.'
-                                  : 'Tidak ada mata kuliah dengan forum terbuka yang cocok dengan "$searchQuery".',
+                                  ? 'Belum ada mata kuliah dengan forum diskusi atau ujian (UTS/UAS) terbuka saat ini.'
+                                  : 'Tidak ada mata kuliah aktif yang cocok dengan "$searchQuery".',
                               style: TextStyle(
                                 fontSize: 12.5,
                                 color: colors.textMuted,
@@ -238,6 +238,11 @@ class VerticalMentariCoursesSection extends StatelessWidget {
                                     posttestDone: stepStatus.posttestDone,
                                     questionnaireDone:
                                         stepStatus.questionnaireDone,
+                                    isActiveSectionExam:
+                                        stepStatus.isActiveSectionExam,
+                                    examDone: stepStatus.examDone,
+                                    activeSectionName:
+                                        stepStatus.activeSectionName,
                                     activeMeetingNumber:
                                         stepStatus.activeMeetingNumber,
                                     totalMeetingsCount:
@@ -250,6 +255,10 @@ class VerticalMentariCoursesSection extends StatelessWidget {
                                           builder: (_) =>
                                               MentariCourseDetailScreen(
                                             course: course,
+                                            initialSectionKode: stepStatus
+                                                    .isActiveSectionExam
+                                                ? stepStatus.activeSectionKode
+                                                : null,
                                             initialMeetingNumber: stepStatus
                                                         .hasLoadedSections &&
                                                     stepStatus
@@ -284,6 +293,9 @@ class _VerticalCourseCard extends StatelessWidget {
   final bool forumNotOpenedByLecturer;
   final bool posttestDone;
   final bool questionnaireDone;
+  final bool isActiveSectionExam;
+  final bool examDone;
+  final String? activeSectionName;
   final int activeMeetingNumber;
   final int totalMeetingsCount;
   final String? courseTime;
@@ -298,6 +310,9 @@ class _VerticalCourseCard extends StatelessWidget {
     required this.forumNotOpenedByLecturer,
     required this.posttestDone,
     required this.questionnaireDone,
+    this.isActiveSectionExam = false,
+    this.examDone = false,
+    this.activeSectionName,
     required this.activeMeetingNumber,
     required this.totalMeetingsCount,
     this.courseTime,
@@ -308,12 +323,14 @@ class _VerticalCourseCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.appColors;
     final tone = PastelCardTone.of(context, toneIndex);
-    final allStepsDone = hasLoadedSections &&
-        pretestDone &&
-        forumDone &&
-        posttestDone &&
-        questionnaireDone;
-    final isAmber = forumNotOpenedByLecturer && !forumDone;
+    final allStepsDone = isActiveSectionExam
+        ? examDone
+        : (hasLoadedSections &&
+            pretestDone &&
+            forumDone &&
+            posttestDone &&
+            questionnaireDone);
+    final isAmber = !isActiveSectionExam && forumNotOpenedByLecturer && !forumDone;
 
     final Color accentColor;
     if (allStepsDone) {
@@ -325,9 +342,13 @@ class _VerticalCourseCard extends StatelessWidget {
     }
 
     final timeOrDay = courseTime ?? course.namaHari ?? course.cleanCode;
-    final meetingLabel = hasLoadedSections && activeMeetingNumber > 0
-        ? 'Pertemuan $activeMeetingNumber/$totalMeetingsCount'
-        : null;
+    final meetingLabel = isActiveSectionExam
+        ? ((activeSectionName != null && activeSectionName!.trim().isNotEmpty)
+            ? activeSectionName!.trim()
+            : 'Ujian')
+        : (hasLoadedSections && activeMeetingNumber > 0
+            ? 'Pertemuan $activeMeetingNumber/$totalMeetingsCount'
+            : null);
 
     return Container(
       decoration: BoxDecoration(

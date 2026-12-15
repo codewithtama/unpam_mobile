@@ -72,12 +72,33 @@ class MentariModuleModel {
         MentariModuleType.questionnaire,
       'assign' ||
       'assignment' ||
-      'penugasan_terstruktur' =>
+      'assigment' ||
+      'penugasan_terstruktur' ||
+      'uas' ||
+      'uts' ||
+      'ujian' ||
+      'soal_uas' ||
+      'soal_uts' ||
+      'tugas_uas' ||
+      'tugas_uts' ||
+      'penugasan_uas' ||
+      'penugasan_uts' ||
+      'ujian_akhir_semester' ||
+      'ujian_tengah_semester' =>
         MentariModuleType.assign,
+      'quiz_uas' || 'quiz_uts' => MentariModuleType.quiz,
       'attendance' || 'presensi' => MentariModuleType.attendance,
       'url' || 'link' || 'link_vcon' || 'video_ajar' => MentariModuleType.url,
       'page' || 'book' || 'label' => MentariModuleType.page,
-      _ => MentariModuleType.other,
+      _ => lower.contains('quiz') || lower.contains('kuis')
+          ? MentariModuleType.quiz
+          : (lower.contains('assign') ||
+                  lower.contains('assigment') ||
+                  lower.contains('penugasan') ||
+                  lower.contains('tugas') ||
+                  RegExp(r'\b(uas|uts|ujian)\b').hasMatch(lower)
+              ? MentariModuleType.assign
+              : MentariModuleType.other),
     };
   }
 
@@ -194,7 +215,7 @@ class MentariModuleModel {
             ? rawTemplate
             : (json['tipe'] ?? json['modname'] ?? json['type'] ?? 'other'))
         .toString();
-    final parsedType = parseModuleType(rawType);
+    var parsedType = parseModuleType(rawType);
     final rawLink = (json['link'] ?? json['url'] ?? '').toString().trim();
     final url = (rawLink.isNotEmpty &&
             !rawLink.startsWith('http') &&
@@ -218,6 +239,9 @@ class MentariModuleModel {
     bool onePage = true;
     final settingQuiz = json['setting_quiz'];
     if (settingQuiz is Map) {
+      if (settingQuiz.isNotEmpty && parsedType == MentariModuleType.assign) {
+        parsedType = MentariModuleType.quiz;
+      }
       duration = (settingQuiz['duration'] as num?)?.toInt() ?? 60;
       onePage = settingQuiz['one_page_per_question'] != false;
     } else if (json['quizDurationMinutes'] is num) {

@@ -1630,13 +1630,16 @@ class MentariWebFetcher {
     List<String> fileIds = const [],
     String? fileLink,
     String? fileName,
+    String? existingSubmissionId,
   }) async {
     if (subSectionId.isEmpty) return false;
     final cleanTitle =
         (title != null && title.trim().isNotEmpty) ? title.trim() : 'Hasil Jawaban Tugas';
 
-    // Jalur utama resmi: POST /api/assigment (terverifikasi dari myprofil.har.json)
+    // Jalur utama resmi: POST / PATCH /api/assigment
     final officialPayload = <String, dynamic>{
+      if (existingSubmissionId != null && existingSubmissionId.trim().isNotEmpty)
+        'id': existingSubmissionId.trim(),
       'id_trx_course_sub_section': subSectionId,
       'judul': cleanTitle,
       'konten': content.trim(),
@@ -1645,13 +1648,33 @@ class MentariWebFetcher {
         'link': fileLink.trim(),
     };
 
+    final preferPatch =
+        existingSubmissionId != null && existingSubmissionId.trim().isNotEmpty;
     try {
-      final officialRes = await post('/api/assigment', officialPayload);
-      if (officialRes.statusCode == 200 || officialRes.statusCode == 201) {
+      final firstRes = preferPatch
+          ? await patch('/api/assigment', officialPayload)
+          : await post('/api/assigment', officialPayload);
+      if (firstRes.statusCode == 200 || firstRes.statusCode == 201) {
+        return true;
+      }
+      final secondRes = preferPatch
+          ? await post('/api/assigment', officialPayload)
+          : await patch('/api/assigment', officialPayload);
+      if (secondRes.statusCode == 200 || secondRes.statusCode == 201) {
         return true;
       }
     } catch (err) {
       AppLogger.warn('MentariWebFetcher', err);
+      if (!preferPatch) {
+        try {
+          final patchRes = await patch('/api/assigment', officialPayload);
+          if (patchRes.statusCode == 200 || patchRes.statusCode == 201) {
+            return true;
+          }
+        } catch (patchErr) {
+          AppLogger.warn('MentariWebFetcher', patchErr);
+        }
+      }
     }
 
     final legacyPayload = <String, dynamic>{

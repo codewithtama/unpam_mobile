@@ -23,7 +23,17 @@ class MentariSectionModel {
 
   bool get isExamSection {
     final code = kodeSection.toUpperCase();
-    return code == 'UTS' || code == 'UAS';
+    if (code == 'UTS' ||
+        code == 'UAS' ||
+        RegExp(r'\b(UTS|UAS|UJIAN)\b').hasMatch(code) ||
+        code.startsWith('UTS_') ||
+        code.startsWith('UAS_')) {
+      return true;
+    }
+    final lowerName = name.toLowerCase();
+    return RegExp(r'\b(uts|uas)\b').hasMatch(lowerName) ||
+        lowerName.contains('ujian tengah') ||
+        lowerName.contains('ujian akhir');
   }
 
   bool get isPertemuan =>
@@ -40,6 +50,16 @@ class MentariSectionModel {
       modules.isEmpty ? 0.0 : completedModulesCount / modules.length;
 
   bool get isElearningCompleted {
+    if (isExamSection) {
+      final interactive = modules
+          .where((m) =>
+              m.rawId.isNotEmpty &&
+              (m.type == MentariModuleType.assign ||
+                  m.type == MentariModuleType.quiz ||
+                  m.type == MentariModuleType.forum))
+          .toList();
+      return interactive.isNotEmpty && interactive.every((m) => m.isCompleted);
+    }
     if (sectionNumber <= 0) return false;
     final hasKuesionerDone = modules.any(
       (m) => m.kodeTemplate.toUpperCase() == 'KUESIONER' && m.isCompleted,
