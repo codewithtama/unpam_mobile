@@ -38,6 +38,27 @@ jobs:
           java-version: '17'
           cache: 'gradle'
 
+      - name: Konfigurasi Mirror Maven Central (Anti-429)
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/maven-mirror.gradle << 'EOF'
+          gradle.beforeSettings { settings ->
+              settings.pluginManagement.repositories {
+                  maven { url "https://maven-central.storage-download.googleapis.com/maven2" }
+              }
+          }
+          allprojects {
+              buildscript {
+                  repositories {
+                      maven { url "https://maven-central.storage-download.googleapis.com/maven2" }
+                  }
+              }
+              repositories {
+                  maven { url "https://maven-central.storage-download.googleapis.com/maven2" }
+              }
+          }
+          EOF
+
       - name: Setup Shorebird & Flutter SDK
         uses: shorebirdtech/setup-shorebird@v1
         with:
