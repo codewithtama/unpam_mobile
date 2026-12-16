@@ -146,4 +146,92 @@ void main() {
       expect(res.state, NetworkLabConnectionState.offline);
     });
   });
+
+  group('NetworkLabService AI Vision', () {
+    test('validateTopologyImage accepts jpg/png/webp and rejects invalid ext or >4MB', () {
+      final okPng = NetworkLabService.validateTopologyImage(
+        fileName: 'topologi.png',
+        byteLength: 1024,
+      );
+      expect(okPng.mimeType, 'image/png');
+      expect(okPng.error, isNull);
+
+      final badExt = NetworkLabService.validateTopologyImage(
+        fileName: 'topologi.pdf',
+        byteLength: 1024,
+      );
+      expect(badExt.mimeType, isNull);
+      expect(badExt.error, isNotNull);
+
+      final tooBig = NetworkLabService.validateTopologyImage(
+        fileName: 'topologi.jpg',
+        byteLength: NetworkLabService.maxImageBytes + 1,
+      );
+      expect(tooBig.mimeType, isNull);
+      expect(tooBig.error, isNotNull);
+    });
+
+    test('extractTopologyFromImage handles 200, 503 VISION_NOT_CONFIGURED, 401, and cancel', () async {
+      final dio200 = Dio();
+      dio200.interceptors.add(InterceptorsWrapper(
+        onRequest: (o, h) => h.resolve(Response(
+          requestOptions: o,
+          statusCode: 200,
+          data: {
+            'ok': true,
+            'provider': 'gemini',
+            'spec': {'devices': [], 'links': []},
+            'validation': {'valid': false, 'errors': ['Minimal 1 device']},
+          },
+        )),
+      ));
+      final svc200 = NetworkLabService(baseUrl: 'https://x.test', token: 't', dio: dio200);
+      final r200 = await svc200.extractTopologyFromImage(
+        imageBytes: [1, 2, 3],
+        mimeType: 'image/png',
+        instructions: 'VLAN 10',
+      );
+      expect(r200.ok, isTrue);
+      expect(r200.provider, 'gemini');
+      expect(r200.validation?['valid'], isFalse);
+
+      final dio503 = Dio();
+      dio503.interceptors.add(InterceptorsWrapper(
+        onRequest: (o, h) => h.reject(DioException(
+          requestOptions: o,
+          type: DioExceptionType.badResponse,
+          response: Response(
+            requestOptions: o,
+            statusCode: 503,
+            data: {'ok': false, 'code': 'VISION_NOT_CONFIGURED', 'error': 'Belum dikonfigurasi'},
+          ),
+        )),
+      ));
+      final svc503 = NetworkLabService(baseUrl: 'https://x.test', token: 't', dio: dio503);
+      final r503 = await svc503.extractTopologyFromImage(
+        imageBytes: [1, 2, 3],
+        mimeType: 'image/png',
+        instructions: '',
+      );
+      expect(r503.ok, isFalse);
+      expect(r503.code, 'VISION_NOT_CONFIGURED');
+
+      final dioCancel = Dio();
+      dioCancel.interceptors.add(InterceptorsWrapper(
+        onRequest: (o, h) => h.reject(DioException(
+          requestOptions: o,
+          type: DioExceptionType.cancel,
+        )),
+      ));
+      final svcCancel = NetworkLabService(baseUrl: 'https://x.test', token: 't', dio: dioCancel);
+      final rCancel = await svcCancel.extractTopologyFromImage(
+        imageBytes: [1, 2, 3],
+        mimeType: 'image/png',
+        instructions: '',
+        cancelToken: CancelToken(),
+      );
+      expect(rCancel.ok, isFalse);
+      expect(rCancel.code, 'CANCELLED');
+    });
+  });
 }

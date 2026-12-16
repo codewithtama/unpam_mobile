@@ -8,6 +8,8 @@ import 'package:path_provider/path_provider.dart';
 import '../../../../theme/app_theme.dart';
 import '../../data/network_lab_service.dart';
 import '../../data/network_lab_settings_store.dart';
+import '../widgets/network_lab_vision_card.dart';
+import 'network_lab_review_screen.dart';
 
 class NetworkLabScreen extends StatefulWidget {
   const NetworkLabScreen({super.key});
@@ -114,6 +116,25 @@ class _NetworkLabScreenState extends State<NetworkLabScreen> {
     final res = await service.testConnection();
     if (!mounted) return;
     setState(() => _connectionStatus = res);
+  }
+
+  Future<void> _openReviewScreen(NetworkLabExtractResult res) async {
+    if (res.spec == null) return;
+    final reviewedJson = await Navigator.of(context).push<String>(
+      MaterialPageRoute(
+        builder: (_) => NetworkLabReviewScreen(
+          initialSpec: res.spec!,
+          initialValidation: res.validation,
+          baseUrl: _baseUrlController.text.trim(),
+          token: _tokenController.text.trim(),
+        ),
+      ),
+    );
+    if (!mounted || reviewedJson == null) return;
+    setState(() {
+      _specController.text = reviewedJson;
+      _result = 'Hasil ekstraksi AI Vision siap divalidasi atau di-build.';
+    });
   }
 
   @override
@@ -300,6 +321,12 @@ class _NetworkLabScreenState extends State<NetworkLabScreen> {
                 ),
               );
             },
+          ),
+          const SizedBox(height: 16),
+          NetworkLabVisionCard(
+            baseUrlProvider: () => _baseUrlController.text,
+            tokenProvider: () => _tokenController.text,
+            onExtracted: _openReviewScreen,
           ),
           const SizedBox(height: 12),
           TextField(

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
 
 enum NetworkLabConnectionState {
@@ -21,6 +23,24 @@ class NetworkLabConnectionResult {
   final String message;
   final String? version;
   final int? latencyMs;
+}
+
+class NetworkLabExtractResult {
+  const NetworkLabExtractResult({
+    required this.ok,
+    this.code,
+    this.error,
+    this.provider,
+    this.spec,
+    this.validation,
+  });
+
+  final bool ok;
+  final String? code;
+  final String? error;
+  final String? provider;
+  final Map<String, dynamic>? spec;
+  final Map<String, dynamic>? validation;
 }
 
 class NetworkLabService {
@@ -131,6 +151,111 @@ class NetworkLabService {
 
   Future<Map<String, dynamic>> securityAudit(Map<String, dynamic> spec) =>
       _post('/api/security-audit', {'spec': spec});
+
+  static const int maxImageBytes = 4 * 1024 * 1024;
+
+  static ({String? mimeType, String? error}) validateTopologyImage({
+    required String fileName,
+    required int byteLength,
+  }) {
+    final lower = fileName.trim().toLowerCase();
+    String? mime;
+    if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) {
+      mime = 'image/jpeg';
+    } else if (lower.endsWith('.png')) {
+      mime = 'image/png';
+    } else if (lower.endsWith('.webp')) {
+      mime = 'image/webp';
+    }
+    if (mime == null) {
+      return (
+        mimeType: null,
+        error: 'Format file tidak didukung. Gunakan gambar JPG, PNG, atau WebP.',
+      );
+    }
+    if (byteLength <= 0 || byteLength > maxImageBytes) {
+      return (
+        mimeType: null,
+        error: 'Ukuran gambar maksimal 4 MB. Gunakan foto yang lebih ringkas.',
+      );
+    }
+    return (mimeType: mime, error: null);
+  }
+
+  Future<NetworkLabExtractResult> extractTopologyFromImage({
+    required List<int> imageBytes,
+    required String mimeType,
+    required String instructions,
+    CancelToken? cancelToken,
+    void Function(int sent, int total)? onSendProgress,
+  }) async {
+    try {
+      final response = await _dio.post<dynamic>(
+        '/api/extract-topology',
+        data: {
+          'image_base64': base64Encode(imageBytes),
+          'mime_type': mimeType,
+          'instructions': instructions,
+        },
+        cancelToken: cancelToken,
+        onSendProgress: onSendProgress,
+        options: Options(receiveTimeout: const Duration(seconds: 60)),
+      );
+      final raw = response.data;
+      final map = raw is Map<String, dynamic>
+          ? raw
+          : (raw is Map ? Map<String, dynamic>.from(raw) : <String, dynamic>{});
+      return NetworkLabExtractResult(
+        ok: map['ok'] == true,
+        code: map['code']?.toString(),
+        error: map['error']?.toString(),
+        provider: map['provider']?.toString(),
+        spec: map['spec'] is Map
+            ? Map<String, dynamic>.from(map['spec'] as Map)
+            : null,
+        validation: map['validation'] is Map
+            ? Map<String, dynamic>.from(map['validation'] as Map)
+            : null,
+      );
+    } on DioException catch (e) {
+      if (e.type == DioExceptionType.cancel) {
+        return const NetworkLabExtractResult(
+          ok: false,
+          code: 'CANCELLED',
+          error: 'Upload & ekstraksi dibatalkan.',
+        );
+      }
+      final status = e.response?.statusCode;
+      final data = e.response?.data;
+      final map = data is Map ? Map<String, dynamic>.from(data) : null;
+      if (status == 401 || status == 403) {
+        return NetworkLabExtractResult(
+          ok: false,
+          code: 'UNAUTHORIZED',
+          error: 'Token salah atau tidak valid (HTTP $status).',
+        );
+      }
+      if (_isTimeout(e)) {
+        return const NetworkLabExtractResult(
+          ok: false,
+          code: 'TIMEOUT',
+          error: 'Timeout saat menghubungi AI Vision di server.',
+        );
+      }
+      return NetworkLabExtractResult(
+        ok: false,
+        code: map?['code']?.toString() ?? 'HTTP_${status ?? 0}',
+        error: map?['error']?.toString() ??
+            'Gagal mengekstrak topologi (${e.message ?? e.type.name}).',
+      );
+    } catch (e) {
+      return NetworkLabExtractResult(
+        ok: false,
+        code: 'UNKNOWN',
+        error: 'Gagal mengekstrak topologi: $e',
+      );
+    }
+  }
 
   Future<Map<String, dynamic>> _post(
     String path,
