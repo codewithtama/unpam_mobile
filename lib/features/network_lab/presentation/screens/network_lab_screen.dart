@@ -5,7 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../../../../theme/app_theme.dart';
 import '../../data/network_lab_service.dart';
+import '../../data/network_lab_settings_store.dart';
 
 class NetworkLabScreen extends StatefulWidget {
   const NetworkLabScreen({super.key});
@@ -15,11 +17,9 @@ class NetworkLabScreen extends StatefulWidget {
 }
 
 class _NetworkLabScreenState extends State<NetworkLabScreen> {
+  final _settingsStore = NetworkLabSettingsStore();
   final _baseUrlController = TextEditingController(
-    text: const String.fromEnvironment(
-      'NETWORK_LAB_BASE_URL',
-      defaultValue: 'http://10.0.2.2:8765',
-    ),
+    text: NetworkLabSettingsStore.defaultBaseUrl,
   );
   final _tokenController = TextEditingController();
   final _specController = TextEditingController(
@@ -48,8 +48,73 @@ class _NetworkLabScreenState extends State<NetworkLabScreen> {
   );
 
   bool _loading = false;
+  bool _obscureToken = true;
+  NetworkLabConnectionResult _connectionStatus =
+      const NetworkLabConnectionResult(
+    state: NetworkLabConnectionState.idle,
+    message: 'Belum diuji. Ketuk "Tes Koneksi" untuk cek server & token.',
+  );
   String _result = 'Hasil validasi/analisis akan muncul di sini.';
   List<dynamic> _files = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSettings();
+  }
+
+  Future<void> _loadSettings() async {
+    final loaded = await _settingsStore.load();
+    if (!mounted) return;
+    setState(() {
+      _baseUrlController.text = loaded.baseUrl;
+      _tokenController.text = loaded.token;
+    });
+  }
+
+  Future<void> _saveSettings({bool showFeedback = false}) async {
+    await _settingsStore.save(
+      baseUrl: _baseUrlController.text,
+      token: _tokenController.text,
+    );
+    if (!mounted || !showFeedback) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Pengaturan API URL & token tersimpan.')),
+    );
+  }
+
+  Future<void> _deleteToken() async {
+    await _settingsStore.deleteToken();
+    if (!mounted) return;
+    setState(() {
+      _tokenController.clear();
+      _connectionStatus = const NetworkLabConnectionResult(
+        state: NetworkLabConnectionState.idle,
+        message: 'Token dihapus dari penyimpanan aman.',
+      );
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Token berhasil dihapus.')),
+    );
+  }
+
+  Future<void> _testConnection() async {
+    await _saveSettings();
+    if (!mounted) return;
+    setState(() {
+      _connectionStatus = const NetworkLabConnectionResult(
+        state: NetworkLabConnectionState.checking,
+        message: 'Menguji koneksi ke server...',
+      );
+    });
+    final service = NetworkLabService(
+      baseUrl: _baseUrlController.text.trim(),
+      token: _tokenController.text.trim(),
+    );
+    final res = await service.testConnection();
+    if (!mounted) return;
+    setState(() => _connectionStatus = res);
+  }
 
   @override
   void dispose() {
@@ -62,6 +127,7 @@ class _NetworkLabScreenState extends State<NetworkLabScreen> {
   Future<void> _run(String action) async {
     setState(() => _loading = true);
     try {
+      await _saveSettings();
       final decoded = jsonDecode(_specController.text);
       if (decoded is! Map) {
         throw const FormatException('Topology spec harus berupa JSON object');
@@ -136,11 +202,104 @@ class _NetworkLabScreenState extends State<NetworkLabScreen> {
           const SizedBox(height: 12),
           TextField(
             controller: _tokenController,
-            obscureText: true,
-            decoration: const InputDecoration(
-              labelText: 'Token (opsional)',
-              border: OutlineInputBorder(),
+            obscureText: _obscureToken,
+            decoration: InputDecoration(
+              labelText: 'Token (Bearer)',
+              border: const OutlineInputBorder(),
+              suffixIcon: IconButton(
+                tooltip: _obscureToken ? 'Tampilkan token' : 'Sembunyikan token',
+                icon: Icon(
+                  _obscureToken
+                      ? Icons.visibility_outlined
+                      : Icons.visibility_off_outlined,
+                ),
+                onPressed: () => setState(() => _obscureToken = !_obscureToken),
+              ),
             ),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              FilledButton.tonalIcon(
+                onPressed: _connectionStatus.state ==
+                        NetworkLabConnectionState.checking
+                    ? null
+                    : _testConnection,
+                icon: const Icon(Icons.wifi_tethering_rounded),
+                label: const Text('Tes Koneksi'),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => _saveSettings(showFeedback: true),
+                icon: const Icon(Icons.save_outlined),
+                label: const Text('Simpan'),
+              ),
+              OutlinedButton.icon(
+                onPressed: _deleteToken,
+                icon: const Icon(Icons.delete_outline_rounded),
+                label: const Text('Hapus Token'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Builder(
+            builder: (context) {
+              final colors = context.appColors;
+              final (Color bg, Color fg, IconData icon) =
+                  switch (_connectionStatus.state) {
+                NetworkLabConnectionState.online => (
+                    colors.successMuted,
+                    AppTheme.successGreen,
+                    Icons.check_circle_rounded,
+                  ),
+                NetworkLabConnectionState.invalidToken => (
+                    colors.warningMuted,
+                    AppTheme.accentGold,
+                    Icons.key_off_rounded,
+                  ),
+                NetworkLabConnectionState.offline ||
+                NetworkLabConnectionState.timeout => (
+                    colors.dangerMuted,
+                    AppTheme.dangerRed,
+                    Icons.cloud_off_rounded,
+                  ),
+                NetworkLabConnectionState.checking => (
+                    colors.accentMuted,
+                    colors.accent,
+                    Icons.sync_rounded,
+                  ),
+                NetworkLabConnectionState.idle => (
+                    colors.surfaceAlt,
+                    colors.textMuted,
+                    Icons.info_outline_rounded,
+                  ),
+              };
+              return Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  color: bg,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  children: [
+                    Icon(icon, size: 18, color: fg),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        _connectionStatus.message,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: fg,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
           ),
           const SizedBox(height: 12),
           TextField(
