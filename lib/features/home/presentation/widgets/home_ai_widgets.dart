@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../../../../theme/app_theme.dart';
 import '../../../ai_assistant/presentation/screens/ai_assistant_screen.dart';
 import '../../../ai_assistant/presentation/screens/ai_paraphrase_screen.dart';
-import '../../../network_lab/presentation/screens/network_lab_screen.dart';
 
 class AiQuickBar extends StatelessWidget {
   const AiQuickBar({super.key});
@@ -11,10 +10,8 @@ class AiQuickBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    return Column(
+    return Row(
       children: [
-        Row(
-          children: [
         Expanded(
           child: _AiQuickChip(
             icon: Icons.auto_awesome_rounded,
@@ -34,17 +31,6 @@ class AiQuickBar extends StatelessWidget {
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const AiParaphraseScreen()),
             ),
-          ),
-        ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        _AiQuickChip(
-          icon: Icons.hub_rounded,
-          label: 'Muse Network Lab',
-          accentColor: colors.accent,
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => const NetworkLabScreen()),
           ),
         ),
       ],
