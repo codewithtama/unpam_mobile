@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:unpam_mobile/features/network_lab/data/network_lab_history_store.dart';
 import 'package:unpam_mobile/features/network_lab/data/network_lab_service.dart';
 import 'package:unpam_mobile/features/network_lab/data/network_lab_settings_store.dart';
 import 'package:unpam_mobile/features/network_lab/data/network_lab_templates.dart';
@@ -277,6 +278,57 @@ void main() {
       final svc = NetworkLabService(baseUrl: 'https://x.test', token: 't', dio: dio);
       expect(await svc.exportSvg({'devices': [], 'links': []}), '<svg></svg>');
       expect(await svc.exportDrawio({'devices': [], 'links': []}), '<mxfile></mxfile>');
+    });
+  });
+
+  group('NetworkLabHistoryStore & Advanced Endpoints', () {
+    test('addJob, load, renameJob, duplicateJob, and deleteJob work cleanly', () async {
+      SharedPreferences.setMockInitialValues({});
+      final store = NetworkLabHistoryStore();
+      expect(await store.load(), isEmpty);
+
+      final afterAdd = await store.addJob(
+        name: 'Lab Kampus',
+        spec: {'devices': [{'name': 'R1', 'type': 'router'}], 'links': []},
+        isValid: true,
+        fileNames: const ['topologi.pkt'],
+      );
+      expect(afterAdd, hasLength(1));
+      final id = afterAdd.first.id;
+
+      final afterRename = await store.renameJob(id, 'Lab Kampus Final');
+      expect(afterRename.first.name, 'Lab Kampus Final');
+
+      final afterDup = await store.duplicateJob(id);
+      expect(afterDup, hasLength(2));
+      expect(afterDup.first.name, 'Lab Kampus Final (Salinan)');
+
+      final afterDel = await store.deleteJob(id);
+      expect(afterDel, hasLength(1));
+    });
+
+    test('advanced endpoints call expected paths', () async {
+      final called = <String>[];
+      final dio = Dio();
+      dio.interceptors.add(InterceptorsWrapper(
+        onRequest: (o, h) {
+          called.add(o.path);
+          return h.resolve(Response(requestOptions: o, statusCode: 200, data: {'ok': true}));
+        },
+      ));
+      final svc = NetworkLabService(baseUrl: 'https://x.test', token: 't', dio: dio);
+      await svc.billOfMaterials({'devices': [], 'links': []});
+      await svc.multivendorExport({'devices': [], 'links': []});
+      await svc.serviceTemplate('dhcp');
+      await svc.routingTemplate('ospf');
+      await svc.subnetPlan('192.168.0.0/24', [{'name': 'LAN', 'hosts': 30}]);
+      expect(called, [
+        '/api/bill-of-materials',
+        '/api/multivendor-export',
+        '/api/service-template',
+        '/api/routing-template',
+        '/api/subnet-plan',
+      ]);
     });
   });
 }

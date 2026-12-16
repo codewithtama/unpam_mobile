@@ -162,6 +162,66 @@ class NetworkLabService {
     return (res['drawio'] ?? '').toString();
   }
 
+  Future<Map<String, dynamic>> billOfMaterials(Map<String, dynamic> spec) =>
+      _post('/api/bill-of-materials', {'spec': spec});
+
+  Future<Map<String, dynamic>> multivendorExport(Map<String, dynamic> spec) =>
+      _post('/api/multivendor-export', {'spec': spec});
+
+  Future<Map<String, dynamic>> simulateFailure(
+    Map<String, dynamic> spec,
+    String failedDevice,
+  ) =>
+      _post('/api/simulate-failure', {
+        'spec': spec,
+        'failed_device': failedDevice,
+      });
+
+  Future<Map<String, dynamic>> subnetPlan(
+    String baseNetwork,
+    List<Map<String, dynamic>> requirements,
+  ) =>
+      _post('/api/subnet-plan', {
+        'base_network': baseNetwork,
+        'requirements': requirements,
+      });
+
+  Future<Map<String, dynamic>> serviceTemplate(
+    String service, {
+    Map<String, dynamic>? options,
+  }) =>
+      _post('/api/service-template', {
+        'service': service,
+        if (options != null) 'options': options,
+      });
+
+  Future<Map<String, dynamic>> routingTemplate(
+    String protocol, {
+    Map<String, dynamic>? options,
+  }) =>
+      _post('/api/routing-template', {
+        'protocol': protocol,
+        if (options != null) 'options': options,
+      });
+
+  Future<Map<String, dynamic>> aclTemplate({
+    String name = 'BLOCK-GUEST',
+    List<String>? rules,
+  }) =>
+      _post('/api/acl-template', {
+        'name': name,
+        if (rules != null) 'rules': rules,
+      });
+
+  Future<Map<String, dynamic>> natTemplate({Map<String, dynamic>? options}) =>
+      _post('/api/nat-template', {if (options != null) 'options': options});
+
+  Future<Map<String, dynamic>> redundantCore({Map<String, dynamic>? options}) =>
+      _post('/api/redundant-core', {if (options != null) 'options': options});
+
+  Future<Map<String, dynamic>> wirelessDesign({Map<String, dynamic>? options}) =>
+      _post('/api/wireless-design', {if (options != null) 'options': options});
+
   static const int maxImageBytes = 4 * 1024 * 1024;
 
   static ({String? mimeType, String? error}) validateTopologyImage({

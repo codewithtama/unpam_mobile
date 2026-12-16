@@ -118,7 +118,7 @@ class NetworkLabTemplates {
   }
 
   static final List<NetworkLabTemplate> all = [
-    NetworkLabTemplate(
+    const NetworkLabTemplate(
       id: 'basic_lan',
       title: 'Router + Switch + 2 PC',
       description: 'Topologi LAN dasar 1 subnet dengan gateway router.',
@@ -136,7 +136,7 @@ class NetworkLabTemplates {
         ],
       },
     ),
-    NetworkLabTemplate(
+    const NetworkLabTemplate(
       id: 'vlan_roas',
       title: 'VLAN & Inter-VLAN Routing',
       description: 'Router-on-a-stick dengan VLAN 10 (Staff) & VLAN 20 (Mahasiswa).',
@@ -154,7 +154,7 @@ class NetworkLabTemplates {
         ],
       },
     ),
-    NetworkLabTemplate(
+    const NetworkLabTemplate(
       id: 'app_services',
       title: 'DHCP, DNS, Web, FTP, Mail',
       description: 'Server layanan jaringan terpusat melayani klien LAN.',
@@ -174,7 +174,7 @@ class NetworkLabTemplates {
         ],
       },
     ),
-    NetworkLabTemplate(
+    const NetworkLabTemplate(
       id: 'dmz_firewall',
       title: 'DMZ & Firewall',
       description: 'Zona Internet, DMZ Web Server, dan LAN internal terisolasi firewall.',
@@ -194,7 +194,7 @@ class NetworkLabTemplates {
         ],
       },
     ),
-    NetworkLabTemplate(
+    const NetworkLabTemplate(
       id: 'dual_isp',
       title: 'Dual ISP & Failover',
       description: 'Redundansi 2 ISP dengan router edge & switch distribusi.',
@@ -214,7 +214,7 @@ class NetworkLabTemplates {
         ],
       },
     ),
-    NetworkLabTemplate(
+    const NetworkLabTemplate(
       id: 'enterprise_campus',
       title: 'Enterprise Campus',
       description: 'Core Multilayer Switch, Firewall, Server, Access Point, & PC.',

@@ -2,14 +2,18 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../../../../core/widgets/pams_segmented_tabs.dart';
 import '../../../../theme/app_theme.dart';
+import '../../data/network_lab_history_store.dart';
 import '../../data/network_lab_service.dart';
 import '../../data/network_lab_settings_store.dart';
 import '../widgets/network_lab_diagram_preview.dart';
+import '../widgets/network_lab_history_sheet.dart';
+import '../widgets/network_lab_tools_sheet.dart';
 import '../widgets/network_lab_topology_editor.dart';
 import '../widgets/network_lab_vision_card.dart';
 import 'network_lab_review_screen.dart';
@@ -23,6 +27,7 @@ class NetworkLabScreen extends StatefulWidget {
 
 class _NetworkLabScreenState extends State<NetworkLabScreen> {
   final _settingsStore = NetworkLabSettingsStore();
+  final _historyStore = NetworkLabHistoryStore();
   final _baseUrlController = TextEditingController(
     text: NetworkLabSettingsStore.defaultBaseUrl,
   );
@@ -62,6 +67,7 @@ class _NetworkLabScreenState extends State<NetworkLabScreen> {
   );
   String _result = 'Hasil validasi/analisis akan muncul di sini.';
   List<dynamic> _files = const [];
+  Map<String, dynamic>? _zipBundle;
 
   @override
   void initState() {
@@ -170,11 +176,32 @@ class _NetworkLabScreenState extends State<NetworkLabScreen> {
         _ => await service.validate(spec),
       };
       if (!mounted) return;
+      final files =
+          result['files'] is List ? result['files'] as List : const [];
+      final zip = result['zip_bundle'] is Map
+          ? Map<String, dynamic>.from(result['zip_bundle'] as Map)
+          : null;
       setState(() {
-        _files = result['files'] is List ? result['files'] as List : const [];
-        final shown = Map<String, dynamic>.from(result)..remove('files');
+        _files = files;
+        _zipBundle = zip;
+        final shown = Map<String, dynamic>.from(result)
+          ..remove('files')
+          ..remove('zip_bundle');
         _result = const JsonEncoder.withIndent('  ').convert(shown);
       });
+      if (action == 'build' && result['valid'] == true) {
+        final fileNames = files
+            .whereType<Map>()
+            .map((e) => e['name']?.toString() ?? '')
+            .where((n) => n.isNotEmpty)
+            .toList();
+        await _historyStore.addJob(
+          name: 'Topologi ${DateTime.now().hour.toString().padLeft(2, '0')}:${DateTime.now().minute.toString().padLeft(2, '0')}',
+          spec: spec,
+          isValid: true,
+          fileNames: fileNames,
+        );
+      }
     } catch (error) {
       if (!mounted) return;
       setState(() => _result = 'Gagal: $error');
@@ -196,8 +223,21 @@ class _NetworkLabScreenState extends State<NetworkLabScreen> {
       final saved = File('${dir.path}/${file['name']}');
       await saved.writeAsBytes(bytes, flush: true);
       if (!mounted) return;
-      setState(() => _result = 'Tersimpan: ${saved.path}');
-      await OpenFilex.open(saved.path);
+      setState(() => _result = 'Tersimpan di: ${saved.path}');
+      try {
+        final openRes = await OpenFilex.open(saved.path);
+        if (openRes.type != ResultType.done && mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('File tersimpan di: ${saved.path}')),
+          );
+        }
+      } catch (_) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('File tersimpan di: ${saved.path}')),
+          );
+        }
+      }
     } catch (error) {
       if (!mounted) return;
       setState(() => _result = 'Gagal download: $error');
@@ -244,10 +284,67 @@ class _NetworkLabScreenState extends State<NetworkLabScreen> {
     }
   }
 
+  String _formatSize(dynamic sizeBytes) {
+    final b = sizeBytes is num ? sizeBytes.toInt() : 0;
+    if (b <= 0) return '';
+    if (b < 1024) return '$b B';
+    final kb = b / 1024;
+    if (kb < 1024) return '${kb.toStringAsFixed(1)} KB';
+    return '${(kb / 1024).toStringAsFixed(2)} MB';
+  }
+
+  void _openHistorySheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => NetworkLabHistorySheet(
+        store: _historyStore,
+        onOpenItem: (item) {
+          setState(() {
+            _specController.text =
+                const JsonEncoder.withIndent('  ').convert(item.spec);
+            _result = 'Riwayat "${item.name}" dimuat (${item.deviceCount} perangkat).';
+          });
+        },
+      ),
+    );
+  }
+
+  void _openToolsSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => NetworkLabToolsSheet(
+        baseUrl: _baseUrlController.text.trim(),
+        token: _tokenController.text.trim(),
+        currentSpec: _parseCurrentSpec(),
+        onResult: (res) {
+          setState(() {
+            _result = const JsonEncoder.withIndent('  ').convert(res);
+          });
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Muse Network Lab')),
+      appBar: AppBar(
+        title: const Text('Muse Network Lab'),
+        actions: [
+          IconButton(
+            tooltip: 'Riwayat',
+            icon: const Icon(Icons.history_rounded),
+            onPressed: _openHistorySheet,
+          ),
+          IconButton(
+            tooltip: 'Fitur Lanjutan',
+            icon: const Icon(Icons.extension_rounded),
+            onPressed: _openToolsSheet,
+          ),
+        ],
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -441,18 +538,61 @@ class _NetworkLabScreenState extends State<NetworkLabScreen> {
           ),
           const SizedBox(height: 16),
           if (_files.isNotEmpty) ...[
-            const Text('Download hasil', style: TextStyle(fontWeight: FontWeight.w800)),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text('Download hasil',
+                    style: TextStyle(fontWeight: FontWeight.w800)),
+                if (_zipBundle != null)
+                  FilledButton.tonalIcon(
+                    onPressed: () => _download(_zipBundle!),
+                    icon: const Icon(Icons.folder_zip_outlined, size: 18),
+                    label: Text(
+                      'Download ZIP (${_formatSize(_zipBundle!['size_bytes'])})',
+                    ),
+                  ),
+              ],
+            ),
             const SizedBox(height: 8),
             for (final raw in _files)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.insert_drive_file_rounded),
-                title: Text((raw as Map)['name'].toString()),
-                trailing: IconButton(
-                  icon: const Icon(Icons.download_rounded),
-                  onPressed: () => _download(Map<String, dynamic>.from(raw)),
-                ),
-                onTap: () => _download(Map<String, dynamic>.from(raw)),
+              Builder(
+                builder: (context) {
+                  final map = Map<String, dynamic>.from(raw as Map);
+                  final sizeStr = _formatSize(map['size_bytes']);
+                  return ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.insert_drive_file_rounded),
+                    title: Text(map['name'].toString()),
+                    subtitle: sizeStr.isNotEmpty ? Text(sizeStr) : null,
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          tooltip: 'Salin / Bagikan Info',
+                          icon: const Icon(Icons.share_outlined, size: 20),
+                          onPressed: () {
+                            Clipboard.setData(
+                              ClipboardData(text: map['name'].toString()),
+                            );
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  'Nama file ${map['name']} disalin. Ketuk unduh untuk menyimpan & membuka.',
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                        IconButton(
+                          tooltip: 'Download',
+                          icon: const Icon(Icons.download_rounded),
+                          onPressed: () => _download(map),
+                        ),
+                      ],
+                    ),
+                    onTap: () => _download(map),
+                  );
+                },
               ),
             const SizedBox(height: 8),
           ],
