@@ -5,9 +5,12 @@ import 'package:flutter/material.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../../../../core/widgets/pams_segmented_tabs.dart';
 import '../../../../theme/app_theme.dart';
 import '../../data/network_lab_service.dart';
 import '../../data/network_lab_settings_store.dart';
+import '../widgets/network_lab_diagram_preview.dart';
+import '../widgets/network_lab_topology_editor.dart';
 import '../widgets/network_lab_vision_card.dart';
 import 'network_lab_review_screen.dart';
 
@@ -51,6 +54,7 @@ class _NetworkLabScreenState extends State<NetworkLabScreen> {
 
   bool _loading = false;
   bool _obscureToken = true;
+  int _activeTab = 0; // 0 = Editor, 1 = Diagram, 2 = JSON
   NetworkLabConnectionResult _connectionStatus =
       const NetworkLabConnectionResult(
     state: NetworkLabConnectionState.idle,
@@ -200,6 +204,46 @@ class _NetworkLabScreenState extends State<NetworkLabScreen> {
     }
   }
 
+  Map<String, dynamic> _parseCurrentSpec() {
+    try {
+      final decoded = jsonDecode(_specController.text);
+      if (decoded is Map) return Map<String, dynamic>.from(decoded);
+    } catch (_) {}
+    return {'devices': <Map<String, dynamic>>[], 'links': <Map<String, dynamic>>[]};
+  }
+
+  void _updateSpecFromEditor(Map<String, dynamic> nextSpec) {
+    setState(() {
+      _specController.text = const JsonEncoder.withIndent('  ').convert(nextSpec);
+    });
+  }
+
+  Future<void> _exportDiagramFile(String kind) async {
+    setState(() => _loading = true);
+    try {
+      await _saveSettings();
+      final spec = _parseCurrentSpec();
+      final service = NetworkLabService(
+        baseUrl: _baseUrlController.text.trim(),
+        token: _tokenController.text.trim(),
+      );
+      final content = kind == 'svg'
+          ? await service.exportSvg(spec)
+          : await service.exportDrawio(spec);
+      final fileName =
+          kind == 'svg' ? 'diagram-topologi.svg' : 'diagram-topologi.drawio';
+      await _download({
+        'name': fileName,
+        'base64': base64Encode(utf8.encode(content)),
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _result = 'Gagal export $kind: $error');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -329,17 +373,40 @@ class _NetworkLabScreenState extends State<NetworkLabScreen> {
             onExtracted: _openReviewScreen,
           ),
           const SizedBox(height: 12),
-          TextField(
-            controller: _specController,
-            minLines: 14,
-            maxLines: 24,
-            style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
-            decoration: const InputDecoration(
-              labelText: 'Topology Spec JSON',
-              alignLabelWithHint: true,
-              border: OutlineInputBorder(),
-            ),
+          PamsSegmentedTabs(
+            tabs: const [
+              PamsSegmentedTabItem(label: 'Editor'),
+              PamsSegmentedTabItem(label: 'Diagram'),
+              PamsSegmentedTabItem(label: 'JSON'),
+            ],
+            selectedIndex: _activeTab,
+            onSelected: (idx) => setState(() => _activeTab = idx),
           ),
+          const SizedBox(height: 12),
+          if (_activeTab == 0)
+            NetworkLabTopologyEditor(
+              spec: _parseCurrentSpec(),
+              onSpecChanged: _updateSpecFromEditor,
+            )
+          else if (_activeTab == 1)
+            NetworkLabDiagramPreview(
+              spec: _parseCurrentSpec(),
+              exporting: _loading,
+              onDownloadSvg: () => _exportDiagramFile('svg'),
+              onDownloadDrawio: () => _exportDiagramFile('drawio'),
+            )
+          else
+            TextField(
+              controller: _specController,
+              minLines: 14,
+              maxLines: 24,
+              style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+              decoration: const InputDecoration(
+                labelText: 'Topology Spec JSON',
+                alignLabelWithHint: true,
+                border: OutlineInputBorder(),
+              ),
+            ),
           const SizedBox(height: 16),
           Wrap(
             spacing: 10,

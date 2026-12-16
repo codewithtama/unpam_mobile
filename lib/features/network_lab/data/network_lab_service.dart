@@ -152,6 +152,16 @@ class NetworkLabService {
   Future<Map<String, dynamic>> securityAudit(Map<String, dynamic> spec) =>
       _post('/api/security-audit', {'spec': spec});
 
+  Future<String> exportSvg(Map<String, dynamic> spec) async {
+    final res = await _post('/api/svg', {'spec': spec});
+    return (res['svg'] ?? '').toString();
+  }
+
+  Future<String> exportDrawio(Map<String, dynamic> spec) async {
+    final res = await _post('/api/drawio', {'spec': spec});
+    return (res['drawio'] ?? '').toString();
+  }
+
   static const int maxImageBytes = 4 * 1024 * 1024;
 
   static ({String? mimeType, String? error}) validateTopologyImage({

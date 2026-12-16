@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:unpam_mobile/features/network_lab/data/network_lab_service.dart';
 import 'package:unpam_mobile/features/network_lab/data/network_lab_settings_store.dart';
+import 'package:unpam_mobile/features/network_lab/data/network_lab_templates.dart';
 
 void main() {
   group('NetworkLabSettingsStore', () {
@@ -232,6 +233,50 @@ void main() {
       );
       expect(rCancel.ok, isFalse);
       expect(rCancel.code, 'CANCELLED');
+    });
+  });
+
+  group('NetworkLabTemplates & Diagram Export', () {
+    test('all 6 templates pass local validation with 0 errors', () {
+      expect(NetworkLabTemplates.all.length, 6);
+      expect(NetworkLabTemplates.deviceTypes.length, 9);
+      for (final tpl in NetworkLabTemplates.all) {
+        final res = NetworkLabTemplates.validateSpecLocally(tpl.spec);
+        expect(res.errors, isEmpty, reason: 'Template ${tpl.id} has errors');
+      }
+    });
+
+    test('validateSpecLocally detects duplicate IP, port conflict, and unknown device', () {
+      final badSpec = {
+        'devices': [
+          {'name': 'R1', 'type': 'router', 'ip': '192.168.1.1'},
+          {'name': 'PC1', 'type': 'pc', 'ip': '192.168.1.1'},
+        ],
+        'links': [
+          {'a': 'R1', 'a_port': 'GigabitEthernet0/0', 'b': 'PC1', 'b_port': 'FastEthernet0'},
+          {'a': 'R1', 'a_port': 'GigabitEthernet0/0', 'b': 'UNKNOWN', 'b_port': 'FastEthernet0'},
+        ],
+      };
+      final res = NetworkLabTemplates.validateSpecLocally(badSpec);
+      expect(res.deviceErrors['PC1'], isNotEmpty);
+      expect(res.deviceErrors['R1'], isNotEmpty);
+      expect(res.linkErrors[1], isNotEmpty);
+    });
+
+    test('exportSvg and exportDrawio return server payloads', () async {
+      final dio = Dio();
+      dio.interceptors.add(InterceptorsWrapper(
+        onRequest: (o, h) => h.resolve(Response(
+          requestOptions: o,
+          statusCode: 200,
+          data: o.path == '/api/svg'
+              ? {'svg': '<svg></svg>'}
+              : {'drawio': '<mxfile></mxfile>'},
+        )),
+      ));
+      final svc = NetworkLabService(baseUrl: 'https://x.test', token: 't', dio: dio);
+      expect(await svc.exportSvg({'devices': [], 'links': []}), '<svg></svg>');
+      expect(await svc.exportDrawio({'devices': [], 'links': []}), '<mxfile></mxfile>');
     });
   });
 }
