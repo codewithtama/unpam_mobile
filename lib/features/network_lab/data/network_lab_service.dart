@@ -24,6 +24,9 @@ class NetworkLabService {
   Future<Map<String, dynamic>> pingMatrix(Map<String, dynamic> spec) =>
       _post('/api/ping-matrix', {'spec': spec});
 
+  Future<Map<String, dynamic>> build(Map<String, dynamic> spec) =>
+      _post('/api/build', {'spec': spec});
+
   Future<Map<String, dynamic>> securityAudit(Map<String, dynamic> spec) =>
       _post('/api/security-audit', {'spec': spec});
 

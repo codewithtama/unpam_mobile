@@ -1,6 +1,9 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:open_filex/open_filex.dart';
+import 'package:path_provider/path_provider.dart';
 
 import '../../data/network_lab_service.dart';
 
@@ -46,6 +49,7 @@ class _NetworkLabScreenState extends State<NetworkLabScreen> {
 
   bool _loading = false;
   String _result = 'Hasil validasi/analisis akan muncul di sini.';
+  List<dynamic> _files = const [];
 
   @override
   void dispose() {
@@ -71,17 +75,41 @@ class _NetworkLabScreenState extends State<NetworkLabScreen> {
         'analyze' => await service.analyze(spec),
         'ping' => await service.pingMatrix(spec),
         'security' => await service.securityAudit(spec),
+        'build' => await service.build(spec),
         _ => await service.validate(spec),
       };
       if (!mounted) return;
       setState(() {
-        _result = const JsonEncoder.withIndent('  ').convert(result);
+        _files = result['files'] is List ? result['files'] as List : const [];
+        final shown = Map<String, dynamic>.from(result)..remove('files');
+        _result = const JsonEncoder.withIndent('  ').convert(shown);
       });
     } catch (error) {
       if (!mounted) return;
       setState(() => _result = 'Gagal: $error');
     } finally {
       if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _download(Map<String, dynamic> file) async {
+    try {
+      final bytes = base64Decode(file['base64'] as String);
+      Directory dir;
+      if (Platform.isAndroid) {
+        dir = Directory('/storage/emulated/0/Download');
+        if (!await dir.exists()) dir = await getApplicationDocumentsDirectory();
+      } else {
+        dir = await getApplicationDocumentsDirectory();
+      }
+      final saved = File('${dir.path}/${file['name']}');
+      await saved.writeAsBytes(bytes, flush: true);
+      if (!mounted) return;
+      setState(() => _result = 'Tersimpan: ${saved.path}');
+      await OpenFilex.open(saved.path);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _result = 'Gagal download: $error');
     }
   }
 
@@ -146,6 +174,11 @@ class _NetworkLabScreenState extends State<NetworkLabScreen> {
                 icon: const Icon(Icons.network_ping_rounded),
                 label: const Text('Ping Matrix'),
               ),
+              FilledButton.icon(
+                onPressed: _loading ? null : () => _run('build'),
+                icon: const Icon(Icons.download_rounded),
+                label: const Text('Build & Download'),
+              ),
               FilledButton.tonalIcon(
                 onPressed: _loading ? null : () => _run('security'),
                 icon: const Icon(Icons.security_rounded),
@@ -154,6 +187,22 @@ class _NetworkLabScreenState extends State<NetworkLabScreen> {
             ],
           ),
           const SizedBox(height: 16),
+          if (_files.isNotEmpty) ...[
+            const Text('Download hasil', style: TextStyle(fontWeight: FontWeight.w800)),
+            const SizedBox(height: 8),
+            for (final raw in _files)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.insert_drive_file_rounded),
+                title: Text((raw as Map)['name'].toString()),
+                trailing: IconButton(
+                  icon: const Icon(Icons.download_rounded),
+                  onPressed: () => _download(Map<String, dynamic>.from(raw)),
+                ),
+                onTap: () => _download(Map<String, dynamic>.from(raw)),
+              ),
+            const SizedBox(height: 8),
+          ],
           if (_loading) const LinearProgressIndicator(),
           const SizedBox(height: 12),
           Container(
